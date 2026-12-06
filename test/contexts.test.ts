@@ -1,0 +1,465 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type ContextRow,
+  contextPaths,
+  contextTree,
+  historyEntries,
+  type HistoryEntry,
+  type HistoryRow,
+  type MemberRow,
+  parseDescription,
+  parsePath,
+  renderHistory,
+  renderTree,
+  withContexts,
+} from "../src/contexts";
+import type { SessionRow } from "../src/session-id";
+
+const context = (id: number, parentId: number | null, name: string, description: string | null = null): ContextRow => ({
+  id,
+  parentId,
+  name,
+  description,
+});
+const live = (...rows: [string, string][]) =>
+  new Map<string, SessionRow>(rows.map(([tmsId, name], i) => [tmsId, { id: `$${i + 1}`, name, tmsId }]));
+
+// Inserted out of order, so the ordering comes from the tree, not the rows.
+const CONTEXTS = [
+  context(1, null, "Atreides"),
+  context(2, 1, "Caladan"),
+  context(3, 1, "Arrakis"),
+  context(4, 3, "Spice quotas", "Quota rules for the harvesters"),
+];
+const MEMBERS: MemberRow[] = [{ tmsId: "aaa", contextId: 4 }];
+
+describe("Scenario: Nested contexts are listed as a tree", () => {
+  const tree = contextTree(CONTEXTS, MEMBERS, live(["aaa", "impl-quotas"]));
+
+  test("Arrakis comes before Caladan, each one level under Atreides, and the member sits one level under Spice quotas", () => {
+    expect(renderTree(tree)).toBe(
+      [
+        "Atreides",
+        "  Arrakis",
+        "    Spice quotas — Quota rules for the harvesters",
+        "      - impl-quotas",
+        "  Caladan (archived)",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("Caladan is archived, and Atreides, Arrakis and Spice quotas are not", () => {
+    const [atreides] = tree;
+    const [arrakis, caladan] = atreides!.contexts;
+    const [quotas] = arrakis!.contexts;
+    expect(atreides!.archived).toBe(false);
+    expect(arrakis!.archived).toBe(false);
+    expect(quotas!.archived).toBe(false);
+    expect(caladan!.archived).toBe(true);
+  });
+
+  test("each node carries its path, description and members", () => {
+    const quotas = tree[0]!.contexts[0]!.contexts[0]!;
+    expect(quotas).toEqual({
+      name: "Spice quotas",
+      path: ["Atreides", "Arrakis", "Spice quotas"],
+      description: "Quota rules for the harvesters",
+      archived: false,
+      members: [{ id: "aaa", name: "impl-quotas" }],
+      contexts: [],
+    });
+  });
+});
+
+describe("contextTree", () => {
+  test("a member whose session is gone is left out, and its context is archived", () => {
+    const tree = contextTree(CONTEXTS, MEMBERS, live());
+    expect(renderTree(tree)).toBe(
+      [
+        "Atreides (archived)",
+        "  Arrakis (archived)",
+        "    Spice quotas — Quota rules for the harvesters (archived)",
+        "  Caladan (archived)",
+        "",
+      ].join("\n"),
+    );
+    expect(tree[0]!.contexts[0]!.contexts[0]!.members).toEqual([]);
+  });
+
+  test("members are ordered by their current name and come before the inner contexts", () => {
+    const tree = contextTree(
+      [context(1, null, "Arrakis"), context(2, 1, "Harvesters")],
+      [
+        { tmsId: "ccc", contextId: 1 },
+        { tmsId: "aaa", contextId: 1 },
+      ],
+      live(["aaa", "review-quotas"], ["ccc", "impl-quotas"]),
+    );
+    expect(renderTree(tree)).toBe(
+      ["Arrakis", "  - impl-quotas", "  - review-quotas", "  Harvesters (archived)", ""].join("\n"),
+    );
+  });
+
+  test("names are ordered alphabetically, not with every capital first", () => {
+    const tree = contextTree(
+      [context(1, null, "Zeta"), context(2, null, "arrakis"), context(3, null, "Caladan")],
+      [
+        { tmsId: "bbb", contextId: 3 },
+        { tmsId: "aaa", contextId: 3 },
+      ],
+      live(["aaa", "Review-quotas"], ["bbb", "impl-quotas"]),
+    );
+    expect(tree.map((node) => node.name)).toEqual(["arrakis", "Caladan", "Zeta"]);
+    expect(tree[1]!.members.map((member) => member.name)).toEqual(["impl-quotas", "Review-quotas"]);
+  });
+
+  test("names are compared exactly: two top-level contexts that differ in case are both kept", () => {
+    const tree = contextTree([context(1, null, "arrakis"), context(2, null, "Arrakis")], [], live());
+    expect(tree.map((node) => node.name).sort()).toEqual(["Arrakis", "arrakis"]);
+  });
+
+  test("an empty store renders nothing", () => {
+    expect(contextTree([], [], live())).toEqual([]);
+    expect(renderTree([])).toBe("");
+  });
+});
+
+describe("parsePath", () => {
+  test("splits on / and trims each name, so spacing around / does not matter", () => {
+    expect(parsePath("Atreides / Arrakis / Spice quotas")).toEqual({ names: ["Atreides", "Arrakis", "Spice quotas"] });
+    expect(parsePath("Atreides/Arrakis/Spice quotas")).toEqual({ names: ["Atreides", "Arrakis", "Spice quotas"] });
+    expect(parsePath("  Caladan  ")).toEqual({ names: ["Caladan"] });
+  });
+
+  test("spaces inside a name are kept", () => {
+    expect(parsePath("House  Atreides")).toEqual({ names: ["House  Atreides"] });
+  });
+
+  test('a name that starts with "--" is a problem, so no context looks like a flag', () => {
+    expect(parsePath("--top")).toEqual({ problem: 'invalid path "--top": name 1 starts with "--"' });
+    expect(parsePath("Atreides / --json")).toEqual({ problem: 'invalid path "Atreides / --json": name 2 starts with "--"' });
+    expect(parsePath("Atreides / -x / a--b")).toEqual({ names: ["Atreides", "-x", "a--b"] });
+  });
+
+  test("a path with an empty name is a problem that says which name is empty", () => {
+    for (const text of ["Atreides / / Spice quotas", "Atreides//Spice quotas", "/Atreides", "Atreides /", "Atreides / \t "]) {
+      const parsed = parsePath(text);
+      expect({ text, problem: "problem" in parsed && parsed.problem }).toEqual({
+        text,
+        problem: expect.stringMatching(/name \d is empty$/),
+      });
+    }
+    expect(parsePath("Atreides / / Spice quotas")).toEqual({
+      problem: 'invalid path "Atreides / / Spice quotas": name 2 is empty',
+    });
+  });
+
+  test("a path with no names is a problem", () => {
+    for (const text of ["", "   ", "/"]) expect("problem" in parsePath(text)).toBe(true);
+    expect(parsePath("")).toEqual({ problem: 'invalid path "": no names' });
+  });
+
+  test("a name with a control character is a problem", () => {
+    const parsed = parsePath("Atreides / Spice\nquotas");
+    expect(parsed).toEqual({
+      problem: 'invalid path "Atreides / Spice\\u{a}quotas": name 2 contains a control or invisible character',
+    });
+  });
+
+  test("so is a C1 control, a separator, a direction mark or override, or a zero-width character", () => {
+    const invisible = ["\u0085", "\u2028", "\u2029", "\u202e", "\u2067", "\u200b", "\u200e", "\u200f", "\u061c", "\ufeff"];
+    for (const bad of invisible) {
+      expect({ bad, refused: "problem" in parsePath(`Atreides / Spice${bad}quotas`) }).toEqual({ bad, refused: true });
+    }
+  });
+
+  test("the message escapes what it refused, so it prints as one plain line", () => {
+    const parsed = parsePath("Arra\u202ekis / \u200b");
+    const problem = "problem" in parsed ? parsed.problem : "";
+    expect(problem).toBe('invalid path "Arra\\u{202e}kis / \\u{200b}": name 1 contains a control or invisible character');
+    expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(problem)).toBe(false);
+  });
+});
+
+describe("parseDescription", () => {
+  test("trims the text", () => {
+    expect(parseDescription("  Quota rules for the harvesters ")).toEqual({ description: "Quota rules for the harvesters" });
+  });
+
+  test("an empty or blank text is no description", () => {
+    for (const text of ["", "   "]) expect(parseDescription(text)).toEqual({ description: null });
+  });
+
+  test("a text with a line break, another control character or an invisible one is a problem", () => {
+    for (const bad of ["\n", "\r", "\t", "\u0085", "\u2028", "\u2029", "\u202e", "\u200f", "\u061c", "\u200b"]) {
+      expect({ bad, parsed: parseDescription(`Quota rules${bad}for the harvesters`) }).toEqual({
+        bad,
+        parsed: { problem: "invalid description: it must be one line, with no control or invisible characters" },
+      });
+    }
+  });
+});
+
+describe("Scenario: A member's path runs from the top-level context down", () => {
+  const paths = contextPaths(CONTEXTS, MEMBERS);
+
+  test("that session id has the path Atreides, Arrakis, Spice quotas", () => {
+    expect(paths.pathOf.get("aaa")).toEqual(["Atreides", "Arrakis", "Spice quotas"]);
+  });
+
+  test("the description is held under Atreides/Arrakis/Spice quotas, and only contexts with one are held", () => {
+    expect([...paths.descriptions]).toEqual([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]);
+  });
+});
+
+describe("contextPaths", () => {
+  test("a member of a top-level context has a one-name path", () => {
+    expect(contextPaths(CONTEXTS, [{ tmsId: "bbb", contextId: 1 }]).pathOf.get("bbb")).toEqual(["Atreides"]);
+  });
+
+  test("an id with no member row has no path, and a member row of a context that is not there is left out", () => {
+    const paths = contextPaths(CONTEXTS, [{ tmsId: "ccc", contextId: 99 }]);
+    expect(paths.pathOf.get("aaa")).toBeUndefined();
+    expect(paths.pathOf.has("ccc")).toBe(false);
+  });
+
+  test("descriptions are held for contexts with no members too", () => {
+    const paths = contextPaths([context(1, null, "Atreides", "The great house"), context(2, 1, "Caladan", "Home")], []);
+    expect(paths.descriptions).toEqual(
+      new Map([
+        ["Atreides", "The great house"],
+        ["Atreides/Caladan", "Home"],
+      ]),
+    );
+  });
+});
+
+describe("Scenario: Sessions that share an id are in no context", () => {
+  const row = (id: string, name: string, tmsId: string): SessionRow => ({ id, name, tmsId });
+  const sessions = [row("$1", "impl-quotas", "aaa"), row("$2", "impl-quotas-copy", "aaa"), row("$3", "scratch", "")];
+  const paths = contextPaths(CONTEXTS, [{ tmsId: "aaa", contextId: 1 }]);
+
+  test("all three sessions have an empty context path", () => {
+    expect(withContexts(sessions, paths.pathOf).map((s) => s.context)).toEqual([[], [], []]);
+  });
+});
+
+describe("withContexts", () => {
+  test("a session whose id is a member gets its path, and one whose id is in no context gets none", () => {
+    const sessions: SessionRow[] = [
+      { id: "$1", name: "impl-quotas", tmsId: "aaa" },
+      { id: "$2", name: "scratch", tmsId: "bbb" },
+    ];
+    expect(withContexts(sessions, contextPaths(CONTEXTS, MEMBERS).pathOf)).toEqual([
+      { ...sessions[0]!, context: ["Atreides", "Arrakis", "Spice quotas"] },
+      { ...sessions[1]!, context: [] },
+    ]);
+  });
+});
+
+describe("contextPaths with parents that loop", () => {
+  test("a context whose parents loop has no path, and the others keep theirs", () => {
+    const rows = [context(1, 2, "Ix"), context(2, 1, "Richese"), context(3, null, "Atreides")];
+    const paths = contextPaths(rows, [
+      { tmsId: "aaa", contextId: 1 },
+      { tmsId: "bbb", contextId: 3 },
+    ]);
+    expect(paths.pathOf.has("aaa")).toBe(false);
+    expect(paths.pathOf.get("bbb")).toEqual(["Atreides"]);
+  });
+});
+
+const AGENT_A = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const AGENT_B = "8d0f7780-8536-41ef-a55c-f18ad2a01bf8";
+const AGENT_C = "9e1a8891-9647-42f0-b66d-a29be3b12c09";
+const AGENT_D = "0f2b99a2-a758-4301-877e-b3acf4c23d1a";
+
+const historyRow = (contextId: number, agentId: string, recordedAt: number, lastActive: number | null, fields: Partial<HistoryRow> = {}): HistoryRow => ({
+  contextId,
+  agentId,
+  sessionName: "impl-quotas",
+  directory: "/home/paul/sietch",
+  configDir: "/home/paul/.claude",
+  recordedAt,
+  lastActive,
+  ...fields,
+});
+
+// 1 Atreides, 2 Caladan, 3 Arrakis, 4 Spice quotas (CONTEXTS), plus Harkonnen and Scratch.
+const HISTORY_CONTEXTS = [...CONTEXTS, context(5, null, "Harkonnen"), context(6, null, "Scratch")];
+
+describe("Scenario: Entries are built for a path and the contexts inside it", () => {
+  const rows = [
+    historyRow(4, AGENT_A, 1000, 2000),
+    historyRow(4, AGENT_B, 1100, 1500, { sessionName: "review-quotas" }),
+    historyRow(2, AGENT_C, 1200, 1300, { sessionName: "impl-caladan", directory: "/home/paul/caladan" }),
+    historyRow(5, AGENT_D, 1000, 1000, { sessionName: "feyd" }),
+  ];
+  const entries = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides"]);
+
+  test("they hold the agent sessions of the first two contexts, each with the full path of its context", () => {
+    expect(entries).toEqual([
+      {
+        agentId: AGENT_A,
+        directory: "/home/paul/sietch",
+        configDir: "/home/paul/.claude",
+        session: "impl-quotas",
+        context: ["Atreides", "Arrakis", "Spice quotas"],
+        pastContexts: [],
+        lastActive: new Date(2000).toISOString(),
+      },
+      {
+        agentId: AGENT_B,
+        directory: "/home/paul/sietch",
+        configDir: "/home/paul/.claude",
+        session: "review-quotas",
+        context: ["Atreides", "Arrakis", "Spice quotas"],
+        pastContexts: [],
+        lastActive: new Date(1500).toISOString(),
+      },
+      {
+        agentId: AGENT_C,
+        directory: "/home/paul/caladan",
+        configDir: "/home/paul/.claude",
+        session: "impl-caladan",
+        context: ["Atreides", "Caladan"],
+        pastContexts: [],
+        lastActive: new Date(1300).toISOString(),
+      },
+    ]);
+  });
+
+  test('and none from "Harkonnen"', () => {
+    expect(entries?.map((entry) => entry.agentId)).not.toContain(AGENT_D);
+  });
+
+  test("a path to an inner context gives only its own entries", () => {
+    expect(historyEntries(HISTORY_CONTEXTS, rows, ["Atreides", "Caladan"])?.map((entry) => entry.agentId)).toEqual([AGENT_C]);
+  });
+});
+
+describe('Scenario: Past contexts and "never" come from the rows', () => {
+  // First recorded in Scratch, then brought along into Caladan and never active there.
+  const rows = [historyRow(6, AGENT_A, 1000, 1500), historyRow(2, AGENT_A, 2000, null)];
+
+  test('in "Atreides / Caladan" its entry names "Scratch" as a past context and has no last active time', () => {
+    const [entry, ...rest] = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides", "Caladan"]) ?? [];
+    expect(rest).toEqual([]);
+    expect(entry?.pastContexts).toEqual([["Scratch"]]);
+    expect(entry?.lastActive).toBeNull();
+  });
+
+  test('in "Scratch" its entry names no past context', () => {
+    const [entry, ...rest] = historyEntries(HISTORY_CONTEXTS, rows, ["Scratch"]) ?? [];
+    expect(rest).toEqual([]);
+    expect(entry?.pastContexts).toEqual([]);
+    expect(entry?.lastActive).toBe(new Date(1500).toISOString());
+  });
+});
+
+describe("historyEntries", () => {
+  test("null for a path that does not exist, and an empty list for a context with no entries", () => {
+    expect(historyEntries(HISTORY_CONTEXTS, [], ["Atreides", "Giedi Prime"])).toBeNull();
+    expect(historyEntries(HISTORY_CONTEXTS, [], ["Arrakis"])).toBeNull();
+    expect(historyEntries(HISTORY_CONTEXTS, [], ["Atreides"])).toEqual([]);
+  });
+
+  test("names match exactly, as the store matches them", () => {
+    expect(historyEntries(HISTORY_CONTEXTS, [], ["atreides"])).toBeNull();
+  });
+
+  test("ordered by context path, then latest active first with never last, then by agent id", () => {
+    const rows = [
+      historyRow(2, AGENT_D, 1000, null),
+      historyRow(2, AGENT_C, 1000, null),
+      historyRow(2, AGENT_B, 1000, 3000),
+      historyRow(2, AGENT_A, 1000, 2000),
+      historyRow(1, AGENT_A, 500, 600),
+      historyRow(4, AGENT_A, 700, 800),
+    ];
+    const entries = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides"]) ?? [];
+    expect(entries.map((entry) => [entry.context.join(" / "), entry.agentId])).toEqual([
+      ["Atreides", AGENT_A],
+      ["Atreides / Arrakis / Spice quotas", AGENT_A],
+      ["Atreides / Caladan", AGENT_B],
+      ["Atreides / Caladan", AGENT_A],
+      ["Atreides / Caladan", AGENT_D],
+      ["Atreides / Caladan", AGENT_C],
+    ]);
+  });
+
+  test("an agent session in two contexts inside the path is listed once for each, with the earlier one as past", () => {
+    const rows = [historyRow(4, AGENT_A, 1000, 1500), historyRow(2, AGENT_A, 2000, 2500)];
+    const entries = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides"]) ?? [];
+    expect(entries.map((entry) => [entry.context, entry.pastContexts])).toEqual([
+      [["Atreides", "Arrakis", "Spice quotas"], []],
+      [["Atreides", "Caladan"], [["Atreides", "Arrakis", "Spice quotas"]]],
+    ]);
+  });
+
+  test("past contexts recorded at the same time are ordered by path", () => {
+    const rows = [historyRow(4, AGENT_A, 3000, null), historyRow(6, AGENT_A, 1000, 1100), historyRow(5, AGENT_A, 1000, 1100)];
+    const [entry] = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides"]) ?? [];
+    expect(entry?.pastContexts).toEqual([["Harkonnen"], ["Scratch"]]);
+  });
+
+  test("past contexts are oldest first, and name contexts outside the listed path", () => {
+    const rows = [historyRow(4, AGENT_A, 3000, null), historyRow(5, AGENT_A, 2000, 2100), historyRow(6, AGENT_A, 1000, 1100)];
+    const [entry] = historyEntries(HISTORY_CONTEXTS, rows, ["Atreides"]) ?? [];
+    expect(entry?.pastContexts).toEqual([["Scratch"], ["Harkonnen"]]);
+  });
+
+  test("rows of contexts whose parents loop, or that are missing, are left out", () => {
+    const looping = [...HISTORY_CONTEXTS, context(7, 8, "Ix"), context(8, 7, "Tleilax")];
+    const rows = [historyRow(7, AGENT_A, 500, 600), historyRow(99, AGENT_A, 700, 800), historyRow(1, AGENT_A, 1000, 1100)];
+    const entries = historyEntries(looping, rows, ["Atreides"]) ?? [];
+    expect(entries.map((entry) => [entry.context, entry.pastContexts])).toEqual([[["Atreides"], []]]);
+  });
+});
+
+describe("renderHistory", () => {
+  const entry = (fields: Partial<HistoryEntry>): HistoryEntry => ({
+    agentId: AGENT_A,
+    directory: "/home/paul/sietch",
+    configDir: "/home/paul/.claude",
+    session: "impl-quotas",
+    context: ["Atreides", "Caladan"],
+    pastContexts: [],
+    lastActive: null,
+    ...fields,
+  });
+  const show = (path: string) => path.replace("/home/paul", "~");
+
+  test("entries under their context's path, every field on the line, past contexts under it", () => {
+    const active = new Date(2026, 10, 30, 9, 5).toISOString();
+    const text = renderHistory(
+      [
+        entry({ context: ["Atreides"], lastActive: active }),
+        entry({ agentId: AGENT_B, pastContexts: [["Scratch"], ["Atreides", "Arrakis"]] }),
+        entry({ agentId: AGENT_C, directory: "", configDir: "" }),
+      ],
+      show,
+    );
+    expect(text).toBe(
+      [
+        "Atreides",
+        `  ${AGENT_A}  impl-quotas  ~/sietch  ~/.claude  2026-11-30 09:05`,
+        "Atreides / Caladan",
+        `  ${AGENT_B}  impl-quotas  ~/sietch  ~/.claude  never`,
+        "    earlier in: Scratch; Atreides / Arrakis",
+        `  ${AGENT_C}  impl-quotas  -  -  never`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("nothing for no entries", () => {
+    expect(renderHistory([], show)).toBe("");
+  });
+
+  test("an empty session name is shown as -, and unprintable characters are escaped", () => {
+    const text = renderHistory([entry({ session: "", directory: "/tmp/x\n  fake", configDir: "/tmp/\u001b[2J" })], show);
+    expect(text).toBe(["Atreides / Caladan", `  ${AGENT_A}  -  /tmp/x\\u{a}  fake  /tmp/\\u{1b}[2J  never`, ""].join("\n"));
+  });
+});

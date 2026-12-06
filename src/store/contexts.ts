@@ -1,0 +1,347 @@
+/** The store's queries about contexts and their members. */
+import type { Database } from "bun:sqlite";
+import { byPath, type ContextRow, type MemberRow } from "../contexts";
+import { type AgentSessionRunning, recordAdoption } from "./history";
+
+/** Every context and every member row, in no particular order. */
+export function readContexts(db: Database): { contexts: ContextRow[]; members: MemberRow[] } {
+  const contexts = db
+    .query<ContextRow, []>("SELECT id, parent_id AS parentId, name, description FROM contexts")
+    .all();
+  const members = db.query<MemberRow, []>("SELECT tms_id AS tmsId, context_id AS contextId FROM members").all();
+  return { contexts, members };
+}
+
+/**
+ * Makes the session with this id a member of the context at `path` (names from the top down),
+ * creating the levels that are missing. A session that was a member elsewhere moves. The context
+ * joined, and the one left, are recorded at `now`. The context history is written too, with the
+ * agent sessions `running` in the session now (see `recordAdoption`). All of it or nothing, in one
+ * transaction.
+ */
+export function adopt(
+  db: Database,
+  tmsId: string,
+  path: readonly string[],
+  now: number,
+  running: readonly AgentSessionRunning[] = [],
+): void {
+  if (path.length === 0) throw new Error("adopt: the path has no names");
+  const left = db.query<{ contextId: number }, [string]>("SELECT context_id AS contextId FROM members WHERE tms_id = ?");
+  const join = db.query<null, [string, number, number]>(
+    // Adopting into the context it is already in keeps the time it joined.
+    `INSERT INTO members (tms_id, context_id, adopted_at) VALUES (?, ?, ?)
+     ON CONFLICT (tms_id) DO UPDATE SET context_id = excluded.context_id, adopted_at = excluded.adopted_at
+     WHERE context_id != excluded.context_id`,
+  );
+  const touch = db.query<null, [number, number]>("UPDATE contexts SET recorded_at = ? WHERE id = ?");
+
+  // IMMEDIATE, so that two processes adopting into the same new path don't both insert a level.
+  db.transaction(() => {
+    const contextId = ensureContext(db, path, now)!;
+    const previous = left.get(tmsId)?.contextId;
+    join.run(tmsId, contextId, now);
+    touch.run(now, contextId);
+    if (previous !== undefined && previous !== contextId) touch.run(now, previous);
+    recordAdoption(db, { tmsId, left: previous ?? null, joined: contextId, running, now });
+  }).immediate();
+}
+
+// A member row has ended when its id is on no live session and it was adopted before the live
+// sessions were read. One adopted at or after that moment, even in the same millisecond, may be for
+// an id the read missed, so it is kept.
+const ENDED = "tms_id NOT IN (SELECT value FROM json_each(?)) AND adopted_at < ?";
+
+/** How many member rows have ended (see `dropEndedMembers`). Only reads. */
+export function endedMembers(db: Database, liveIds: Iterable<string>, seenAt: number): number {
+  return db
+    .query<{ n: number }, [string, number]>(`SELECT count(*) AS n FROM members WHERE ${ENDED}`)
+    .get(JSON.stringify([...liveIds]), seenAt)!.n;
+}
+
+/**
+ * Forgets the membership of every session whose id is not in `liveIds`, and returns how many were
+ * dropped. Nothing in tms runs when a session ends, so a context command does this first. Only
+ * rows adopted before `seenAt`, when the live sessions were read, count: a session adopted at or
+ * after it may have been given its id after that read. The contexts themselves, and their recorded
+ * times, are left alone: the session ended at some unknown earlier time, so noticing it now is not
+ * activity in the context.
+ */
+export function dropEndedMembers(db: Database, liveIds: Iterable<string>, seenAt: number): number {
+  return db
+    .query<null, [string, number]>(`DELETE FROM members WHERE ${ENDED}`)
+    .run(JSON.stringify([...liveIds]), seenAt).changes;
+}
+
+/** The context with this parent (`null` for the top level) and name. */
+const findChild = (db: Database) =>
+  db.query<{ id: number }, [number | null, string]>(
+    // Matches the index on (ifnull(parent_id, 0), name).
+    "SELECT id FROM contexts WHERE ifnull(parent_id, 0) = ifnull(?, 0) AND name = ?",
+  );
+
+/**
+ * The id of the context at `path` (names from the top down), creating the levels that are missing
+ * and recording each new one at `now`. An empty path is the top level, `null`. Run it inside a
+ * transaction.
+ */
+function ensureContext(db: Database, path: readonly string[], now: number): number | null {
+  const find = findChild(db);
+  const insert = db.query<{ id: number }, [number | null, string, number]>(
+    "INSERT INTO contexts (parent_id, name, recorded_at) VALUES (?, ?, ?) RETURNING id",
+  );
+  let id: number | null = null;
+  for (const name of path) id = (find.get(id, name) ?? insert.get(id, name, now)!).id;
+  return id;
+}
+
+/**
+ * The id of the context at `path` (names from the top down), or undefined when any level of it
+ * does not exist. Never creates one.
+ */
+function findContext(db: Database, path: readonly string[]): number | undefined {
+  const find = findChild(db);
+  let id: number | null = null;
+  for (const name of path) {
+    const row = find.get(id, name);
+    if (!row) return undefined;
+    id = row.id;
+  }
+  return id ?? undefined;
+}
+
+/**
+ * Sets the description of the context at `path`, or clears it for `null`, and records the context
+ * at `now`. Returns false, changing nothing, when the path does not exist: unlike adopting,
+ * describing creates no levels.
+ */
+export function setDescription(db: Database, path: readonly string[], description: string | null, now: number): boolean {
+  const id = findContext(db, path);
+  if (id === undefined) return false;
+  db.query<null, [string | null, number, number]>("UPDATE contexts SET description = ?, recorded_at = ? WHERE id = ?").run(
+    description,
+    now,
+    id,
+  );
+  return true;
+}
+
+/**
+ * Takes the session with this id out of its context, back to no context, and records the context
+ * left at `now`. The context stays, archived if no member is left in it or in any context inside
+ * it. An id that is in no context changes nothing. Both or neither, in one transaction.
+ */
+export function release(db: Database, tmsId: string, now: number): void {
+  const leave = db.query<{ contextId: number }, [string]>(
+    "DELETE FROM members WHERE tms_id = ? RETURNING context_id AS contextId",
+  );
+  const touch = db.query<null, [number, number]>("UPDATE contexts SET recorded_at = ? WHERE id = ?");
+  db.transaction(() => {
+    const left = leave.get(tmsId);
+    if (left) touch.run(now, left.contextId);
+  }).immediate();
+}
+
+/**
+ * Why `moveContext` refused, as a message naming the paths involved:
+ * - `missing`: the context to move does not exist;
+ * - `into-itself`: the destination is the context itself or lies inside it;
+ * - `taken`: the destination already holds a context with the same name, archived or not.
+ */
+export type MoveRefusal = { refused: "missing" | "into-itself" | "taken"; message: string };
+
+/**
+ * Moves the context at `path` (names from the top down) under the context at `destination`, or to
+ * the top level for `null`. Only the moved context's parent changes, so its members, its inner
+ * contexts and its description go with it. Missing levels of the destination are created, as in
+ * adopting, and the moved context is recorded at `now`: only it, and the levels created, since
+ * its members did not come or go. A refusal is checked before anything is
+ * created, and changes nothing. A move to where the context already is changes nothing either.
+ * Returns the refusal, or null. All of it or nothing, in one transaction.
+ */
+export function moveContext(
+  db: Database,
+  path: readonly string[],
+  destination: readonly string[] | null,
+  now: number,
+): MoveRefusal | null {
+  if (path.length === 0) throw new Error("moveContext: the path has no names");
+  const shown = (names: readonly string[]) => `"${names.join(" / ")}"`;
+  const under = destination ?? [];
+  const name = path.at(-1)!;
+  return db
+    .transaction((): MoveRefusal | null => {
+      const id = findContext(db, path);
+      if (id === undefined) return { refused: "missing", message: `no context ${shown(path)}` };
+      // Paths name contexts uniquely, so the destination lies inside the context exactly when the
+      // context's path is a prefix of it.
+      if (path.every((n, i) => under[i] === n)) {
+        const why = under.length === path.length ? "that is the context itself" : "that is inside it";
+        return { refused: "into-itself", message: `cannot move ${shown(path)} under ${shown(under)}: ${why}` };
+      }
+      const target = [...under, name];
+      const existing = findContext(db, target);
+      if (existing === id) return null;
+      if (existing !== undefined) return { refused: "taken", message: `${shown(target)} already exists` };
+      const parentId = ensureContext(db, under, now);
+      db.query<null, [number | null, number, number]>("UPDATE contexts SET parent_id = ?, recorded_at = ? WHERE id = ?").run(
+        parentId,
+        now,
+        id,
+      );
+      return null;
+    })
+    .immediate();
+}
+
+/**
+ * Why `clearContexts` refused, as a message naming the path:
+ * - `missing`: no context is at the path;
+ * - `has-members`: a member row points at the context or at a context inside it.
+ */
+export type ClearRefusal = { refused: "missing" | "has-members"; message: string };
+
+/**
+ * Limits a clear to the contexts in which nothing has been recorded for more than `days` days
+ * before `now`. Each context is judged on its own `recorded_at`, not on the contexts inside it, and
+ * it is cleared only when every context inside it is cleared by the same run.
+ */
+export type UnusedFor = { days: number; now: number };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Of these contexts, the ones `unused` lets a clear remove: every one when it is not given. A context
+ * that `unused` keeps, or that is `held`, keeps the contexts above it among `rows`.
+ */
+function clearable<R extends { id: number; parentId: number | null; depth: number; recordedAt: number; held?: number }>(
+  rows: readonly R[],
+  unused: UnusedFor | undefined,
+): R[] {
+  const before = unused === undefined ? Infinity : unused.now - unused.days * DAY_MS;
+  const ids = new Set(rows.map((row) => row.id));
+  const kept = new Set<number>();
+  // From the inside out, so a context is judged after every one inside it.
+  for (const row of rows.toSorted((a, b) => b.depth - a.depth)) {
+    if (row.held || row.recordedAt >= before) kept.add(row.id);
+    if (kept.has(row.id) && row.parentId !== null && ids.has(row.parentId)) kept.add(row.parentId);
+  }
+  return rows.filter((row) => !kept.has(row.id));
+}
+
+/**
+ * Removes the context at `path` (names from the top down) and every context inside it from the
+ * store, with their descriptions and context history. An agent session whose last context history
+ * row this removes is removed too, so that a session adopted later does not bring it along; one
+ * also recorded in another context keeps its row. Parents are left alone, also when the clear
+ * leaves them with nothing inside.
+ *
+ * Refuses when any of the contexts has a member row. The rows count, not which sessions are live:
+ * a member row that is still in the store may be for a session that is running. With `unused`, it
+ * then clears only those of them that `unused` lets go (see `UnusedFor`), which may be none. Returns
+ * the refusal, or the paths cleared, ordered by path. All of it or nothing, in one transaction.
+ */
+export function clearContexts(
+  db: Database,
+  path: readonly string[],
+  unused?: UnusedFor,
+): ClearRefusal | { cleared: string[][] } {
+  if (path.length === 0) throw new Error("clearContexts: the path has no names");
+  const shown = `"${path.join(" / ")}"`;
+  // The context and every one inside it, with each one's depth below it.
+  const subtree = db.query<
+    { id: number; parentId: number | null; name: string; depth: number; recordedAt: number },
+    [number]
+  >(
+    `WITH RECURSIVE subtree (id, parent_id, name, depth, recorded_at) AS (
+       SELECT id, parent_id, name, 0, recorded_at FROM contexts WHERE id = ?
+       UNION ALL
+       SELECT c.id, c.parent_id, c.name, s.depth + 1, c.recorded_at FROM contexts c JOIN subtree s ON c.parent_id = s.id
+     )
+     SELECT id, parent_id AS parentId, name, depth, recorded_at AS recordedAt FROM subtree`,
+  );
+  const memberCount = db.query<{ n: number }, [string]>(
+    "SELECT count(*) AS n FROM members WHERE context_id IN (SELECT value FROM json_each(?))",
+  );
+  return db
+    .transaction((): ClearRefusal | { cleared: string[][] } => {
+      const id = findContext(db, path);
+      if (id === undefined) return { refused: "missing", message: `no context ${shown}` };
+      const rows = subtree.all(id);
+      const ids = JSON.stringify(rows.map((row) => row.id));
+      if (memberCount.get(ids)!.n > 0) return { refused: "has-members", message: `${shown} still has members` };
+
+      const cleared = clearable(rows, unused);
+      removeContexts(db, cleared);
+
+      const pathOf = new Map<number, string[]>([[id, [...path]]]);
+      for (const row of rows.toSorted((a, b) => a.depth - b.depth)) {
+        if (row.id !== id) pathOf.set(row.id, [...pathOf.get(row.parentId!)!, row.name]);
+      }
+      return { cleared: cleared.map((row) => pathOf.get(row.id)!).toSorted(byPath) };
+    })
+    .immediate();
+}
+
+/**
+ * Removes every context that no member row points at, in itself or in any context inside it, with
+ * their descriptions and context history, as `clearContexts` removes one path. Never refuses: a
+ * context that has a member row stays, with the contexts above it. The rows count, not which
+ * sessions are live, as in `clearContexts`. With `unused`, only the contexts it lets go are
+ * cleared (see `UnusedFor`). Returns the paths cleared, ordered by path. All of it or nothing, in one
+ * transaction.
+ */
+export function clearArchived(db: Database, unused?: UnusedFor): string[][] {
+  const tree = db.query<
+    { id: number; parentId: number | null; name: string; depth: number; recordedAt: number; held: number },
+    []
+  >(
+    `WITH RECURSIVE
+       tree (id, parent_id, name, depth, recorded_at) AS (
+         SELECT id, parent_id, name, 0, recorded_at FROM contexts WHERE parent_id IS NULL
+         UNION ALL
+         SELECT c.id, c.parent_id, c.name, t.depth + 1, c.recorded_at FROM contexts c JOIN tree t ON c.parent_id = t.id
+       ),
+       -- The contexts with a member row, and every context above them.
+       held (id) AS (
+         SELECT context_id FROM members
+         UNION
+         SELECT c.parent_id FROM contexts c JOIN held h ON c.id = h.id WHERE c.parent_id IS NOT NULL
+       )
+     SELECT id, parent_id AS parentId, name, depth, recorded_at AS recordedAt, id IN (SELECT id FROM held) AS held
+     FROM tree`,
+  );
+
+  return db
+    .transaction((): string[][] => {
+      const rows = tree.all();
+      const pathOf = new Map<number, string[]>();
+      for (const row of rows.toSorted((a, b) => a.depth - b.depth)) {
+        pathOf.set(row.id, row.parentId === null ? [row.name] : [...pathOf.get(row.parentId)!, row.name]);
+      }
+      const cleared = clearable(rows, unused);
+      removeContexts(db, cleared);
+      return cleared.map((row) => pathOf.get(row.id)!).toSorted(byPath);
+    })
+    .immediate();
+}
+
+/**
+ * Removes these contexts, with their context history, and then the agent sessions that no context
+ * history row refers to any more. Every context inside one of them must be among them. Run it inside
+ * a transaction.
+ */
+function removeContexts(db: Database, rows: readonly { id: number; depth: number }[]): void {
+  const clearHistory = db.query<{ agentId: string }, [string]>(
+    "DELETE FROM context_history WHERE context_id IN (SELECT value FROM json_each(?)) RETURNING agent_id AS agentId",
+  );
+  const clearContext = db.query<null, [number]>("DELETE FROM contexts WHERE id = ?");
+  const clearAgents = db.query<null, [string]>(
+    `DELETE FROM agent_sessions WHERE agent_id IN (SELECT value FROM json_each(?))
+     AND agent_id NOT IN (SELECT agent_id FROM context_history)`,
+  );
+  const agents = new Set(clearHistory.all(JSON.stringify(rows.map((row) => row.id))).map((row) => row.agentId));
+  // No foreign key cascades, so a context goes only once nothing inside it is left.
+  for (const row of rows.toSorted((a, b) => b.depth - a.depth)) clearContext.run(row.id);
+  clearAgents.run(JSON.stringify([...agents]));
+}

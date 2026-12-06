@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/eloraju/tms/main/schema/config.schema.json",
+  "title": "tms configuration",
+  "description": "Read from $TMS_CONFIG_PATH, else the path given with `tms -C <path>` (`--configuration-path`), else $XDG_CONFIG_HOME/tms/config.json (~/.config/tms/config.json). Every key is optional and overrides the built-in default; a missing default file means all defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Schema reference for editors. Ignored by tms."
+    },
+
+    "views": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/viewName" },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["contexts", "list", "tree", "groups"],
+      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list`, `tree` and `groups`. `groups` (the auto-groups view) is left out of the cycle while `autoGroups.prefixes` is empty."
+    },
+
+    "tree": {
+      "type": "object",
+      "default": {},
+      "description": "How sessions are grouped into the tree view.",
+      "additionalProperties": false,
+      "properties": {
+        "reposRoot": {
+          "$ref": "#/$defs/path",
+          "default": "~/repos",
+          "description": "Directory the tree is built under. Sessions outside it go under a `~` group."
+        },
+        "skipDirs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "default": ["clients", "projects"],
+          "description": "Path segments under reposRoot dropped from the tree."
+        },
+        "foldWorktrees": {
+          "type": "boolean",
+          "default": true,
+          "description": "Group a git worktree under its main checkout."
+        },
+        "inlineSingleSessionGroups": {
+          "type": "boolean",
+          "default": true,
+          "description": "Replace a group holding exactly one session with that session (once, top-down)."
+        }
+      }
+    },
+
+    "list": {
+      "type": "object",
+      "default": {},
+      "description": "The list view.",
+      "additionalProperties": false,
+      "properties": {
+        "sortOrder": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sortKey" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": ["lastAttached", "activity", "name"],
+          "description": "Sorts the `sort` key cycles through. The first is the default."
+        },
+        "pinNeedsMe": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pin the sessions with a pane that needs you (waiting, or done and not yet seen) on top, the most urgent first, in every view and under every sort. While searching, the match order wins."
+        },
+        "excludeCurrentSession": {
+          "type": "boolean",
+          "default": true,
+          "description": "Leave the current session out of the list, so Enter right away jumps back."
+        }
+      }
+    },
+
+    "statusBar": {
+      "type": "object",
+      "default": {},
+      "description": "A summary of the panes that need you, for the tmux status line. tms writes it to the global option `@tms_status` when an agent's state changes or a pane is seen; put `#{@tms_status}` in `status-right` or `status-left` to show it. A status refresh only expands the option and starts no process.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Write `@tms_status`. Off, tms writes nothing and `tms agent summary` removes a left-over value."
+        },
+        "format": {
+          "type": "string",
+          "default": "{waiting} {done}",
+          "description": "`{waiting}`, `{done}`, `{running}` and `{idle}` become the state's icon and pane count in its colour from `agent.states`, or nothing when the count is zero. `{next}` is the session `tms next` would go to. Other text, tmux markup included, is kept. Runs of spaces collapse and the ends are trimmed."
+        }
+      }
+    },
+
+    "autoGroups": {
+      "type": "object",
+      "default": {},
+      "description": "The auto-groups view: sessions grouped by the prefix their name starts with, such as `feat-` in `feat-dauntless-jump-plot`. Shown as `groups`, it is in the `views` cycle once `prefixes` lists one.",
+      "additionalProperties": false,
+      "properties": {
+        "prefixes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Name prefixes that each get a group, written as they appear in the name (`feat-`, `review-`). The group is named after the prefix without its trailing punctuation (`feat`), and the prefix is left off the session names inside it. With several matches the longest prefix wins. Sessions matching none go under `other`."
+        }
+      }
+    },
+
+    "newSession": {
+      "type": "object",
+      "default": {},
+      "description": "New sessions. `directory` applies to both the `newSession` key and search-create; `startIn` and `switch` apply to the key only.",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "$ref": "#/$defs/path",
+          "default": "~",
+          "description": "Start directory of the new session."
+        },
+        "startIn": {
+          "enum": ["default", "highlighted"],
+          "default": "default",
+          "description": "Where the `newSession` key starts the session: `default` in `directory`; `highlighted` in the highlighted session's path (on a group row, that of the group's first session), falling back to `directory` when nothing is highlighted."
+        },
+        "switch": {
+          "type": "boolean",
+          "default": true,
+          "description": "After the `newSession` key creates a session, close tms and switch to it. `false` stays in tms with the cursor on the new session."
+        }
+      }
+    },
+
+    "preview": {
+      "type": "object",
+      "default": {},
+      "description": "The preview pane.",
+      "additionalProperties": false,
+      "properties": {
+        "debounceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 60,
+          "description": "Delay before loading the preview of the highlighted session."
+        },
+        "historyLines": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 1000,
+          "description": "Scrollback lines captured above the visible screen."
+        },
+        "scrollLines": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5,
+          "description": "Lines moved per previewUp/previewDown key press."
+        }
+      }
+    },
+
+    "keys": {
+      "type": "object",
+      "default": {},
+      "description": "Navigation-mode key map: action → keys. Actions left out keep their default keys; an empty array unbinds one. Key notation: a printed character (`j`, `G`, `/`), two of them for a sequence (`gg`), a named key (`return`, `escape`, `tab`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `backspace`, `delete`, `space`, `f1`-`f12`) or `ctrl+<name>` / `meta+<name>`.",
+      "additionalProperties": false,
+      "properties": {
+        "down": { "$ref": "#/$defs/keyList", "default": ["j", "down", "ctrl+n"] },
+        "up": { "$ref": "#/$defs/keyList", "default": ["k", "up", "ctrl+p"] },
+        "top": { "$ref": "#/$defs/keyList", "default": ["gg", "home"] },
+        "bottom": { "$ref": "#/$defs/keyList", "default": ["G", "end"] },
+        "select": { "$ref": "#/$defs/keyList", "default": ["return"] },
+        "search": { "$ref": "#/$defs/keyList", "default": ["/"] },
+        "sort": { "$ref": "#/$defs/keyList", "default": ["s"] },
+        "toggleView": { "$ref": "#/$defs/keyList", "default": ["ctrl+t"] },
+        "listView": {
+          "$ref": "#/$defs/keyList",
+          "default": [],
+          "description": "Goes straight to the list view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
+        },
+        "treeView": {
+          "$ref": "#/$defs/keyList",
+          "default": [],
+          "description": "Goes straight to the tree view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
+        },
+        "groupsView": {
+          "$ref": "#/$defs/keyList",
+          "default": [],
+          "description": "Goes straight to the auto-groups view. Does nothing while the view is out of `views` or `autoGroups.prefixes` is empty. Outside the search input only, unless the key isn't a printed character."
+        },
+        "contextsView": {
+          "$ref": "#/$defs/keyList",
+          "default": [],
+          "description": "Goes straight to the contexts view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
+        },
+        "collapse": { "$ref": "#/$defs/keyList", "default": ["h", "left"] },
+        "expand": { "$ref": "#/$defs/keyList", "default": ["l", "tab", "right"] },
+        "previewDown": { "$ref": "#/$defs/keyList", "default": ["J"] },
+        "previewUp": { "$ref": "#/$defs/keyList", "default": ["K"] },
+        "kill": { "$ref": "#/$defs/keyList", "default": ["x"] },
+        "rename": { "$ref": "#/$defs/keyList", "default": ["r"] },
+        "newSession": {
+          "$ref": "#/$defs/keyList",
+          "default": ["n"],
+          "description": "Opens a prompt for a new session's name. See `newSession`."
+        },
+        "quit": { "$ref": "#/$defs/keyList", "default": ["q", "ctrl+c"] },
+        "back": {
+          "$ref": "#/$defs/keyList",
+          "default": ["escape"],
+          "description": "List: clears the filter, or quits when there is none. Tree: quits."
+        },
+        "confirm": {
+          "$ref": "#/$defs/keyList",
+          "default": ["y"],
+          "description": "Confirms a kill. Any other key cancels."
+        },
+        "help": {
+          "$ref": "#/$defs/keyList",
+          "default": ["?"],
+          "description": "Shows the key bindings in effect; the same key or escape closes them."
+        }
+      }
+    },
+
+    "hotkeys": {
+      "type": "object",
+      "default": {},
+      "description": "Jump-to-session keys shown as `(k)` before each session.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "pool": {
+          "type": "string",
+          "minLength": 1,
+          "default": "0123456789qwertyuiopasdfghjkl",
+          "description": "Keys handed out in this order. Keys bound in `keys` (or starting a sequence there) are skipped automatically."
+        }
+      }
+    },
+
+    "agent": {
+      "type": "object",
+      "default": {},
+      "description": "Agent state reported through `tms agent status`.",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "object",
+          "default": {},
+          "description": "How each state is drawn.",
+          "additionalProperties": false,
+          "properties": {
+            "waiting": {
+              "$ref": "#/$defs/stateStyle",
+              "default": { "icon": "!", "color": "#f7768e", "bold": true, "showAge": true, "colorName": true, "showTasks": false }
+            },
+            "done": {
+              "$ref": "#/$defs/stateStyle",
+              "default": { "icon": "✓", "color": "#9ece6a", "bold": false, "showAge": false, "colorName": false, "showTasks": false }
+            },
+            "running": {
+              "$ref": "#/$defs/stateStyle",
+              "default": { "icon": "⋯", "color": "#7aa2f7", "bold": false, "showAge": false, "colorName": false, "showTasks": true }
+            },
+            "idle": {
+              "$ref": "#/$defs/stateStyle",
+              "default": { "icon": "·", "color": "#737aa2", "bold": false, "showAge": false, "colorName": false, "showTasks": false }
+            }
+          }
+        },
+        "ignoreWhenPaneRuns": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "default": ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"],
+          "description": "Foreground commands meaning the pane is back at a prompt: a marker on such a pane was left by an agent that died, and is ignored. A leading `-` (login shell) is ignored when matching."
+        },
+        "resolverTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000,
+          "description": "Timeout for resolvers that don't set their own."
+        },
+        "resolvers": {
+          "type": "object",
+          "default": {},
+          "description": "Scripts that decide the state actually recorded, keyed by the state a hook reported. For a reported state, its resolvers run in order: those whose `source` doesn't match are skipped; the first to print a state decides and the rest don't run; empty output, a non-zero exit, a timeout or output that isn't a state moves on. If none decides, the reported state is recorded. Only the reported state's list runs, once: a resolver's answer doesn't trigger that state's resolvers.",
+          "additionalProperties": false,
+          "properties": {
+            "running": { "$ref": "#/$defs/resolverList" },
+            "waiting": { "$ref": "#/$defs/resolverList" },
+            "done": { "$ref": "#/$defs/resolverList" },
+            "idle": { "$ref": "#/$defs/resolverList" },
+            "clear": { "$ref": "#/$defs/resolverList" }
+          }
+        }
+      }
+    },
+
+    "theme": {
+      "type": "object",
+      "default": {},
+      "description": "Interface colours. Agent state colours live in agent.states.",
+      "additionalProperties": false,
+      "properties": {
+        "accent": { "$ref": "#/$defs/color", "default": "#7aa2f7", "description": "Titles, cursor marker, fold arrows." },
+        "dim": { "$ref": "#/$defs/color", "default": "#737aa2", "description": "Secondary text: hotkeys, timestamps, help." },
+        "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
+        "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
+        "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },
+        "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name in the tree." },
+        "error": { "$ref": "#/$defs/color", "default": "#f7768e", "description": "Error and kill-confirm messages." }
+      }
+    }
+  },
+
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A path; a leading `~` is expanded to the home directory."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "description": "A `#rrggbb` colour."
+    },
+    "sortKey": {
+      "enum": ["lastAttached", "activity", "name"]
+    },
+    "viewName": {
+      "enum": ["list", "tree", "groups", "contexts"]
+    },
+    "keyList": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "stateStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Drawn in the status column. Keep it one terminal column wide: emoji are often two, which breaks the layout."
+        },
+        "color": { "$ref": "#/$defs/color" },
+        "bold": { "type": "boolean", "description": "Bold icon." },
+        "showAge": { "type": "boolean", "description": "Show how long the state has lasted after the icon (`! 3m`)." },
+        "colorName": { "type": "boolean", "description": "Colour the session name (and a collapsed group's name) with this state's colour." },
+        "showTasks": { "type": "boolean", "description": "While child tasks (subagents) run, show how many of them are ready out of the round's total (`⋯ 2/5`)." }
+      }
+    },
+    "resolverList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/resolver" }
+    },
+    "resolver": {
+      "type": "object",
+      "description": "Run via `sh -c` with the hook's payload on stdin and TMS_STATE, TMS_PREVIOUS_STATE, TMS_PANE and TMS_SOURCE in the environment. Prints the state to record (`waiting`, `done`, `running`, `idle` or `clear`), or nothing to defer.",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shell command; a leading `~` is expanded."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Only run for hooks that pass `--source <this>`. Left out: runs for every source."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Overrides agent.resolverTimeoutMs."
+        }
+      }
+    }
+  }
+}

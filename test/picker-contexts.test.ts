@@ -1,0 +1,358 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+
+const server = startServer("tms-picker-contexts");
+const opened: Picker[] = [];
+
+afterAll(() => {
+  for (const p of opened) p.close();
+  server.kill();
+});
+
+/** The rows of the session pane: its text between the borders, the jump key column and the cursor marker included. */
+function rows(screen: string): string[] {
+  return screen
+    .split("\n")
+    .slice(1)
+    .map((line) => line.split("│")[1] ?? "")
+    .filter((line) => line.trim() !== "" && !line.includes("─"))
+    .map((line) => line.slice(5).trimEnd());
+}
+
+describe.skipIf(!hasTmux)("the contexts view", () => {
+  const tms = cli(server);
+  const SPICE = "Atreides / Arrakis / Spice quotas";
+
+  beforeAll(async () => {
+    // Agent panes run something other than a shell, or their markers count as left over.
+    for (const name of ["impl-quotas", "review-quotas", "caladan-docs", "scratch", "giedi"]) {
+      server.tmux("new-session", "-d", "-s", name, "cat");
+    }
+    const pane = (name: string) => server.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
+    for (const [name, path] of [
+      ["impl-quotas", SPICE],
+      ["review-quotas", SPICE],
+      ["caladan-docs", "Atreides / Caladan"],
+    ] as const) {
+      expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    }
+    expect((await tms("context", "describe", SPICE, "Spice harvest quotas")).exitCode).toBe(0);
+    // A context whose only member left: archived, so never shown.
+    expect((await tms("context", "adopt", "Harkonnen / Giedi Prime", "--session", "scratch")).exitCode).toBe(0);
+    expect((await tms("context", "release", "--session", "scratch")).exitCode).toBe(0);
+    for (const [name, state] of [
+      ["review-quotas", "waiting"],
+      ["impl-quotas", "idle"],
+      ["caladan-docs", "idle"],
+    ] as const) {
+      expect((await tms("agent", "status", "--pane", pane(name), state)).exitCode).toBe(0);
+    }
+    // An empty config, so that every test here also proves the contexts view is the default.
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  test("Scenario: Sessions sit under their context headings", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("scratch")).toBe(true);
+
+    const shown = rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""));
+    const at = (row: string) => shown.indexOf(row);
+    // Each heading indented under the one before, with its description.
+    expect(at("▾ Atreides")).toBe(0);
+    expect(at("  ▾ Arrakis")).toBe(1);
+    expect(at("    ▾ Spice quotas — Spice harvest quotas")).toBe(2);
+    expect(shown.slice(3, 5).sort()).toEqual(["        impl-quotas", "        review-quotas"]);
+    // Sessions in no context come after every heading, with none of their own.
+    const lastHeading = Math.max(...shown.map((row, i) => (row.trimStart().startsWith("▾") ? i : -1)));
+    expect(at("  scratch")).toBeGreaterThan(lastHeading);
+    // The archived context is not shown.
+    expect(p.screen()).not.toContain("Harkonnen");
+    expect(p.screen()).not.toContain("Giedi Prime");
+  });
+
+  test("Scenario: The other views are still there", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    p.press("C-t");
+    expect(await p.shows("┌─ sessions ·")).toBe(true);
+    // The flat list: one row per session, no headings.
+    const list = p.screen();
+    for (const name of ["impl-quotas", "review-quotas", "caladan-docs", "scratch"]) expect(list).toContain(name);
+    expect(list).not.toContain("Atreides");
+    expect(list).not.toContain("▾");
+
+    // A runner of its own whose config opens in the list; the store is shared.
+    const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
+    const q = picker(listFirst, server, { session: "giedi", width: 200 });
+    opened.push(q);
+    expect(await q.shows("┌─ sessions ·", 5000)).toBe(true);
+    expect(q.screen()).not.toContain("Atreides");
+  });
+
+  test("Scenario: A session that needs me comes first in its context", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("contexts ·", 5000)).toBe(true);
+    expect(await p.shows("scratch")).toBe(true);
+
+    // Every heading is unfolded, each indented under the one before; the cursor's marker is cut off.
+    expect(rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""))).toEqual([
+      "▾ Atreides",
+      "  ▾ Arrakis",
+      "    ▾ Spice quotas — Spice harvest quotas",
+      "        review-quotas",
+      "        impl-quotas",
+      "  ▾ Caladan",
+      "      caladan-docs",
+      "  giedi (current)",
+      "  scratch",
+    ]);
+  });
+
+  test("Scenario: Filtering across headings and sessions", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("scratch")).toBe(true);
+    const shown = () => rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, "").replace(/^▌/, ""));
+
+    // A match on a heading keeps the headings above it and everything under it.
+    p.press("/", "Arrakis");
+    expect(await p.shows("/Arrakis")).toBe(true);
+    expect(await p.shows("impl-quotas")).toBe(true);
+    expect(shown().map((row) => row.trim()).sort()).toEqual(
+      ["▾ Atreides", "▾ Arrakis", "▾ Spice quotas — Spice harvest quotas", "impl-quotas", "review-quotas"].sort(),
+    );
+
+    // A match on a session keeps it and the headings above it, nothing else.
+    p.press("C-u", "impl");
+    expect(await p.shows("/impl")).toBe(true);
+    expect(await p.shows("review-quotas", 300)).toBe(false);
+    expect(shown().map((row) => row.trim())).toEqual(["▾ Atreides", "▾ Arrakis", "▾ Spice quotas — Spice harvest quotas", "impl-quotas"]);
+    // The cursor is on the first session row.
+    expect(p.screen()).toMatch(/▌.*impl-quotas/);
+  });
+
+  test("Scenario: A query shows through folded headings", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("scratch")).toBe(true);
+    p.press("Home");
+    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    p.press("h");
+    expect(await p.shows("▸ Atreides (3)")).toBe(true);
+
+    // A query matching a session under the folded heading shows it under its headings.
+    p.press("/", "impl");
+    expect(await p.shows("impl-quotas")).toBe(true);
+    const screen = p.screen();
+    expect(screen).toContain("▾ Atreides");
+    expect(screen).toContain("▾ Spice quotas");
+    expect(screen).not.toContain("▸ Atreides");
+
+    // Leaving the input keeps the filter; clearing the query folds "Atreides" again.
+    p.press("Escape");
+    expect(await p.shows("/impl · esc clears")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("▸ Atreides (3)")).toBe(true);
+    expect(p.screen()).not.toContain("impl-quotas");
+    // The cursor stays on the heading that hides its row.
+    expect(p.screen()).toContain("▌    ▸ Atreides");
+  });
+
+  test("in the search input, enter on a heading does nothing and the query carries over to the list", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    p.press("/", "Caladan");
+    expect(await p.shows("caladan-docs")).toBe(true);
+    p.press("C-p", "C-p");
+    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    p.press("Enter");
+    // Still open, still searching.
+    expect(await p.shows("┌─ contexts ·")).toBe(true);
+    expect(p.screen()).toContain("/Caladan");
+
+    p.press("C-t");
+    expect(await p.shows("┌─ sessions ·")).toBe(true);
+    expect(await p.shows("/Caladan · esc clears")).toBe(true);
+  });
+
+  test("a row the filter hides after a rename leaves the cursor on the first session row", async () => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    p.press("/", "-", "quotas");
+    expect(await p.shows("impl-quotas")).toBe(true);
+    p.press("Escape");
+    // Waited for, so the next key is not read with the escape as alt+key.
+    expect(await p.shows("/-quotas · esc clears")).toBe(true);
+    expect(p.screen()).toMatch(/▌.*review-quotas/);
+    try {
+      p.press("r", "C-u", "renamed");
+      expect(await p.shows("rename review-quotas → renamed")).toBe(true);
+      p.press("Enter");
+      expect(await until(() => !p.screen().includes("review-quotas"), 3000)).toBe(true);
+      // The renamed row no longer matches; the cursor is on the session left, not on a heading.
+      expect(p.screen()).toMatch(/▌.*impl-quotas/);
+    } finally {
+      server.tmux("rename-session", "-t", "=renamed", "review-quotas");
+    }
+  });
+
+  test("in the list's search input, an edit that leaves the query empty puts the cursor on the first row", async () => {
+    const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
+    writeFileSync(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
+    const p = picker(listFirst, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("┌─ sessions ·", 5000)).toBe(true);
+    // The first row of the session pane, under the top border.
+    const firstRow = () => p.screen().split("\n")[1] ?? "";
+    p.press("/");
+    expect(await p.shows("esc done")).toBe(true);
+    expect(firstRow()).toContain("▌");
+    p.press("C-n");
+    expect(await until(() => !firstRow().includes("▌"))).toBe(true);
+    p.press("BSpace");
+    expect(await until(() => firstRow().includes("▌"))).toBe(true);
+  });
+
+  test("a key bound to contextsView goes straight to the view", async () => {
+    // A runner of its own, so the view the others open in is left as it is; the store is shared.
+    const keyed = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
+    writeFileSync(keyed.configPath, JSON.stringify({ views: ["list", "contexts"], keys: { contextsView: ["4"] } }));
+    const p = picker(keyed, server, { session: "giedi", width: 200 });
+    opened.push(p);
+    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    p.press("4");
+    expect(await p.shows("┌─ contexts ·")).toBe(true);
+    expect(p.screen()).toContain("▾ Atreides");
+  });
+});
+
+/** The rolled-up state on headings: a server of its own, so the states here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
+  const rollup = startServer("tms-picker-rollup");
+  const tms = cli(rollup);
+  const SPICE = "Atreides / Arrakis / Spice quotas";
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  const open = (runner: Cli = tms) => {
+    const p = picker(runner, rollup, { session: "giedi", width: 200 });
+    pickers.push(p);
+    return p;
+  };
+  /** The status column of the heading `name`: what its row shows after the name, count and description. */
+  const status = (screen: string, name: string) => {
+    const line = rows(screen).find((r) => r.includes(`▾ ${name}`) || r.includes(`▸ ${name}`)) ?? "";
+    return line
+      .slice(line.indexOf(name) + name.length)
+      .replace(/^ \(\d+\)/, "")
+      .replace(/^ — .*?(\s{2,}|$)/, "")
+      .trim();
+  };
+  let repos = "";
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    rollup.kill();
+  });
+
+  beforeAll(async () => {
+    // The tree groups by folder under reposRoot: a real path, since the temp dir is a symlink on macOS.
+    repos = join(realpathSync(rollup.dir), "repos");
+    for (const [name, repo] of [
+      ["impl-quotas", "dune"],
+      ["review-quotas", "dune"],
+      ["caladan-docs", "dune"],
+      ["giedi", "harkonnen"],
+    ] as const) {
+      mkdirSync(join(repos, repo), { recursive: true });
+      rollup.tmux("new-session", "-d", "-s", name, "-c", join(repos, repo), "cat");
+    }
+    const pane = (name: string) => rollup.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
+    for (const [name, path] of [
+      ["impl-quotas", SPICE],
+      ["review-quotas", SPICE],
+      ["caladan-docs", "Atreides / Caladan"],
+    ] as const) {
+      expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    }
+    for (const [name, state] of [
+      ["impl-quotas", "running"],
+      ["review-quotas", "waiting"],
+      ["caladan-docs", "idle"],
+    ] as const) {
+      expect((await tms("agent", "status", "--pane", pane(name), state)).exitCode).toBe(0);
+    }
+    // Two members under "Atreides" with 2 and 3 running subagents.
+    for (const [name, ids] of [
+      ["impl-quotas", ["a", "b"]],
+      ["review-quotas", ["c", "d", "e"]],
+    ] as const) {
+      for (const id of ids) expect((await tms("agent", "task", "start", "--pane", pane(name), "--id", id)).exitCode).toBe(0);
+    }
+    await Bun.write(tms.configPath, JSON.stringify({ views: ["contexts", "tree"], tree: { reposRoot: repos } }));
+  });
+
+  test("Scenario: A heading shows the most urgent state under it", async () => {
+    const p = open();
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("Caladan")).toBe(true);
+    const screen = p.screen();
+    // Unfolded, every heading still shows its rolled-up state: the waiting icon with its age.
+    for (const name of ["Spice quotas", "Arrakis", "Atreides"]) expect(status(screen, name)).toMatch(/^! \d+[smhd]\b/);
+    expect(status(screen, "Caladan")).toMatch(/^·/);
+  });
+
+  test("Scenario: A heading counts running subagents", async () => {
+    const p = open();
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("Caladan")).toBe(true);
+    const screen = p.screen();
+    expect(status(screen, "Atreides")).toMatch(/^! \d+[smhd] 5$/);
+    expect(status(screen, "Arrakis")).toMatch(/^! \d+[smhd] 5$/);
+    // A heading with nothing running shows no number.
+    expect(status(screen, "Caladan")).toBe("·");
+  });
+
+  test("Scenario: Folding a heading", async () => {
+    const p = open();
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("Caladan")).toBe(true);
+    p.press("Home");
+    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    p.press("h");
+    expect(await p.shows("▸ Atreides (3)")).toBe(true);
+    const screen = p.screen();
+    // The folded row keeps its rolled-up state, and nothing under it is shown.
+    expect(status(screen, "Atreides")).toMatch(/^! \d+[smhd] 5$/);
+    for (const name of ["Arrakis", "Spice quotas", "Caladan", "impl-quotas", "review-quotas", "caladan-docs"]) {
+      expect(screen).not.toContain(name);
+    }
+  });
+
+  test("Scenario: Only the contexts view shows the state on an unfolded heading", async () => {
+    const p = open();
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("Caladan")).toBe(true);
+    expect(status(p.screen(), "Spice quotas")).toMatch(/^!/);
+
+    p.press("C-t");
+    expect(await p.shows("┌─ tree ·")).toBe(true);
+    // The same sessions sit under "dune" in the tree view; unfold it.
+    p.press("j");
+    expect(await p.shows("▌    ▸ dune")).toBe(true);
+    p.press("l");
+    expect(await p.shows("▾ dune")).toBe(true);
+    expect(await p.shows("review-quotas")).toBe(true);
+    expect(status(p.screen(), "dune")).toBe("");
+  });
+});

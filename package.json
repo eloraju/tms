@@ -1,0 +1,28 @@
+{
+  "name": "tms",
+  "version": "0.2.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/index.ts",
+    "generate": "bun scripts/generate-validator.ts && bun scripts/generate-mod.ts",
+    "build": "bun run generate && bun build --compile src/index.ts --outfile dist/tms",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "link": "bun run build && sh scripts/link.sh"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "^19.3.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@opentui/core": "^0.6.6",
+    "@opentui/react": "^0.6.6",
+    "ajv": "8.17.1",
+    "fzf": "^0.5.2",
+    "react": "^19.3.1"
+  }
+}

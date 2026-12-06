@@ -1,0 +1,12 @@
+[test]
+# The mod under mod/ has its own tests, run with `claude plugin test mod`.
+#
+# The harness's commands are tested with
+# `bun test ./.claude/skills/tms-harness`, and its mod's module with
+# `claude plugin test .claude/skills/tms-harness`. Each runner picks up the
+# other's test files in that folder: `claude plugin test` runs every
+# *.test.ts under it, so the commands' tests end in .spec.ts; bun would run
+# the module's index.test.ts, so it is ignored here. Plain `bun test` runs
+# the commands' tests too, through test/harness.test.ts.
+root = "test"
+pathIgnorePatterns = [".claude/skills/tms-harness/index.test.ts"]

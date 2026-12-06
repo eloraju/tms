@@ -1,0 +1,580 @@
+#!/usr/bin/env bun
+// Scan the transcripts of every session registered for a scope and count
+// signs of trouble, without printing transcript content. /retro uses the
+// counts to decide which transcripts deserve a closer look.
+//
+// Usage: retro-scan.ts --scope chapter-123 [--commands]
+//
+// With --commands it prints only how many times each shell command was run
+// by the sessions and their subagents, as one count for the scope, and no
+// transcript path or session name.
+//
+// BEST EFFORT. The transcript format is internal to Claude Code and not
+// documented; it can change between versions. If the counts look wrong,
+// check the record shapes below against a current transcript.
+//
+// Transcripts are found by session id under the Claude config directory
+// (CLAUDE_CONFIG_DIR, else ~/.claude). They are deleted after a retention
+// period (30 days by default), and exist only on the machine that ran the
+// session.
+
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+type Entry = {
+  role: string;
+  issue: number;
+  name: string;
+  sessionId: string;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+type Block = { type?: string; name?: string; is_error?: boolean | null; content?: unknown; input?: { command?: string } };
+type Rec = {
+  type?: string;
+  origin?: { kind?: string };
+  isMeta?: boolean;
+  timestamp?: string;
+  isSidechain?: boolean;
+  message?: { content?: string | Block[] };
+};
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((c) => (typeof c?.text === "string" ? c.text : "")).join(" ");
+  }
+  return "";
+}
+
+export type Counts = {
+  firstRecord: string | null;
+  lastRecord: string | null;
+  assistantTurns: number;
+  developerMessages: number;
+  peerMessages: number;
+  subagentReports: number;
+  idleNotices: number;
+  interruptions: number;
+  toolErrors: number;
+  deniedOrDeclined: number;
+  errorsByTool: Record<string, number>;
+  repeatedCommands: { count: number; command: string }[];
+};
+
+// Who sent a message that arrived as a plain user record. Only "developer"
+// was typed by a person: nudges from other sessions, results handed back by
+// subagents and idle notices arrive the same way and are counted apart.
+// A record with no origin comes from an older format and counts as typed.
+function senderOf(rec: Rec, content: string): "developer" | "peer" | "subagent" | "idle" | null {
+  const text = content.trimStart();
+  if (text.startsWith("[Cross-session idle notice]")) return "idle";
+  const kind = rec.origin?.kind;
+  if (kind === "peer") return text.includes("[Subagent hand-back]") ? "subagent" : "peer";
+  if (kind !== undefined && kind !== "human") return null;
+  if (kind === undefined && rec.isMeta) return null;
+  return text.startsWith("<") ? null : "developer";
+}
+
+export function scanLines(lines: string[]): Counts {
+  let developerMessages = 0;
+  let peerMessages = 0;
+  let subagentReports = 0;
+  let idleNotices = 0;
+  let interruptions = 0;
+  let toolErrors = 0;
+  let deniedOrDeclined = 0;
+  let assistantTurns = 0;
+  let first: string | undefined;
+  let last: string | undefined;
+  const commands = new Map<string, number>();
+  const errorTools = new Map<string, number>();
+  let lastToolName = "";
+
+  for (const line of lines) {
+    if (!line) continue;
+    let rec: Rec;
+    try {
+      rec = JSON.parse(line) as Rec;
+    } catch {
+      continue;
+    }
+    if (rec.isSidechain) continue;
+    if (rec.timestamp) {
+      first ??= rec.timestamp;
+      last = rec.timestamp;
+    }
+    const content = rec.message?.content;
+
+    if (rec.type === "assistant" && Array.isArray(content)) {
+      assistantTurns++;
+      for (const block of content) {
+        if (block.type !== "tool_use") continue;
+        lastToolName = block.name ?? "";
+        const command = block.input?.command;
+        if (block.name === "Bash" && typeof command === "string") {
+          commands.set(command, (commands.get(command) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (rec.type === "user" && typeof content === "string") {
+      if (content.includes("[Request interrupted")) interruptions++;
+      else {
+        const sender = senderOf(rec, content);
+        if (sender === "developer") developerMessages++;
+        else if (sender === "peer") peerMessages++;
+        else if (sender === "subagent") subagentReports++;
+        else if (sender === "idle") idleNotices++;
+      }
+    }
+
+    if (rec.type === "user" && Array.isArray(content)) {
+      for (const block of content) {
+        if (block.type === "text" && textOf([block]).includes("[Request interrupted")) {
+          interruptions++;
+        }
+        if (block.type !== "tool_result" || block.is_error !== true) continue;
+        // A refused action is counted once, as denied, not also as an error.
+        if (/declined|denied|rejected|doesn't want to proceed/i.test(textOf(block.content))) {
+          deniedOrDeclined++;
+          continue;
+        }
+        toolErrors++;
+        errorTools.set(lastToolName, (errorTools.get(lastToolName) ?? 0) + 1);
+      }
+    }
+  }
+
+  const repeated = [...commands.entries()]
+    .filter(([, count]) => count >= 3)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([command, count]) => ({ count, command: command.slice(0, 120) }));
+
+  return {
+    firstRecord: first ?? null,
+    lastRecord: last ?? null,
+    assistantTurns,
+    developerMessages,
+    peerMessages,
+    subagentReports,
+    idleNotices,
+    interruptions,
+    toolErrors,
+    deniedOrDeclined,
+    errorsByTool: Object.fromEntries(errorTools),
+    repeatedCommands: repeated,
+  };
+}
+
+// Where the quote opened at `open` closes: the end of the call if it never
+// does. Inside double quotes a backslash escapes the next character, and a
+// substitution is skipped whole, so a quote inside it does not close.
+function closingQuote(call: string, open: number): number {
+  const quote = call[open];
+  for (let i = open + 1; i < call.length; i++) {
+    if (quote === '"' && call[i] === "\\") i++;
+    else if (quote === '"' && call[i] === "$" && call[i + 1] === "(") i = closingParen(call, i + 1);
+    else if (call[i] === quote) return i;
+  }
+  return call.length;
+}
+
+// The here-document marker that starts at `at`, as in `<<'EOF'`, and how
+// many characters it takes; null when there is none.
+function heredocAt(call: string, at: number): { marker: string; length: number } | null {
+  if (call[at] !== "<" || call[at + 1] !== "<" || call[at + 2] === "<") return null;
+  const found = /^<<-?[ \t]*(?:'([^']*)'|"([^"]*)"|\\?([^\s;|&<>()]+))/.exec(call.slice(at));
+  if (!found) return null;
+  return { marker: found[1] ?? found[2] ?? found[3]!, length: found[0].length };
+}
+
+// The last character of a here-document's body that starts after the line
+// break at `newline`: the end of the line holding the marker.
+function heredocEnd(call: string, newline: number, marker: string): number {
+  let at = newline;
+  while (at < call.length) {
+    const next = call.indexOf("\n", at + 1);
+    const end = next < 0 ? call.length : next;
+    if (call.slice(at + 1, end).trim() === marker) return end;
+    at = end;
+  }
+  return call.length;
+}
+
+// Where the parenthesis opened at `open` closes, skipping quoted text,
+// here-documents and nested parentheses: the end of the call if it never
+// does.
+function closingParen(call: string, open: number): number {
+  let depth = 0;
+  let heredoc: string | null = null;
+  for (let i = open; i < call.length; i++) {
+    const c = call[i];
+    const marker = heredocAt(call, i);
+    if (marker) {
+      heredoc = marker.marker;
+      i += marker.length - 1;
+    } else if (c === "\n" && heredoc !== null) {
+      i = heredocEnd(call, i, heredoc) - 1;
+      heredoc = null;
+    } else if (c === "\\") i++;
+    else if (c === "'" || c === '"') i = closingQuote(call, i);
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i;
+  }
+  return call.length;
+}
+
+// The words of each command in one shell call. Splits on &&, ||, ;, |, &
+// and line breaks outside quotes. Quotes are removed from a word, and what
+// is inside them never splits. A here-document's body is skipped, and so is
+// a comment.
+function commandWords(call: string): string[][] {
+  const commands: string[][] = [];
+  let words: string[] = [];
+  let word = "";
+  let inWord = false;
+  let heredoc: string | null = null;
+
+  const endWord = () => {
+    if (inWord) words.push(word);
+    word = "";
+    inWord = false;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) commands.push(words);
+    words = [];
+  };
+
+  for (let i = 0; i < call.length; i++) {
+    const c = call[i]!;
+    if (c === "\\" && call[i + 1] === "\n") {
+      i++;
+      continue;
+    }
+    if (c === "\\" && i + 1 < call.length) {
+      word += call[++i];
+      inWord = true;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const end = closingQuote(call, i);
+      word += call.slice(i + 1, end);
+      inWord = true;
+      i = end;
+      continue;
+    }
+    if (c === "(" && /^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(word)) {
+      // An array assignment, such as ARGS+=(-e x), is one word.
+      const end = closingParen(call, i);
+      word += call.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    if ((c === "$" || c === "<" || c === ">") && call[i + 1] === "(") {
+      // The commands a substitution runs are counted too; its text stays
+      // in the word it is part of. Arithmetic, $((...)), runs none.
+      const end = closingParen(call, i + 1);
+      if (!(c === "$" && call[i + 2] === "(")) commands.push(...commandWords(call.slice(i + 2, end)));
+      word += call.slice(i, end + 1);
+      inWord = true;
+      i = end;
+      continue;
+    }
+    if (c === "`") {
+      const close = call.indexOf("`", i + 1);
+      const end = close < 0 ? call.length : close;
+      commands.push(...commandWords(call.slice(i + 1, end)));
+      word += call.slice(i, end + 1);
+      inWord = true;
+      i = end;
+      continue;
+    }
+    if (c === "#" && !inWord) {
+      while (i + 1 < call.length && call[i + 1] !== "\n") i++;
+      continue;
+    }
+    const marker = heredocAt(call, i);
+    if (marker) {
+      endWord();
+      heredoc = marker.marker;
+      i += marker.length - 1;
+      continue;
+    }
+    if (c === "\n") {
+      endCommand();
+      if (heredoc !== null) {
+        // Skip the body, up to and including the line holding the marker.
+        i = heredocEnd(call, i, heredoc);
+        heredoc = null;
+      }
+      continue;
+    }
+    if (c === ";" && call[i + 1] === ";") {
+      // The end of a case branch: the next words are a pattern.
+      endCommand();
+      commands.push([";;"]);
+      i++;
+      continue;
+    }
+    if (c === ";" || c === "|") {
+      endCommand();
+      continue;
+    }
+    if (c === "[" && call[i + 1] === "[" && !inWord && /\s/.test(call[i + 2] ?? "")) {
+      // A [[ ... ]] condition is one command, whatever && or || it holds.
+      let end = i + 2;
+      while (end < call.length && !(call[end] === "]" && call[end + 1] === "]")) {
+        if (call[end] === "'" || call[end] === '"') end = closingQuote(call, end);
+        else if (call[end] === "$" && call[end + 1] === "(") {
+          // A substitution in the condition, in either spelling, still runs
+          // its commands.
+          const close = closingParen(call, end + 1);
+          if (call[end + 2] !== "(") commands.push(...commandWords(call.slice(end + 2, close)));
+          end = close;
+        } else if (call[end] === "`") {
+          const close = call.indexOf("`", end + 1);
+          const stop = close < 0 ? call.length : close;
+          commands.push(...commandWords(call.slice(end + 1, stop)));
+          end = stop;
+        }
+        end++;
+      }
+      words.push("[[");
+      i = end + 1;
+      continue;
+    }
+    if (c === "&") {
+      // `2>&1` and `&>` are redirections, not a separator.
+      if (call[i - 1] === ">" || call[i - 1] === "<" || call[i + 1] === ">") {
+        word += c;
+        inWord = true;
+        continue;
+      }
+      endCommand();
+      continue;
+    }
+    if (c === " " || c === "\t") {
+      endWord();
+      continue;
+    }
+    if (c === "(") {
+      // A subshell's parenthesis is dropped; `()` marks a function.
+      endWord();
+      if (call[i + 1] === ")") {
+        words.push("()");
+        i++;
+      }
+      continue;
+    }
+    if (c === ")") {
+      // Kept as a word of its own: it ends a subshell or a case pattern.
+      endWord();
+      words.push(")");
+      continue;
+    }
+    if ((c === "{" || c === "}") && !inWord) {
+      endWord();
+      continue;
+    }
+    word += c;
+    inWord = true;
+  }
+  endCommand();
+  return commands;
+}
+
+const assignment = /^([A-Za-z_][A-Za-z0-9_]*)\+?=(.*)$/s;
+// Words that lead into a command, and words that start a part of a loop or
+// condition that runs no command of its own.
+const leadingKeywords = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "time"]);
+const noCommand = new Set(["for", "select", "done", "fi", "esac", "in"]);
+const wordsInName: Record<string, number> = { git: 2, bun: 2, tmux: 2, gh: 3 };
+
+function nameOf(words: string[]): string | null {
+  const [first, ...rest] = words;
+  if (!first) return null;
+  const script = /\.(ts|tsx|js|mjs)$/;
+  const file = first === "bun" ? rest[rest[0] === "run" ? 1 : 0] : undefined;
+  if (file && script.test(file)) return file.split("/").pop()!;
+  // A command run by its path is named by its file name, so the count
+  // holds no local path.
+  if (first.includes("/")) return first.split("/").pop() || null;
+  const length = wordsInName[first] ?? 1;
+  const name = [first];
+  for (const word of rest) {
+    // Only a word that looks like a subcommand: lowercase letters, digits
+    // and hyphens. So a flag, a path, or an argument with a dot, a digit
+    // first or a capital is never taken; a plain lowercase argument, such
+    // as a folder named `src`, still is.
+    if (name.length >= length || !/^[a-z][a-z0-9-]*$/.test(word)) break;
+    if (first === "gh" && name.length === 2 && name[1] === "api" && word !== "graphql") break;
+    name.push(word);
+  }
+  return name.join(" ");
+}
+
+// The distinct commands one shell call runs, named by their kind: the first
+// word; two words for git, bun and tmux; three for gh, where `gh api` takes
+// a third only when it is `graphql`. A command run by its path, and a
+// script run with bun, is named by its file name. A later word is taken
+// only when it looks like a subcommand, so a flag or a word with a slash
+// never is; a plain lowercase argument, such as a folder named `src`, can
+// be. Variable assignments in front of a command are skipped, and a
+// variable set in the call is filled in where a later command uses it, as
+// in `R=scripts/registry.ts; bun $R`.
+export function commandsIn(call: string): string[] {
+  const names = new Set<string>();
+  const variables = new Map<string, string>();
+  // In a case statement, the words up to `)` after `in` or `;;` are a
+  // pattern, even across the `|` of its alternatives.
+  let inPattern = false;
+  for (let words of commandWords(call)) {
+    if (words[0] === "esac") {
+      inPattern = false;
+      continue;
+    }
+    if (words[0] === ";;") {
+      inPattern = true;
+      continue;
+    }
+    if (words[0] === "case") {
+      inPattern = true;
+      words = words.slice(words.indexOf("in") + 1);
+    }
+    if (inPattern) {
+      const close = words.indexOf(")");
+      if (close < 0) continue;
+      words = words.slice(close + 1);
+      inPattern = false;
+    }
+    // Outside a pattern, `)` ends a subshell: nothing after it names the
+    // command. A function definition, `f() { ... }`, names its body.
+    if (words.includes(")")) words = words.slice(0, words.indexOf(")"));
+    if (words[1] === "()") words = words.slice(2);
+    let at = 0;
+    for (; at < words.length; at++) {
+      const set = assignment.exec(words[at]!);
+      if (set) variables.set(set[1]!, set[2]!);
+      else if (!leadingKeywords.has(words[at]!)) break;
+    }
+    if (noCommand.has(words[at] ?? "")) continue;
+    const filled = words
+      .slice(at)
+      .map((word) =>
+        word.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (whole, name) => variables.get(name) ?? whole),
+      );
+    const name = nameOf(filled);
+    if (name) names.add(name);
+  }
+  return [...names];
+}
+
+export type CommandCount = { calls: number; byCommand: Map<string, number> };
+
+export function newCommandCount(): CommandCount {
+  return { calls: 0, byCommand: new Map() };
+}
+
+// Add the shell calls in one transcript to a running count. Unlike
+// scanLines, it reads sidechain records, so a subagent's transcript counts.
+export function countCommands(lines: string[], count: CommandCount): void {
+  for (const line of lines) {
+    if (!line) continue;
+    let rec: Rec;
+    try {
+      rec = JSON.parse(line) as Rec;
+    } catch {
+      continue;
+    }
+    const content = rec.message?.content;
+    if (rec.type !== "assistant" || !Array.isArray(content)) continue;
+    for (const block of content) {
+      const command = block.input?.command;
+      if (block.type !== "tool_use" || block.name !== "Bash" || typeof command !== "string") continue;
+      count.calls++;
+      for (const name of commandsIn(command)) {
+        count.byCommand.set(name, (count.byCommand.get(name) ?? 0) + 1);
+      }
+    }
+  }
+}
+
+async function main() {
+  function fail(message: string): never {
+    console.error(`retro-scan: ${message}`);
+    process.exit(1);
+  }
+
+  const args = process.argv.slice(2);
+  const scopeAt = args.indexOf("--scope");
+  const scope = scopeAt >= 0 ? args[scopeAt + 1] : undefined;
+  if (!scope) fail("--scope is required, for example --scope chapter-123");
+
+  const registry = join(import.meta.dir, "registry.ts");
+  const listed = await Bun.$`bun ${registry} list --scope ${scope} --all`.quiet().nothrow();
+  if (listed.exitCode !== 0) fail(listed.stderr.toString().trim());
+  const entries = JSON.parse(listed.stdout.toString()) as Entry[];
+  if (entries.length === 0) fail(`no sessions are registered for ${scope}`);
+
+  const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+
+  async function findTranscript(sessionId: string): Promise<string | null> {
+    const glob = new Bun.Glob(`projects/*/${sessionId}.jsonl`);
+    for await (const path of glob.scan({ cwd: configDir, absolute: true })) return path;
+    return null;
+  }
+
+  if (args.includes("--commands")) {
+    const count = newCommandCount();
+    let transcripts = 0;
+    let subagentTranscripts = 0;
+    let missing = 0;
+    for (const entry of entries) {
+      const path = await findTranscript(entry.sessionId);
+      if (!path) {
+        missing++;
+        continue;
+      }
+      transcripts++;
+      countCommands((await Bun.file(path).text()).split("\n"), count);
+      // A subagent's transcript sits beside the session's own, in a folder
+      // named after the session.
+      const subagents = new Bun.Glob(`${entry.sessionId}/subagents/agent-*.jsonl`);
+      for await (const agent of subagents.scan({ cwd: dirname(path), absolute: true })) {
+        subagentTranscripts++;
+        countCommands((await Bun.file(agent).text()).split("\n"), count);
+      }
+    }
+    const byCommand = [...count.byCommand.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([command, calls]) => ({ command, calls }));
+    console.log(
+      JSON.stringify({ transcripts, subagentTranscripts, missing, calls: count.calls, byCommand }, null, 2),
+    );
+    return;
+  }
+
+  const report = [];
+  for (const entry of entries) {
+    const path = await findTranscript(entry.sessionId);
+    if (!path) {
+      report.push({ session: `${entry.role}-${entry.issue}`, transcript: null, note: "transcript not found" });
+      continue;
+    }
+    const lines = (await Bun.file(path).text()).split("\n");
+    report.push({
+      session: `${entry.role}-${entry.issue}`,
+      name: entry.name,
+      transcript: path,
+      ...scanLines(lines),
+    });
+  }
+
+  console.log(JSON.stringify(report, null, 2));
+}
+
+if (import.meta.main) await main();

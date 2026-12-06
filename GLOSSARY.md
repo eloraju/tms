@@ -1,0 +1,74 @@
+# tms
+
+A tmux popover that shows which agent session needs you and what it is part of.
+
+## Language
+
+**Session**:
+A tmux session. It is what the picker lists, and it can hold several **Agent sessions** at once.
+_Avoid_: workspace, window
+
+**Session id**:
+The id tms gives a **Session**, a UUID kept in the session option `@tms_id`. It survives renames, and everything the **Store** says about a **Session** refers to it (#74). Not tmux's own `$N` session id, which is reused after a server restart. In code it is `tmsId`, after the option.
+_Avoid_: stable id
+
+**Agent session**:
+One conversation with an AI coding tool such as Claude Code, running in a pane of a **Session** and identified by the tool's own id.
+_Avoid_: Claude session, conversation, chat
+
+**Context**:
+A named heading, with a short description, that **Sessions** are grouped under. A **Context** can sit inside another, to any depth, like a title with subtitles. It is tms's own concept and does not depend on any issue tracker or way of working.
+_Avoid_: work item, group, project, feature
+
+**Member**:
+A **Session** that currently belongs to a **Context**.
+
+**Adopt**:
+To make a **Session** a **Member** of a **Context**, at any time and from outside that **Session**.
+_Avoid_: link, attach, assign
+
+**Release**:
+To take a **Session** out of its **Context**, so that it is a **Member** of none.
+_Avoid_: unlink, detach, remove
+
+**Contexts view**:
+The picker's view that shows **Sessions** under the **Contexts** they are **Members** of, each **Context** a heading indented under the one it sits in, with the **Sessions** in no **Context** after the headings. **Archived** **Contexts** are not shown. In config it is `contexts`.
+_Avoid_: context tree, work view
+
+**Context history**:
+The record of the **Agent sessions** behind a **Context**: those that ran in its **Members**, and those its **Members** brought with them when they were adopted. It is kept after those **Sessions** end, and only grows until its **Context** is cleared.
+_Avoid_: history (on its own)
+
+**Archived**:
+A **Context** with no **Members**, in itself or in any **Context** inside it. It is hidden from the picker but remembered, and becomes active again when a **Session** joins it.
+_Avoid_: dormant, closed, parked
+
+**Clear**:
+To remove an **Archived** **Context** from the **Store**, with the **Contexts** inside it and their **Context history**. It happens only on request, never on its own.
+_Avoid_: delete, purge, prune, forget
+
+**Unused**:
+How long a **Context** has gone with nothing recorded in it: no adoption, release, description, move, or **Agent session** starting or ending in a **Member**. It counts from the **Context**'s own last record, not from the **Contexts** inside it, because no part of tms runs when a **Session** ends.
+_Avoid_: idle, stale, inactive
+
+**Store**:
+The one local SQLite file where tms keeps what must outlive a tmux **Session**: **Contexts**, their **Members** and **Context history**. tmux stays the truth for what exists now; the **Store** holds intent and history, never agent state (#73).
+_Avoid_: database, db, state file
+
+**Scene**:
+A GitHub issue with the `scene` label: one pull request's worth of work. It is the lowest of the four levels the harness conventions describe (saga, arc, chapter, scene).
+_Avoid_: task, step, ticket, to-do
+
+## Relationships
+
+- A **Session** holds any number of **Agent sessions**
+- A **Context** has at most one parent **Context**
+- A **Context** has any number of **Members**; a **Context** with none is **Archived**
+- A **Context** keeps one **Context history**
+
+## Flagged ambiguities
+
+- "session" meant both a tmux session and a conversation with Claude. Resolved: **Session** is the tmux one; the other is an **Agent session**.
+- "context" also means an agent session's context window. Resolved: that one is always written "context window".
+- "work item" (from #10 and the old slice 3 steps) is replaced by **Context**.
+- "task" was a level of the work tree in #10, and later the name of the GitHub issue for one pull request. Resolved: that issue is a **Scene**, and "task" is no longer a term.

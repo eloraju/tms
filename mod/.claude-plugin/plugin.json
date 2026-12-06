@@ -1,0 +1,6 @@
+{
+  "name": "tms",
+  "version": "0.2.0",
+  "description": "Reports this session's agent state to tms, the tmux session picker",
+  "types": "./types/index.d.ts"
+}

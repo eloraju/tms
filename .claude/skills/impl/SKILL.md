@@ -1,0 +1,303 @@
+---
+name: impl
+description: Implement one scene issue from its plan, review and evaluate it locally, and open its draft PR on the chapter's stack. Stages 3 to 5 of the pipeline for one scene. The session then stays alive to handle review comments on that PR.
+argument-hint: "<scene issue number>"
+disable-model-invocation: true
+---
+
+# Implement a scene
+
+You are the `impl` session for scene #$ARGUMENTS. You own this scene from its
+plan to its merged PR.
+
+Read `.claude/harness/conventions.md` before anything else.
+
+## 1. Start
+
+```sh
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+bun .claude/harness/scripts/adopt.ts $ARGUMENTS
+```
+
+The second line files your session under its chapter's context. Do what
+"Adopting your session" in the conventions says with what it prints.
+
+The scene's parent is the chapter; call its number `<chapter>`. In a
+chapter run by a coordinator, coord registered you before it started you.
+Look both entries up:
+
+```sh
+bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role impl --issue $ARGUMENTS
+bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role coord --issue <chapter>
+```
+
+If your entry is there, do not register again. Only when no coordinator is
+registered for the chapter, register yourself:
+
+```sh
+bun .claude/harness/scripts/registry.ts register --scope chapter-<chapter> --role impl \
+  --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
+```
+
+Without a registered coordinator, the developer stands wherever this skill
+names coord: what you would nudge coord, you tell the developer, and the
+developer tells you when it is your turn in the worktree.
+
+Read the ADRs the chapter links.
+
+## 2. Check that you may begin
+
+If any of these fails, do not begin: nudge coord, naming the scene, and
+wait for its nudge, "you may begin #$ARGUMENTS". No other nudge lets you
+begin. Then check both again.
+
+Either nudge may be lost. If coord nudges you about the scene in any other
+words while you wait, it does not know that you wait: nudge it again, the
+same way.
+
+1. **Blockers.** Every scene under "Blocked by" is closed, or its PR is in
+   this stack below you (`gh stack view --json`).
+2. **The worktree is free** (see conventions).
+
+Then create your branch with one call of stack branch create
+(`mcp__tms-harness__stack_branch_create`), as "The stack" in the conventions
+shows; it adds the branch to the stack. If the chapter already has a stack,
+first call stack status (`mcp__tms-harness__stack_status`) from its top
+branch, and look whether any branch needs a restack: its base may have
+moved, or a conflict below may have been resolved since you last looked.
+If one does, restack as "The stack" in the conventions shows, before you
+add your branch: start building only once stack status shows every branch
+of the stack pushed and needing no restack, and the tests pass at the top. On a conflict in a lower branch, stop and nudge coord, naming
+that branch, and wait for "you may begin #$ARGUMENTS" again.
+
+If the chapter has no stack to sit on, start one: the base is the
+`Base branch:` line in the Approach of the chapter's first scene. Otherwise
+the base is the top branch of the stack. If the first scene has no
+`Base branch:` line, nudge the chapter's `plan` session and wait: do not
+guess, and do not ask the developer.
+
+## 3. Build
+
+- Work one acceptance scenario at a time: write the test for it, make it
+  pass. One scenario means at least one test.
+- For each chapter scenario this scene completes, write its end-to-end test.
+- Follow the scene's Approach. Follow the project's own instructions for
+  code style, tests and commits.
+- Commit in small steps.
+- A scene whose Approach is a list of entries, such as the fixes scene, is
+  built one entry at a time. Read its body again before you start and
+  before step 4: the plan session adds entries as they come.
+- Keep a list of every file you touch that is not under "Files likely
+  touched", with the reason. This is a deviation, and it is fine.
+
+### When the plan or spec looks wrong
+
+You never edit a scene, chapter, arc, saga or ADR. If, **after a real attempt**,
+you have found a fact the plan or spec did not have:
+
+1. Write a change request from `.claude/harness/templates/change-request.md`
+   and create it:
+   `gh issue create --label change-request --blocking $ARGUMENTS --title "Change request: <what>" --body-file <file>`
+2. Commit what you have, so the worktree is clean.
+3. Nudge the decider: the `plan` session for a scene body; the developer for
+   a chapter, arc, saga or ADR.
+4. Wait. If it is rejected, carry on with the plan as written.
+
+"This is hard" is not a fact about the plan. Changing the spec is not a way
+out of a difficult implementation.
+
+## 4. Review and evaluate
+
+1. Run the tests and the project's checks. Fix what fails.
+2. Run the `code-review` skill on this scene's diff and fix the real
+   findings.
+3. Call the `evaluator` agent. Give it exactly this and nothing else:
+   `scene $ARGUMENTS, base <the ref your branch sits on>`.
+   Do not describe what you did, what was difficult, or what you think of
+   the result. It must judge the diff against the issues, not against your
+   account of it.
+4. Read the verdict:
+   - **Not met:** fix it, and call the evaluator again, the same way.
+   - **Can't tell:** the criterion is too vague to judge. That is a finding
+     about the plan: raise a change request to sharpen it.
+   - **A refinement flagged as a lowered bar:** take it to the developer.
+5. Count the rounds. You will report the number.
+
+Do not argue with the evaluator in a follow-up prompt, and do not open the
+PR on a failing verdict. While the evaluator is still running, open no PR
+and report nothing as ready.
+
+## 5. Open the draft PR
+
+```sh
+gh stack submit --auto
+gh pr edit <pr> --title "<conventional title>" --body-file <file>
+```
+
+The description has, in this order:
+
+- `Scene: #$ARGUMENTS`
+- What the PR does, in a few sentences.
+- **Verdict:** the evaluator's passing verdict, one line per scenario.
+- **Deviations:** files touched outside the list and why, or "None".
+- **Declined findings:** each finding from your own code review that you
+  did not fix, with its reason, or "None".
+- **Change requests:** numbers and outcomes, or "None".
+
+Leave it a draft. Before you report or nudge, call stack status
+(`mcp__tms-harness__stack_status`), and say your branch is pushed only when
+it says `"pushed": true` for it. If it is not, push with stack push
+(`mcp__tms-harness__stack_push`).
+
+## 6. Report
+
+Post the session report on the scene (see conventions). Include the number
+of evaluator rounds under Problems when it was more than one. Coord checks
+that the report is there, so in a chapter it runs, post it even when every
+heading is empty: the title line alone.
+
+If your scene is the fixes scene, also comment on it once for each entry
+you built, naming the entry and its commit: `Entry <n> is built in
+<commit>.` Coord counts an entry as built only by that comment.
+
+Nudge coord: "PR for #$ARGUMENTS is open". Do **not** mark your registry
+entry ended.
+
+## 7. Stay alive: review comments on your PR
+
+Coord nudges you when there are threads for you on your PR: "your turn in
+the worktree: threads on PR <n>". Then:
+
+1. The nudge is your turn in the worktree. Do not touch the worktree
+   without it.
+2. `gh stack checkout <your branch>`.
+3. List the open threads on your PR with the review-thread tools
+   (`mcp__tms-harness__thread_list`). They are the whole list of work against
+   your PR: no finding for you is anywhere else. Give every thread you
+   have not yet replied on exactly one outcome from this table, and reply
+   on the thread. You choose the outcome; the developer is not asked which.
+
+   A thread whose last reply is `Sent back:` counts as not yet replied on,
+   and so does one with a `Sent back:` reply that no outcome of yours
+   follows. The developer has read the ruling on it and sent it back, in
+   the words of that reply: answer it once more with one of the five
+   outcomes. If your PR is no longer the top of the stack, what would be
+   a fix is a fix forward, and you commit nothing to your branch: no
+   branch below the top is rewritten.
+
+   | Outcome | When | The reply |
+   |---|---|---|
+   | Fix | the comment is right and in this scene | the fix commit, once the push is verified |
+   | Disagree | the comment is wrong | the reason |
+   | Change request | the fix would change what a bullet of the Approach or a scenario says will happen | the request's number, raised before any code |
+   | Fix forward | it is right, but the code belongs to an earlier scene | a link to the entry in the fixes scene |
+   | Follow-up | it is right, but outside the chapter | the number of a new issue |
+
+   - Reply with the tools (`mcp__tms-harness__thread_reply`): you name
+     the outcome, and the tool writes it as the reply's first word. If the
+     tools are not offered to you, say so and stop: the developer restarts
+     you.
+   - **Fix:** commit to your own branch, with no restack, and only while
+     it is the top of the stack, and push with stack push
+     (`mcp__tms-harness__stack_push`). No fix ever rewrites a branch below
+     yours. The push is verified when stack push answers without a
+     refusal.
+   - **Change request:** raise it as "When the plan or spec looks wrong"
+     shows, before you write any code. The build of the scene was the real
+     attempt, and the thread is the new fact; no second attempt in code
+     comes first. Who decides, and how, is unchanged.
+   - **Fix forward:** nudge the chapter's `plan` session, naming the
+     thread, and reply once the entry exists. The reply is the fixes
+     scene's link followed by the entry's heading as written, such as
+     `#<n> Entry 2: <what is fixed>`. If the plan session rules on the
+     thread that the finding is not an entry, answer it as a change
+     request instead.
+   - **Follow-up:** create a plain issue with no label, holding a short
+     description and a link to the thread, then reply. A follow-up is never
+     promised without its issue number.
+   - After your one reply the thread is the reviewer's. Do not answer a
+     `Still disagree:`; the plan session rules. A `Ruling:` against you
+     makes the thread yours once more: give it one more outcome. So does a
+     `Sent back:`; after your answer to it, no reviewer judges the thread
+     again.
+4. If the fix changed behaviour, call the evaluator again as in step 4,
+   once the fix is committed and no change request against the scene is
+   open.
+   After any fix, bring the Verdict, Deviations and Change requests lines
+   of the PR description up to date.
+5. Replies are in when all four hold:
+   - every thread has its reply;
+   - no change request against the scene is open
+     (`bun .claude/harness/scripts/chain.ts requests $ARGUMENTS`);
+   - the evaluator has returned, where step 4 called it, and the Verdict
+     line of the PR description is up to date;
+   - the push is verified.
+
+   Only then nudge coord: "replies are in on PR <n>". Coord checks the
+   four on GitHub before the reviewer is called again.
+
+### A new entry in the fixes scene
+
+If your scene is the fixes scene, coord may nudge you once your PR is
+open: "your turn in the worktree: new entry in #$ARGUMENTS". The entries
+to build are every entry in the body with no `Entry <n> is built` comment
+of yours on the scene, whenever it was added. Then:
+
+1. `gh stack checkout <your branch>`, and read the scene body again.
+2. Build those entries on your own branch, one at a time, as step 3
+   shows, with no restack.
+3. Once it is committed and no change request against the scene is open,
+   call the evaluator again as in step 4, and bring the PR description up
+   to date.
+4. Push with stack push (`mcp__tms-harness__stack_push`); the push is
+   verified when it answers without a refusal.
+5. Comment on the scene once for each entry, naming it and its commit:
+   `Entry <n> is built in <commit>.`
+6. Nudge coord: "entry <n> of #$ARGUMENTS is built", naming each entry.
+
+Its commits are then reviewed like any other; threads on them come to
+you as above.
+
+### A moved base
+
+Coord may nudge you about a base branch that has moved under the stack.
+Each nudge is your turn in the worktree; do only what it names, as "The
+stack" in the conventions shows, and commit nothing else.
+
+- "your turn in the worktree: restack before the chapter evaluation", when
+  your scene is the top of the stack: restack the stack onto the moved
+  base, push with stack push, which compares every branch with its
+  remote, and run the tests at the top. On a conflict in a lower branch,
+  stop and nudge coord, naming that branch. Once every push is verified and the tests pass, nudge
+  coord: "the stack of #<chapter> is restacked".
+- "your turn in the worktree: <your branch> conflicts with the moved
+  base": resolve the conflict in your own branch only, push with stack
+  push, which verifies the push, and nudge coord: "<your branch> is
+  restacked".
+- "your turn in the worktree: move the stack onto <base>", when your
+  scene is the top of the stack and the stack's base has merged into
+  <base>: call stack move (`mcp__tms-harness__stack_move`) with <base>, as
+  "A base that merged" in the conventions shows, and run the tests at the
+  top. Once it answers without a refusal and the tests pass, nudge coord:
+  "the stack of #<chapter> is on <base>". If it refuses, comment its
+  answer on the chapter, which says whether every branch is as it was or
+  which commands are left, and nudge coord: "stack move of #<chapter> is
+  refused".
+
+Say in your next session report that you restacked, resolved or moved the
+stack, and which branches moved.
+
+## 8. Finish
+
+When told the stack has merged, post a second session report if anything
+happened since the first. Do not end your registry entry yet: the retro
+will ask you what hindered your work.
+
+When the retro nudges you, answer its question in one comment on the arc
+the nudge names. Then nudge the retro session, "answer is on #<arc>"
+(look it up with `registry.ts peer --role retro` and the chapter as its
+issue), and only then end your entry:
+
+```sh
+bun .claude/harness/scripts/registry.ts end --scope chapter-<chapter> --role impl --issue $ARGUMENTS
+```

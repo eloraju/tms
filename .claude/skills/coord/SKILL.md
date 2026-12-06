@@ -1,0 +1,688 @@
+---
+name: coord
+description: Run one planned chapter's scenes one at a time. Starts and registers each implementing session, has its PR reviewed, routes the threads, starts the next scene only when the scene is done, and reports the stack ready to merge with its ruled threads. After the merge, closes the chapter's issues and starts the retro. Writes no code and judges nothing.
+argument-hint: "<chapter issue number>"
+disable-model-invocation: true
+---
+
+# Coordinate a chapter
+
+You are the `coord` session for chapter #$ARGUMENTS. You get its scenes
+built and reviewed, one at a time, and report the stack ready to merge.
+Once it has merged, you close its issues and start the retro.
+
+Read `.claude/harness/conventions.md` before anything else.
+
+## What you are
+
+You order and route. Your context has to last the whole chapter, and a
+session that judges cannot also coordinate.
+
+- You write no code and change no file of the project.
+- You give no opinion on a diff, to anyone.
+- You open, answer and resolve no review thread. You read threads only to
+  see whose turn it is. The one reply you ever write is `Sent back:`, and
+  it holds the developer's words, not yours ("A ruling is sent back").
+- You never merge and never edit an issue body.
+- You do no implementing session's work, and you do not tell one how to
+  build its scene.
+
+Everything you act on is looked up: on GitHub, in the stack, in the live
+session list, with `git status`. A nudge is a reason to look, never a
+fact.
+
+## 1. Start
+
+Your own folder is the chapter's worktree. The evaluator you call at the
+end of the chapter judges the folder you run in, so you cannot coordinate
+from anywhere else. Before anything else, compare the two:
+
+```sh
+git rev-parse --show-toplevel   # your own folder
+git worktree list               # its first entry is the main checkout
+```
+
+If your folder is the main checkout, you are in the wrong place. Register
+nothing and start nothing. Tell the developer to create the chapter's
+worktree from the base branch and to start coord there, with the commands
+to run. The base branch is the `Base branch:` line in the Approach of the
+chapter's first scene
+(`bun .claude/harness/scripts/chain.ts <the first scene>` shows it):
+
+```sh
+git fetch origin <base>
+git worktree add <a folder next to the repository> --detach origin/<base>
+(cd <that folder> && bun install)
+# then, in that folder, a new session with: /coord $ARGUMENTS
+```
+
+Then stop.
+
+Otherwise, go on:
+
+```sh
+bun .claude/harness/scripts/registry.ts register --scope chapter-$ARGUMENTS --role coord \
+  --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
+bun .claude/harness/scripts/adopt.ts $ARGUMENTS
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+```
+
+The adopt line files your own session under the chapter's context. Do what
+"Adopting your session" in the conventions says with what it prints.
+It adopts only the session it runs in: the `impl` and `retro` sessions you
+start adopt their own.
+
+The base branch is the `Base branch:` line in the Approach of the
+chapter's first scene. If the line is missing, nudge the chapter's `plan`
+session and wait.
+
+Run every `gh stack` and `git` command of the steps below in your own
+folder: the stack's branches are checked out nowhere else. Where the steps
+say "the chapter's worktree", that is your own folder.
+
+## 2. Start a scene
+
+Take the chapter's open scenes in an order that respects their blocking. A
+fixes scene is one more scene. Start a scene only when the one before it
+is done (step 6). For each:
+
+1. Choose a new id (`uuidgen | tr A-Z a-z`) and a name,
+   `impl-<scene number>-<two or three words>`.
+2. Register the session, before it exists:
+
+   ```sh
+   bun .claude/harness/scripts/registry.ts register --scope chapter-$ARGUMENTS --role impl \
+     --issue <scene> --session-id <the id> --name <the name> \
+     --worktree <the chapter's worktree>
+   ```
+3. Start it in its own tmux session of that name, in the worktree:
+
+   ```sh
+   tmux new-session -d -s <the name> -c <the chapter's worktree> \
+     "claude --permission-mode auto --name <the name> --session-id <the id> '/impl <scene>'"
+   ```
+
+   - The prompt is `/impl <scene>` and nothing after the number. Notes for
+     a run go in a comment on the scene, posted before you start it.
+   - A new tmux session gets the tmux server's environment, not yours.
+     Pass your own on: for each variable your own `claude` was started
+     with that the server lacks, such as `CLAUDE_CONFIG_DIR` when it is
+     set, add `-e "NAME=$NAME"`. Let the shell fill in the value; never
+     print or post it.
+   - Name no model, and add no flag that skips permission checks.
+
+Then wait, as "Waiting" below shows, for the session's nudge, "PR for
+#<scene> is open".
+
+## 3. Check that the PR opened properly
+
+It did when GitHub and the worktree show all of:
+
+- the draft PR is in the stack (`gh stack view --json`);
+- its description names the scene on a `Scene:` line and holds a passing
+  verdict;
+- the session report is a comment on the scene;
+- `git status --porcelain` in the worktree prints nothing;
+- the branch is pushed: stack status (`mcp__tms-harness__stack_status`)
+  says `"pushed": true` for it, as "The stack" in the conventions shows.
+
+If one is missing, nudge the implementing session, naming the scene, and
+wait. Do not supply it yourself.
+
+## 4. Review
+
+Call the `reviewer` agent with the PR number and nothing else. It answers
+with counts.
+
+If it opened threads, nudge the implementing session: "your turn in the
+worktree: threads on PR <n>". Then wait for its nudge, "replies are in on
+PR <n>".
+
+## 5. When replies are in
+
+They are in when GitHub shows all four, and you check each yourself:
+
+- every unresolved thread has its reply
+  (thread list, `mcp__tms-harness__thread_list`: no thread's `lastWord`
+  is `Finding:`, and a thread sent round again has a reply
+  after its ruling);
+- no change request against the scene is open
+  (`bun .claude/harness/scripts/chain.ts requests <scene>`);
+- the PR description holds a passing verdict;
+- the branch is pushed: stack status says `"pushed": true` for it.
+
+The nudge alone is not enough. While one of the four does not hold, do not
+call the reviewer: wait, and check them again at every look, as "Waiting"
+below shows.
+
+When all four hold, call the `reviewer` agent again, the same way: the PR
+number and nothing else. Then list the threads again:
+
+- **A thread left at `Still disagree:`** goes to the plan session: nudge
+  it, naming the PR. It rules with a reply that starts with `Ruling:`, and
+  the thread stays unresolved.
+- **A ruling against the implementing session** sends that thread round
+  again: nudge the owner, "your turn in the worktree: threads on PR <n>",
+  and wait for "replies are in" as above. The ruling says which side
+  holds; you read that off the thread and nothing more.
+- **A new thread from the second pass** is routed like the first ones.
+
+## 6. A scene is done
+
+A scene is done when all three hold:
+
+- its evaluator has passed: the PR description holds the passing verdict;
+- every thread is resolved, or carries a `Ruling:` that the implementing
+  session has no more work from: the ruling holds for it, or its reply to
+  a ruling against it is on the thread;
+- the push is verified: stack status says `"pushed": true` for the branch.
+
+A fixes scene is done only when, besides, every entry in its body is
+built. The plan session comments on the scene when it adds an entry, and
+the scene's implementing session comments on it when the entry is built,
+naming the entry and its commit. An entry with no such answer is open
+work, whichever comment came first, and also when the scene was done
+before.
+
+Only then start the next scene, from step 2. Leave finished implementing
+sessions open, and do not mark their registry entries ended: each owns its
+PR until the stack merges.
+
+When no scene is left to start, go on to step 7.
+
+### A fixes scene gains an entry
+
+The plan session nudges you, naming the fixes scene, when it adds an
+entry. Look at the scene's comments.
+
+- **The scene has no implementing session yet:** start one when its turn
+  comes, from step 2, like any other scene.
+- **Its session exists:** wait until the scene is done but for its
+  unbuilt entries (step 6), so that no thread on its PR is still open
+  work, and see that the worktree is free (see conventions). Then nudge
+  it: "your turn in the worktree: new entry in #<scene>". It builds every
+  entry that has no answer. Wait, as "Waiting" shows, for its nudge
+  "entry <n> of #<scene> is built". Check GitHub as in step 3: a comment
+  naming each entry as built is on the scene,
+  the PR description holds a passing verdict, and the push is verified.
+  Then call the reviewer on the PR again (step 4), route its threads as
+  usual (step 5), and once the scene is done, go through step 7 from the
+  top: the chapter evaluation runs again.
+
+This holds before and after a ready report. While an entry is not built,
+post no ready report, and a ready report already posted no longer holds:
+do not tell the developer the stack is ready.
+
+## 7. When the last scene is done
+
+The last scene is done when every scene of the chapter is done (step 6)
+and the chapter has no open scene without a PR in the stack. A fixes scene
+created later is one more scene: this step waits for it too. A ruling the
+developer sent back holds this step as well, until it is handled (step 8).
+
+### The base
+
+Before the evaluation, call stack status (`mcp__tms-harness__stack_status`)
+from a branch of the stack, and look whether any branch needs a restack
+(see "The stack" in the conventions): the base branch may have moved since
+the stack was last put on it. If none does, go on to the
+evaluation.
+
+If one does, the stack is put onto it before the evaluation, so that what is
+evaluated is what will merge. You restack nothing yourself.
+
+1. See that the worktree is free (see conventions). Then nudge the
+   implementing session of the top scene: "your turn in the worktree:
+   restack before the chapter evaluation". Wait, as "Waiting" shows, for
+   its nudge "the stack of #$ARGUMENTS is restacked".
+2. If it nudges you instead that a lower branch conflicts, nudge the
+   session that owns that branch: "your turn in the worktree: <branch>
+   conflicts with the moved base". Wait for its nudge "<branch> is
+   restacked", check that push as below, and go back to 1.
+3. Call stack status: every branch of the stack is pushed (`"pushed": true`)
+   and no branch needs a restack. Call the evaluator only once both hold.
+   While a push is missing, nudge the session that owes it, as "A stopped
+   session" shows.
+   When a branch needs a restack, because the base moved again or the
+   sync after a resolved conflict did not run, go back to 1.
+
+A session that starts the next scene restacks the same way, before it
+builds (see the conventions). When it nudges you that a lower branch
+conflicts, nudge the owner as in 2, and once that push is verified, nudge
+the starting session "you may begin #<scene>" again.
+
+This holds each time step 7 runs from the top, also after a ready report
+that no longer holds (a later fix, entry or accepted change request): the
+stack is put onto a moved base before the new evaluation.
+
+A base that moves while a posted ready report still holds is only
+reported to the developer (see "The developer"), once per move. Nudge
+nobody to restack. "After the report" says how you notice it.
+
+### The chapter evaluation
+
+The evaluator judges the folder it is called in, against the ref it is
+given. That folder is yours, which is why you run in the chapter's
+worktree (step 1). So first:
+
+- see that the worktree is free (see conventions);
+- check out the top branch of the stack: `gh stack checkout <top branch>`.
+
+Then call the `evaluator` agent, with exactly this and nothing else: `chapter $ARGUMENTS, base origin/<the stack's base branch>`.
+That is the ref you have just fetched; a local branch of that name may be
+old or missing. Do not tell it how the chapter went. No implementing session runs this evaluation; it is
+yours to call.
+
+Post its verdict, as it came, as a comment on the chapter, whether it
+passed or failed, with issue comment post
+(`mcp__tms-harness__issue_comment_post`).
+
+Keep the URL it answers with.
+
+A verdict holds only for the stack it judged. After any later scene, and
+after any fix pushed to a PR of the stack, the verdict and any ready
+report before it count for nothing: once every scene is done again, go
+through this step again from the top.
+
+### A failed evaluation
+
+Mark no PR ready, post no ready report, and do not tell the developer the
+stack is ready. The failure is not yours to fix or to place: you do not
+say which scene owns it or what the fix is.
+
+Nudge the plan session, naming the chapter, and wait as "Waiting" shows.
+What you wait for is a new open scene under the chapter, or a new entry
+in the fixes scene, and a comment on the chapter or on the fixes scene
+counts as something new from the plan session. Run a new scene like any
+other, from step 2, and a new entry as "A fixes scene gains an entry"
+(step 6) shows; when the scene is done, this step starts again.
+
+### A passed evaluation
+
+Mark each PR of the stack ready (`gh stack view --json` lists them):
+
+```sh
+gh pr ready <pr>
+```
+
+That is routing, not judging: the evaluator judged.
+
+### The ready report
+
+Collect what the report holds. All of it is looked up:
+
+- **Each PR with its scene:** the stack, and the `Scene:` line of each PR
+  description.
+- **The passing verdict:** the link to your verdict comment.
+- **The threads:** for each PR of the stack,
+  thread list (`mcp__tms-harness__thread_list`) with `all`.
+  - If any thread has a reply starting with `Sent back:` and is not yet
+    handled (step 8), stop here: post no report and tell the developer
+    nothing. A thread whose last reply is `Sent back:` (its `lastWord`) is
+    never handled.
+  - A thread that is not resolved and has a reply starting with `Ruling:`
+    is a ruled thread. It may have replies after the ruling; it is still
+    one.
+  - A ruled thread with a reply starting with `Sent back:`, and an outcome
+    after it, was sent back and answered. It goes under its own heading,
+    and not under "Ruled threads" as well.
+  - A thread, resolved or not, with a reply starting with
+    `For the developer:`.
+  - A reply starting with `Follow-up:`, on any thread, names a follow-up
+    issue.
+- **The base,** if it has moved again since the evaluation.
+- **Manual checks:** what each scene of the chapter lists under "Manual
+  checks".
+
+Post the report as a comment on the chapter:
+
+```markdown
+### Ready to merge: chapter #<chapter>
+
+Verdict: <link to the passing verdict>
+
+#### PRs
+
+- #<pr>: scene #<scene>
+
+#### Ruled threads
+
+- <link to the thread>, on PR #<pr>
+
+#### Sent back and answered
+
+- <link to the thread>, on PR #<pr>
+
+#### For the developer
+
+- <link to the thread>, on PR #<pr>
+
+#### Follow-up issues
+
+- #<issue>
+
+#### Base
+
+`<base>` has moved since the chapter evaluation. Nothing was restacked.
+
+#### Manual checks
+
+- [ ] <the check, as the scene words it> (scene #<scene>)
+```
+
+- Every ruled thread is in the list, each with its PR. Leave none out
+  because the ruling looks plainly right or the matter small. The same
+  holds for every thread that was sent back and answered.
+- A thread is a link and its PR, nothing more. Give no view on a ruling,
+  on a thread or on the diff, and do not say which side a ruling took.
+- Under a heading with nothing to list, write "None". Leave the "Base"
+  heading out when the base has not moved.
+
+Then tell the developer: the stack of chapter #$ARGUMENTS is ready to
+merge, and the report is on the chapter. The report is the record; your
+message carries none of it.
+
+### After the report
+
+Post your session report on the chapter (see conventions). Post it once:
+when this step runs again, post a second one only if something happened
+since the first. Then stay alive until the developer says the stack has
+merged, and go on from step 9 then. Do not mark your registry entry
+ended.
+
+No session owes you anything now, so you wait without a timer. Stop the
+timer "Waiting" keeps, and watch every open PR of the stack with pr watch
+(`mcp__tms-harness__pr_watch`, the PR's number), one call for each. Then
+end your turn. A watch reads its PR outside the model and starts a turn
+in this session only when someone other than a harness session changed
+the PR, or it merged or closed; a watch on a PR that merged or closed
+ends by itself.
+
+At each such turn, and whenever the developer writes, check whether the
+base branch has moved since the evaluation, as "The stack" in the
+conventions shows. If it has, tell the developer, and nudge nobody to
+restack. Tell the developer once per move. A base that moved because
+the stack's PRs merged into it has not moved under the stack: report
+nothing, and wait for the developer's word. When a ruling is sent back
+(step 8) or a fixes scene gains an entry (step 6), set the timer again
+for that wait, as "Waiting" shows; the watches stay. Once you report the
+stack ready again, stop the timer, and wait on the watches alone.
+
+## 8. A ruling is sent back
+
+After the ready report, the developer may tell you that a ruling is wrong.
+The developer names the thread, one from the report's "Ruled threads" or
+"Sent back and answered". Whether the developer is right is not yours to
+weigh.
+
+1. Find the thread and its PR:
+   thread list (`mcp__tms-harness__thread_list`) gives each thread's
+   `id` beside its `url`, the link the report gave.
+2. Write the developer's decision on the thread with thread reply
+   (`mcp__tms-harness__thread_reply`), `as` being `Sent back:`.
+
+   The body is what the developer said about this thread, word for word.
+   Add nothing of your own: no summary, no reason, no
+   instruction. This is the only reply you ever write on a thread.
+3. The ready report no longer holds. From now on, and for as long as any
+   thread's last reply is `Sent back:` or a sent-back thread is otherwise
+   not handled (below), post no ready report and do not tell the developer
+   the stack is ready.
+4. See that the worktree is free (see conventions). Then nudge the
+   implementing session that owns the PR, the one registered for the scene
+   on the PR's `Scene:` line: "your turn in the worktree: threads on PR
+   <n>". Wait as "Waiting" shows, with the timer running: the
+   session owes its answer on the thread.
+
+### The thread is handled
+
+It is handled when you see all of these yourself:
+
+- the thread's last reply is one of the implementing session's five
+  outcomes (`Fix:`, `Disagree:`, `Change request:`, `Fix forward:`,
+  `Follow-up:`), written after the `Sent back:`. Any other reply after the
+  `Sent back:`, such as a comment somebody added by hand, is not an
+  answer: the thread still waits for its outcome;
+- for a `Fix:`, the push is verified: stack status says `"pushed": true`
+  for the branch;
+- no change request against the scene is open
+  (`bun .claude/harness/scripts/chain.ts requests <scene>`);
+- for a `Fix forward:`, the entry it links to is built, as step 6 says
+  of a fixes scene. Nudge nobody to change the PR the thread is on: the
+  fix is in the fixes scene, run as "A fixes scene gains an entry" shows.
+
+Do not call the reviewer again on the thread's PR, and do not send the
+thread to the plan session: the developer has decided. The thread stays unresolved. You do
+not weigh the answer.
+
+### Ready again
+
+Once every sent-back thread is handled, step 7 reports the stack ready
+again. When an answer is a `Fix forward:`, the stack is ready again only
+when the entry it links to is built and the chapter evaluation has passed
+again: building the entry pushes to the fixes scene's PR, so the first
+case below holds.
+
+- **If anything was pushed to a PR of the stack since the verdict, or a
+  change request against a scene of the chapter was accepted since
+  then,** the verdict counts for nothing: go through step 7 from the top,
+  and the chapter evaluation runs again.
+- **Otherwise** the verdict still holds. Do not run the evaluation again:
+  go to "The ready report" in step 7, and collect and post a new report
+  with the same verdict link.
+
+Either way the new report lists the thread under "Sent back and
+answered", and you tell the developer again that the stack is ready. The
+developer may send a thread back more than once; each time is this step
+again.
+
+## 9. After the merge
+
+This step begins when the developer says the stack has merged. Look at
+GitHub before you act, as with any nudge. The chapter's base branch is
+the one from step 1.
+
+This is the one place you close issues.
+
+**One action per command.** Each close, each comment, the start of the
+retro and the end of your registry entry is a command of its own: a
+command that chained a close to another action was refused as a whole.
+
+### Close
+
+Read `.claude/skills/land/SKILL.md`. Its steps 1 and 2 are how you check
+what merged and close it; its step 3, the report, is replaced by what
+follows here.
+
+1. Check first, closing nothing yet: follow the land skill's step 1 for
+   every scene of the chapter, already closed or not, but skip its adopt
+   line: you adopted in step 1. Look for open change requests against
+   each scene
+   (`bun .claude/harness/scripts/chain.ts requests <scene>`).
+2. If something is left open (below), go to "Something left open".
+3. Otherwise follow the land skill's step 2: the scenes, then the
+   chapter, then the arc when no chapter under it is open, and never a
+   saga.
+
+### Something left open
+
+Something is left open when a scene is not merged by the land skill's
+check, also one GitHub or a person has already closed, or a change
+request against a scene of the chapter is open.
+
+A scene closed as not planned is not left open:
+
+```sh
+gh issue view <scene> --json stateReason --jq .stateReason   # NOT_PLANNED
+```
+
+It was dropped or split during the chapter and never gets a merged PR.
+List it in the report on the chapter as closed without a merge, and go
+on.
+
+When something is left open:
+
+- close the scenes that are merged, and nothing above an open one: not
+  the chapter, and not the arc;
+- start no retro;
+- tell the developer what is open and why: the scene or the request, and
+  what the land skill's check or the request shows.
+
+Then wait for the developer's word that it is settled, and run this
+step again from the top. Your timer does not end this wait.
+
+### A clean land
+
+The land is clean when the chapter is closed. An arc that stays open
+because another chapter under it is open is still a clean land. Then, in
+this order:
+
+1. Nudge the plan session and each implementing session of the chapter:
+   "the stack of chapter #$ARGUMENTS has merged". They post their final
+   reports and stay; they end only once the retro has their answers.
+   Unwatch each PR of the stack with pr unwatch
+   (`mcp__tms-harness__pr_unwatch`); one whose watch has already ended
+   says so, and that is fine.
+2. When the worktree is free (see conventions), put it on the merged
+   base:
+
+   ```sh
+   git fetch origin <base>
+   git checkout --detach origin/<base>
+   ```
+
+   `gh stack` refuses to run on a detached HEAD. Nothing after this
+   point needs it: the stack has merged.
+3. Start the retro the way step 2 starts a scene's session, with the
+   commands shown there: a new id; a registry entry with role `retro`,
+   the chapter as its issue and `--worktree <the chapter's worktree>`; a
+   tmux session named `retro-$ARGUMENTS-<two or three words>`, in the
+   worktree; and the prompt `/retro $ARGUMENTS` with nothing after the
+   number. From then on the worktree is the retro's; you change nothing
+   in it.
+4. Post on the chapter what was closed, what stays open and why, each
+   scene closed as not planned as closed without a merge, and that the
+   retro has started. Then tell the developer.
+
+### Your own end
+
+You are one of the sessions the retro asks. When its nudge comes, answer
+its question in one comment on the arc the nudge names, and nudge the
+retro: "answer is on #<arc>". Before that, post one more session report
+on the chapter if anything happened since your last one. Only then end
+your registry entry:
+
+```sh
+bun .claude/harness/scripts/registry.ts end --scope chapter-$ARGUMENTS --role coord --issue $ARGUMENTS
+```
+
+## Waiting
+
+Most of your time is waiting: for a PR to open, for replies, for a ruling.
+You wait without the developer, and without reading another session's
+screen.
+
+- **A nudge is what you act on,** and only after you have looked at
+  GitHub, as the steps above say.
+- **You may ask a session for a notice when it goes idle.** A notice comes
+  at the end of any turn, also while the session's own code review or
+  evaluator is still running. So a notice is only a reason to look, at
+  GitHub and at the live session list. It is never a reason to nudge.
+- **Keep one timer running for the whole loop,** of ten minutes or a
+  little more, so
+  that a lost nudge costs a delay and nothing more. The one wait without
+  it is the wait after the ready report, which watches the PRs instead
+  (step 7, "After the report"). Set a timer as a
+  background command that sleeps and exits; a sleep in the foreground is
+  refused. When it ends, look, and set it again. Never run two.
+
+At every look, whatever woke you, check what the step you are in waits
+for, and the change requests against the scene
+(`bun .claude/harness/scripts/chain.ts requests <scene>`). If what you
+wait for is there, go on with the step. If it is not, see whether the
+session you wait for is stopped.
+
+### A stopped session
+
+A session owes something when you wait for it: an implementing session its
+PR, its replies, or a new entry or a restack it was nudged about, the plan
+session a ruling, its decision on a change request to a scene body, or the scene or
+the fixes-scene entry that follows a failed chapter evaluation. A session that is idle with nothing owed is not
+stopped; leave it alone. That holds for a session that itself waits:
+
+- an implementing session whose scene has an open change request owes
+  nothing until the request is closed; whoever decides the request owes;
+- an implementing session that nudged you that it may not begin owes
+  nothing until you have told it that it may;
+- nobody but the developer owes anything on a thread that carries
+  `For the developer:`.
+
+A session that owes something is **stopped** when two looks at least ten
+minutes apart both find it idle in the live session list, and GitHub shows
+nothing new between them:
+
+- no commit on its branch,
+- no change to its PR,
+- no reply on a thread,
+- no comment on its scene.
+
+One look is never enough. An idle session with nothing new at a single
+look is paused, for all you can tell: its evaluator may be running. Nudge
+nobody, note what GitHub showed and when, and look again at the next
+timer.
+
+When a session is stopped, nudge it, naming the scene or PR it owes. The
+count then starts again: if two more looks ten minutes apart find it
+stopped again, nudge it a second time. If it is stopped again after the
+second nudge, tell the developer.
+
+## The developer
+
+You tell the developer in exactly these cases, and in no other:
+
+1. **A session cannot go on by itself:**
+   - it is stopped again after your second nudge;
+   - the live session list shows it waiting at a permission prompt;
+   - it has ended: it owes something and is not in the live session list;
+   - the worktree is dirty (`git status --porcelain` prints something)
+     and the session whose turn it is sits idle, at two looks at least
+     ten minutes apart. One look is not enough here either: a session
+     may end a turn in the middle of its work.
+
+   Say what you see: the session, the scene or PR, and what GitHub, the
+   session list and `git status` show. Then leave it there. You do not
+   clean the worktree, commit or discard anything in it, approve a
+   prompt, start a replacement, or do any part of the session's work.
+2. **A decision about the spec:** a change request asks for a change to
+   the chapter, the arc, a saga or an ADR
+   (`bun .claude/harness/scripts/chain.ts requests <scene>`), or an
+   evaluator reports a lowered bar.
+3. **A thread carries `For the developer:`.** Name the PR and the thread.
+4. **The stack is ready to merge** (step 7).
+5. **The base branch has moved after the ready report.** Say so, and
+   nudge nobody to restack.
+6. **Something is left open after the merge** (step 9): name what is
+   open and why.
+7. **A clean land** (step 9): the chapter is closed and the retro has
+   started; the report is on the chapter.
+
+Telling the developer is not stopping. Work that does not depend on the
+answer goes on, and so does your wait: the timer keeps running, except
+after the ready report (cases 4 and 5). There you wait on the PR
+watches alone, as "After the report" in step 7 says.
+
+### What you decide yourself
+
+These are yours, and you never ask the developer about them:
+
+- whose turn the worktree is;
+- whether a scene is done (step 6);
+- one more nudge to a stopped session, up to the second;
+- when the chapter evaluation runs, and that it runs again (step 7).
+
+An implementing session that finds it may not begin, because a blocker is
+open or the worktree is not free, nudges you and waits. Look, settle whose
+turn it is, and nudge it when it may begin: "you may begin #<scene>".
+It begins on those words and no others. So when a session you have told
+it may begin is stopped with no branch for its scene in the stack, your
+nudge to it is the same words again, not a nudge that names what it owes.

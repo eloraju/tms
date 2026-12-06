@@ -1,0 +1,6 @@
+node_modules
+dist
+*.bun-build
+
+# Type declarations Claude Code lays beside the mod when it loads it.
+mod/.claude-plugin/types

@@ -1,0 +1,6 @@
+{
+  "name": "tms-harness",
+  "version": "0.1.0",
+  "description": "The tms harness's tools and hooks: the review-thread tools, the stack tools, the comment tools, the PR watch and the guard on a direct run of tms, each tool served by calling its command directly.",
+  "types": "./types/index.d.ts"
+}

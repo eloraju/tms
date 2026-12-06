@@ -1,0 +1,14 @@
+{
+  "name": "tms",
+  "description": "The tms mod, as unpacked by `tms agent mod path`.",
+  "owner": {
+    "name": "tms"
+  },
+  "plugins": [
+    {
+      "name": "tms",
+      "source": "./",
+      "description": "Reports each session's agent state to tms, the tmux session picker."
+    }
+  ]
+}
