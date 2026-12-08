@@ -527,7 +527,13 @@ async function readmeSection(heading: string): Promise<string> {
   const start = lines.indexOf(heading);
   if (start < 0) throw new Error(`the README has no "${heading}"`);
   const level = heading.indexOf(" ");
-  const end = lines.findIndex((line, i) => i > start && /^#+ /.test(line) && line.indexOf(" ") <= level);
+  // A line such as "# adopt the session" inside a code block is a comment, not a heading.
+  let fenced = false;
+  const end = lines.findIndex((line, i) => {
+    if (i <= start) return false;
+    if (line.startsWith("```")) fenced = !fenced;
+    return !fenced && /^#+ /.test(line) && line.indexOf(" ") <= level;
+  });
   return lines.slice(start, end < 0 ? undefined : end).join("\n");
 }
 
@@ -543,7 +549,7 @@ describe("the guard on the old words", () => {
   test("it lets a session keep its name, and a renamed session pass", () => {
     expect(
       oldWords(
-        "adopt [--session <name>]\n\nas `- <session name>`\n\nthe session's\nname, a session name, the session's current name, the session's id and name\n\na renamed session",
+        "adopt [--session <name>]\n\nas `- <session name>`\n\nthe session's\nname, a session name, the session's current name, the session's id and name\n\na renamed session\n\nSession names are trimmed.",
       ),
     ).toEqual([]);
   });
@@ -558,6 +564,16 @@ describe("Scenario: The help of the context commands uses the new words", () => 
   test('it does not say "description", and says "name" only for a session', () => {
     expect(usage).toContain("--session <name>");
     expect(oldWords(usage)).toEqual([]);
+  });
+});
+
+describe("readmeSection", () => {
+  test("the Contexts section runs past its code blocks to the next section, and holds its own subsections", async () => {
+    const section = await readmeSection("## Contexts");
+    expect(section).toContain("### Context history");
+    expect(section).toContain("### Clearing");
+    expect(section).toContain("--unused-days <n>`, with or without a path");
+    expect(section).not.toContain("## Agent state");
   });
 });
 

@@ -41,11 +41,11 @@ const dump = (db: Database) =>
       db.query(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
     ]),
   );
-const contextNames = (db: Database) =>
+const contextKeysOf = (db: Database) =>
   db
-    .query<{ name: string }, []>("SELECT context_key AS name FROM contexts ORDER BY context_key")
+    .query<{ contextKey: string }, []>("SELECT context_key AS contextKey FROM contexts ORDER BY context_key")
     .all()
-    .map((row) => row.name);
+    .map((row) => row.contextKey);
 const agentIds = (db: Database) =>
   db
     .query<{ agentId: string }, []>("SELECT agent_id AS agentId FROM agent_sessions ORDER BY agent_id")
@@ -80,7 +80,7 @@ describe("clearContexts", () => {
           ["Atreides", "Arrakis", "Spice quotas"],
         ],
       });
-      expect(contextNames(db)).toEqual(["Atreides"]);
+      expect(contextKeysOf(db)).toEqual(["Atreides"]);
       expect(historyCount(db)).toBe(0);
       expect(agentIds(db)).toEqual([]);
       expect(readContexts(db).contexts).toEqual([
@@ -93,7 +93,7 @@ describe("clearContexts", () => {
       adopt(db, QUOTAS, ["Atreides", "Caladan"], 100);
       release(db, QUOTAS, 200);
       expect(clearContexts(db, ["Atreides", "Caladan"])).toEqual({ cleared: [["Atreides", "Caladan"]] });
-      expect(contextNames(db)).toEqual(["Atreides"]);
+      expect(contextKeysOf(db)).toEqual(["Atreides"]);
     });
 
     test("contexts beside the cleared one, with the same context keys as those inside it, stay", () => {
@@ -108,7 +108,7 @@ describe("clearContexts", () => {
           ["Atreides", "Arrakis", "Spice quotas"],
         ],
       });
-      expect(contextNames(db)).toEqual(["Arrakis", "Atreides", "Harkonnen", "Spice quotas"]);
+      expect(contextKeysOf(db)).toEqual(["Arrakis", "Atreides", "Harkonnen", "Spice quotas"]);
       expect(agentIds(db)).toEqual([AGENT_A]);
       expect(historyCount(db)).toBe(1);
     });
@@ -131,7 +131,7 @@ describe("clearContexts", () => {
           ["Arrakis", "Spice quotas", "Review"],
         ],
       });
-      expect(contextNames(db)).toEqual([]);
+      expect(contextKeysOf(db)).toEqual([]);
     });
   });
 
@@ -215,7 +215,7 @@ describe("clearArchived", () => {
       const held = readHistory(db).filter((row) => row.agentId === AGENT_C);
 
       expect(clearArchived(db)).toEqual([["Atreides", "Caladan"], ["Harkonnen"], ["Harkonnen", "Giedi Prime"]]);
-      expect(contextNames(db)).toEqual(["Arrakis", "Atreides"]);
+      expect(contextKeysOf(db)).toEqual(["Arrakis", "Atreides"]);
       expect(readContexts(db).members).toEqual([{ tmsId: ARRAKIS, contextId: expect.any(Number) }]);
       expect(readHistory(db)).toEqual(held);
       expect(agentIds(db)).toEqual([AGENT_C]);
@@ -248,7 +248,7 @@ describe("clearArchived", () => {
       // No session has this id: only the row says it is a member.
       adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
       expect(clearArchived(db)).toEqual([]);
-      expect(contextNames(db)).toEqual(["Atreides", "Caladan"]);
+      expect(contextKeysOf(db)).toEqual(["Atreides", "Caladan"]);
     });
   });
 });
@@ -293,7 +293,7 @@ describe("clearing by age", () => {
       expect(caladan).toHaveLength(1);
 
       expect(clearArchived(db, unused30)).toEqual([["Harkonnen", "Giedi Prime"]]);
-      expect(contextNames(db)).toEqual(["Atreides", "Caladan", "Harkonnen"]);
+      expect(contextKeysOf(db)).toEqual(["Atreides", "Caladan", "Harkonnen"]);
       const contexts = readContexts(db).contexts;
       expect(contexts.find((row) => row.contextKey === "Caladan")?.title).toBe("Ancestral home of the house");
       expect(historyEntries(contexts, readHistory(db), ["Atreides", "Caladan"])).toEqual(caladan);
@@ -338,7 +338,7 @@ describe("clearing by age", () => {
       recordedAt(db, ["Atreides", "Arrakis"], NOW - DAY);
       recordedAt(db, ["Atreides", "Arrakis", "Spice quotas"], NOW - 90 * DAY);
       expect(clearArchived(db, unused30)).toEqual([["Atreides", "Arrakis", "Spice quotas"]]);
-      expect(contextNames(db)).toEqual(["Arrakis", "Atreides"]);
+      expect(contextKeysOf(db)).toEqual(["Arrakis", "Atreides"]);
     });
   });
 
@@ -368,7 +368,7 @@ describe("clearing by age", () => {
       recordedAt(db, ["Atreides", "Caladan"], NOW - 90 * DAY);
       recordedAt(db, ["Harkonnen", "Giedi Prime"], NOW - 90 * DAY);
       expect(clearContexts(db, ["Atreides"], unused30)).toEqual({ cleared: [["Atreides", "Caladan"]] });
-      expect(contextNames(db)).toEqual(["Atreides", "Giedi Prime", "Harkonnen"]);
+      expect(contextKeysOf(db)).toEqual(["Atreides", "Giedi Prime", "Harkonnen"]);
       expect(agentIds(db)).toEqual([AGENT_B]);
     });
 
@@ -658,7 +658,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
       });
       const after = openStore({ TMS_STATE_PATH: statePath });
       try {
-        expect(contextNames(after)).toEqual(["Atreides", "Caladan"]);
+        expect(contextKeysOf(after)).toEqual(["Atreides", "Caladan"]);
         expect(readContexts(after).members).toHaveLength(1);
       } finally {
         after.close();
