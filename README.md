@@ -241,7 +241,7 @@ tms keeps contexts and their members in its store (`$XDG_STATE_HOME/tms/tms.db`,
 ```sh
 tms context adopt "Atreides / Arrakis / Spice quotas"           # adopt the session you are in
 tms context adopt "Atreides / Arrakis" --session review-quotas  # adopt another session
-tms context describe "Atreides / Arrakis / Spice quotas" "Quota rules for the harvesters"
+tms context title "Atreides / Arrakis / Spice quotas" "Quota rules for the harvesters"
 tms context release --session scratch                           # take a session out of its context
 tms context move "Spice quotas" --under "Atreides / Arrakis"    # put a context inside another
 tms context move "Atreides / Arrakis / Spice quotas" --top      # make it a top-level context
@@ -270,12 +270,12 @@ the path that don't exist yet, so there is no separate step to create a context.
 member of one context at a time: adopting it again moves it, and the context it left stays. Adopting
 prints nothing; a bad path or a missing session is refused, and then the store is not changed.
 
-`tms context describe` sets the description of a context on any level, and the list shows it after
-the name, following ` — `. The text is trimmed, and an empty text clears the description. It must
-be one line: a line break, a tab, or any other control or invisible character is refused, a
-trailing one too. The path must exist: describing creates no levels. It prints nothing; a refusal
-changes nothing. An archived context keeps its description, and has it again when a session is
-adopted into it.
+`tms context title` sets the title of a context on any level, and the list shows it after the
+context key, following ` — `. The text is trimmed, and an empty text clears the title. It must be
+one line: a line break, a tab, or any other control or invisible character is refused, a trailing
+one too. The path must exist: setting a title creates no levels. It prints nothing; a refusal
+changes nothing. An archived context keeps its title, and has it again when a session is adopted
+into it.
 
 `tms context release` takes a session (the caller's, or the one `--session` names) out of its
 context, back to no context. The context it left stays, archived if no member is left in it or in
