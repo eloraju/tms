@@ -96,7 +96,7 @@ describe("clearContexts", () => {
       expect(contextNames(db)).toEqual(["Atreides"]);
     });
 
-    test("contexts beside the cleared one, with names the same as those inside it, stay", () => {
+    test("contexts beside the cleared one, with the same context keys as those inside it, stay", () => {
       const db = freshStore();
       adopt(db, QUOTAS, ["Atreides", "Arrakis", "Spice quotas"], 100);
       adopt(db, ARRAKIS, ["Harkonnen", "Arrakis", "Spice quotas"], 100);
@@ -287,7 +287,7 @@ describe("clearing by age", () => {
       return db;
     };
 
-    test('only "Harkonnen / Giedi Prime" is cleared, and "Atreides / Caladan" keeps its description and history', () => {
+    test('only "Harkonnen / Giedi Prime" is cleared, and "Atreides / Caladan" keeps its title and history', () => {
       const db = setUp();
       const caladan = historyEntries(readContexts(db).contexts, readHistory(db), ["Atreides", "Caladan"]);
       expect(caladan).toHaveLength(1);
@@ -536,7 +536,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
 
   describe("by age", () => {
     const DAY = 24 * 60 * 60 * 1000;
-    /** Sets each context named in `ages` back by that many days, by its name, which is unique here. */
+    /** Sets each context in `ages` back by that many days, by its context key, which is unique here. */
     const age = (admin: Cli, ages: Record<string, number>) => {
       const db = openStore({ XDG_STATE_HOME: admin.stateHome });
       try {
@@ -667,7 +667,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
   });
 
   describe("the command line", () => {
-    test("a context named \"archived\" is cleared by naming it after the keyword", async () => {
+    test("a context with the context key \"archived\" is cleared by giving it after the keyword", async () => {
       const admin = cli(server);
       const name = session("impl");
       await ok(admin("context", "adopt", "archived", "--session", name));

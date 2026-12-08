@@ -93,8 +93,8 @@ character go into the query, so only bindings like `meta+2` switch from there.
 ### Contexts view
 
 The contexts view, `contexts` in `views`, shows sessions under the [contexts](#contexts) they are
-members of. Each context is a heading, indented under the one it sits in, with its description
-after the name. Sessions in no context come after all the headings, with no heading of their own.
+members of. Each context is a heading, indented under the one it sits in, with its title after
+its context key. Sessions in no context come after all the headings, with no heading of their own.
 Only contexts with a member in them or in a context inside them get a heading, so archived ones are
 never shown. Every heading opens unfolded, and a heading keeps its row even with one member.
 
@@ -102,10 +102,10 @@ Each heading shows the rolled-up state of everything under it, folded or not: th
 [agent state](#agent-state) found there, with its age where that state shows one, and then the
 number of subagents running under it, when there are any (`! 3m 5`). Session rows show their own
 state as everywhere else. Folding a heading hides the rows under it and adds the number of sessions
-after its name, as in the tree view; its state stays on the row.
+after its context key, as in the tree view; its state stays on the row.
 
 `/` filters the view, with the same query as the list, so it carries over when you switch between
-the two. The query is matched against each heading's own name and each session's name, the way the
+the two. The query is matched against each heading's own context key and each session's name, the way the
 list matches it. A heading that matches stays with everything under it; a session that matches stays
 with the headings above it; nothing else is shown. Kept headings show their rolled-up state and
 counts as before, and the rows stay in the view's order. While there is a query every kept heading
@@ -234,7 +234,8 @@ ignored, although tmux formats such as `#{@tms_id}` show it.
 
 ## Contexts
 
-A context is a named heading that sessions are grouped under, and a context can sit inside another.
+A context is a heading that sessions are grouped under, and a context can sit inside another. It
+is addressed by its context key, and can have a title: one line that says what it is about.
 tms keeps contexts and their members in its store (`$XDG_STATE_HOME/tms/tms.db`, or
 `$TMS_STATE_PATH`), keyed by the session id, so a renamed session stays a member.
 
@@ -264,8 +265,8 @@ Each level is indented two spaces; members follow their context as `- <session n
 inner contexts. A context with no member in it or in any context inside it is archived. An empty or
 missing store prints nothing, and listing never creates the store.
 
-A path is names separated by `/`; spaces around each name are trimmed, so `Atreides/Arrakis` is the
-same path. A name cannot contain `/`, be empty or start with `--`. Adopting creates the levels of
+A path is context keys separated by `/`; spaces around each context key are trimmed, so
+`Atreides/Arrakis` is the same path. A context key cannot contain `/`, be empty or start with `--`. Adopting creates the levels of
 the path that don't exist yet, so there is no separate step to create a context. A session is a
 member of one context at a time: adopting it again moves it, and the context it left stays. Adopting
 prints nothing; a bad path or a missing session is refused, and then the store is not changed.
@@ -277,17 +278,17 @@ one too. The path must exist: setting a title creates no levels. It prints nothi
 changes nothing. An archived context keeps its title, and has it again when a session is adopted
 into it.
 
-`tms context release` takes a session (the caller's, or the one `--session` names) out of its
+`tms context release` takes a session (the caller's, or the one given with `--session`) out of its
 context, back to no context. The context it left stays, archived if no member is left in it or in
 any context inside it. A session that is in no context is not an error: releasing it prints nothing
 and exits 0, so a script can call it without checking first. A missing session is refused.
 
 `tms context move` puts a whole context inside another (`--under "<path>"`), or at the top level
-(`--top`); exactly one of the two is given. Its members, its inner contexts and its description go
+(`--top`); exactly one of the two is given. Its members, its inner contexts and its title go
 with it. Levels of the destination that don't exist yet are created, as in adopting. A move is
 refused, with nothing changed and nothing created, when the context does not exist, when the
 destination is the context itself or lies inside it, or when the destination already holds a
-context of the same name, archived or not: tms does not merge two contexts. Moving a context to
+context with the same context key, archived or not: tms does not merge two contexts. Moving a context to
 where it already is changes nothing. It prints nothing.
 
 Nothing in tms runs when a session ends, so every `tms context` command first forgets the
@@ -357,16 +358,16 @@ Atreides / Caladan
 Each line is one agent session in one context: its agent id, the session's name when it was last
 recorded, its directory and config directory (`-` when empty), and when it was last active in that
 context, in local time, or `never` when it was brought along and never ran there. A line under it
-names the contexts it was recorded in earlier, oldest first, wherever they are in the tree. An agent
+lists the contexts it was recorded in earlier, oldest first, wherever they are in the tree. An agent
 session recorded in two contexts inside the path is listed once for each. Entries are ordered by
 context, then the latest active first. In JSON, each entry has `agentId`, `directory`, `configDir`,
-`session`, `context` and `pastContexts` (paths as lists of names), and `lastActive` (ISO 8601, or
+`session`, `context` and `pastContexts` (paths as lists of context keys), and `lastActive` (ISO 8601, or
 `null`). A context with no context history prints nothing; a path that does not exist is refused, and
 listing never creates the store.
 
 ### Clearing
 
-Nothing is forgotten on its own: an archived context stays in the store, with its description and
+Nothing is forgotten on its own: an archived context stays in the store, with its title and
 context history, until it is cleared.
 
 ```sh
@@ -378,8 +379,8 @@ tms context clear archived "Atreides" --unused-days 30   # the same, at the path
 ```
 
 `tms context clear archived "<path>"` removes the context at the path and every context inside it,
-with their descriptions and context history, and prints the path of each one it cleared, one per
-line, in the order the list uses. The keyword `archived` comes before the path, so a context named
+with their titles and context history, and prints the path of each one it cleared, one per
+line, in the order the list uses. The keyword `archived` comes before the path, so a context with the context key
 `archived` is cleared with `tms context clear archived archived`. An agent session recorded only in
 the cleared contexts is cleared too, so a session adopted later does not bring it along; one also
 recorded in another context stays in that context's history. The contexts the cleared one sits in

@@ -93,14 +93,14 @@ describe("Scenario: Existing levels are reused", () => {
     expect(membershipOf(db, MELANGE)).toEqual(["Atreides/Arrakis/Melange"]);
   });
 
-  test("names are matched exactly: a level that differs in case is a new context", () => {
+  test("context keys are matched exactly: a level that differs in case is a new context", () => {
     const db = freshStore();
     adopt(db, QUOTAS, ["Atreides"], 1000);
     adopt(db, MELANGE, ["atreides"], 2000);
     expect(paths(db)).toEqual(["Atreides", "atreides"]);
   });
 
-  test("a top-level name and the same name lower down are different contexts", () => {
+  test("a top-level context key and the same one lower down are different contexts", () => {
     const db = freshStore();
     adopt(db, QUOTAS, ["Arrakis"], 1000);
     adopt(db, MELANGE, ["Atreides", "Arrakis"], 2000);
