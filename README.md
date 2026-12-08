@@ -105,13 +105,13 @@ state as everywhere else. Folding a heading hides the rows under it and adds the
 after its context key, as in the tree view; its state stays on the row.
 
 `/` filters the view, with the same query as the list, so it carries over when you switch between
-the two. The query is matched against each heading's own context key and each session's name, the way the
-list matches it. A heading that matches stays with everything under it; a session that matches stays
-with the headings above it; nothing else is shown. Kept headings show their rolled-up state and
-counts as before, and the rows stay in the view's order. While there is a query every kept heading
-is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search input,
-`enter` switches to the session under the cursor and does nothing on a heading; creating a session
-from a query stays a feature of the list. The tree and groups views have no search.
+the two. The query is matched against each heading's own context key and each session's name, the
+way the list matches it. A heading that matches stays with everything under it; a session that
+matches stays with the headings above it; nothing else is shown. Kept headings show their rolled-up
+state and counts as before, and the rows stay in the view's order. While there is a query every kept
+heading is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search
+input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
+session from a query stays a feature of the list. The tree and groups views have no search.
 
 Headings and sessions follow the current sort, as in the tree view. Sessions that need you come
 first in their context, and a heading holding one goes before its sibling headings; a session that
@@ -266,10 +266,11 @@ inner contexts. A context with no member in it or in any context inside it is ar
 missing store prints nothing, and listing never creates the store.
 
 A path is context keys separated by `/`; spaces around each context key are trimmed, so
-`Atreides/Arrakis` is the same path. A context key cannot contain `/`, be empty or start with `--`. Adopting creates the levels of
-the path that don't exist yet, so there is no separate step to create a context. A session is a
-member of one context at a time: adopting it again moves it, and the context it left stays. Adopting
-prints nothing; a bad path or a missing session is refused, and then the store is not changed.
+`Atreides/Arrakis` is the same path. A context key cannot contain `/`, be empty, start with `--`,
+or hold a control or invisible character. Adopting creates the levels of the path that don't exist
+yet, so there is no separate step to create a context. A session is a member of one context at a
+time: adopting it again moves it, and the context it left stays. Adopting prints nothing; a bad
+path or a missing session is refused, and then the store is not changed.
 
 `tms context title` sets the title of a context on any level, and the list shows it after the
 context key, following ` — `. The text is trimmed, and an empty text clears the title. It must be
@@ -288,8 +289,8 @@ and exits 0, so a script can call it without checking first. A missing session i
 with it. Levels of the destination that don't exist yet are created, as in adopting. A move is
 refused, with nothing changed and nothing created, when the context does not exist, when the
 destination is the context itself or lies inside it, or when the destination already holds a
-context with the same context key, archived or not: tms does not merge two contexts. Moving a context to
-where it already is changes nothing. It prints nothing.
+context with the same context key, archived or not: tms does not merge two contexts. Moving a
+context to where it already is changes nothing. It prints nothing.
 
 Nothing in tms runs when a session ends, so every `tms context` command first forgets the
 memberships of sessions that are gone. Inside tmux, with no tmux server running, every session is
@@ -361,9 +362,9 @@ context, in local time, or `never` when it was brought along and never ran there
 lists the contexts it was recorded in earlier, oldest first, wherever they are in the tree. An agent
 session recorded in two contexts inside the path is listed once for each. Entries are ordered by
 context, then the latest active first. In JSON, each entry has `agentId`, `directory`, `configDir`,
-`session`, `context` and `pastContexts` (paths as lists of context keys), and `lastActive` (ISO 8601, or
-`null`). A context with no context history prints nothing; a path that does not exist is refused, and
-listing never creates the store.
+`session`, `context` and `pastContexts` (paths as lists of context keys), and `lastActive`
+(ISO 8601, or `null`). A context with no context history prints nothing; a path that does not exist
+is refused, and listing never creates the store.
 
 ### Clearing
 
@@ -380,11 +381,11 @@ tms context clear archived "Atreides" --unused-days 30   # the same, at the path
 
 `tms context clear archived "<path>"` removes the context at the path and every context inside it,
 with their titles and context history, and prints the path of each one it cleared, one per
-line, in the order the list uses. The keyword `archived` comes before the path, so a context with the context key
-`archived` is cleared with `tms context clear archived archived`. An agent session recorded only in
-the cleared contexts is cleared too, so a session adopted later does not bring it along; one also
-recorded in another context stays in that context's history. The contexts the cleared one sits in
-are left as they are, also when nothing is left inside them.
+line, in the order the list uses. The keyword `archived` comes before the path, so a context with
+the context key `archived` is cleared with `tms context clear archived archived`. An agent session
+recorded only in the cleared contexts is cleared too, so a session adopted later does not bring it
+along; one also recorded in another context stays in that context's history. The contexts the
+cleared one sits in are left as they are, also when nothing is left inside them.
 
 The clear is refused, with nothing changed, when the path does not exist, or when the context or
 any context inside it still has a member. A member counts while tms still holds it. tms cannot tell

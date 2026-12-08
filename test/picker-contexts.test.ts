@@ -61,7 +61,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
 
     const shown = rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""));
     const at = (row: string) => shown.indexOf(row);
-    // Each heading indented under the one before, with its description.
+    // Each heading indented under the one before, with its title.
     expect(at("▾ Atreides")).toBe(0);
     expect(at("  ▾ Arrakis")).toBe(1);
     expect(at("    ▾ Spice quotas — Spice harvest quotas")).toBe(2);
@@ -249,7 +249,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     pickers.push(p);
     return p;
   };
-  /** The status column of the heading `name`: what its row shows after the name, count and description. */
+  /** The status column of the heading `name`: what its row shows after the context key, count and title. */
   const status = (screen: string, name: string) => {
     const line = rows(screen).find((r) => r.includes(`▾ ${name}`) || r.includes(`▸ ${name}`)) ?? "";
     return line
