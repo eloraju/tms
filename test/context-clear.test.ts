@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type HistoryEntry, historyEntries } from "../src/contexts";
 import { openStore } from "../src/store";
-import { adopt, clearArchived, clearContexts, readContexts, release, setDescription } from "../src/store/contexts";
+import { adopt, clearArchived, clearContexts, readContexts, release, setTitle } from "../src/store/contexts";
 import { type AgentSessionSeen, readHistory, recordActive } from "../src/store/history";
 import { cli, type Cli, ENTRY, hasTmux, isolatedEnv, type Server, startServer } from "./helpers/e2e";
 
@@ -43,7 +43,7 @@ const dump = (db: Database) =>
   );
 const contextNames = (db: Database) =>
   db
-    .query<{ name: string }, []>("SELECT name FROM contexts ORDER BY name")
+    .query<{ name: string }, []>("SELECT context_key AS name FROM contexts ORDER BY context_key")
     .all()
     .map((row) => row.name);
 const agentIds = (db: Database) =>
@@ -61,8 +61,8 @@ const historyCount = (db: Database) =>
 function spiceQuotasReleased(db: Database) {
   adopt(db, ARRAKIS, ["Atreides", "Arrakis"], 100);
   adopt(db, QUOTAS, ["Atreides", "Arrakis", "Spice quotas"], 100);
-  setDescription(db, ["Atreides"], "House business", 100);
-  setDescription(db, ["Atreides", "Arrakis"], "The desert planet", 100);
+  setTitle(db, ["Atreides"], "House business", 100);
+  setTitle(db, ["Atreides", "Arrakis"], "The desert planet", 100);
   recordActive(db, seen(ARRAKIS, AGENT_A), 200);
   recordActive(db, seen(QUOTAS, AGENT_B), 200);
   release(db, ARRAKIS, 300);
@@ -84,7 +84,7 @@ describe("clearContexts", () => {
       expect(historyCount(db)).toBe(0);
       expect(agentIds(db)).toEqual([]);
       expect(readContexts(db).contexts).toEqual([
-        { id: expect.any(Number), parentId: null, name: "Atreides", description: "House business" },
+        { id: expect.any(Number), parentId: null, contextKey: "Atreides", title: "House business" },
       ]);
     });
 
@@ -211,7 +211,7 @@ describe("clearArchived", () => {
       release(db, GIEDI, 300);
       adopt(db, ARRAKIS, ["Atreides", "Arrakis"], 100);
       recordActive(db, seen(ARRAKIS, AGENT_C), 200);
-      setDescription(db, ["Atreides"], "House business", 100);
+      setTitle(db, ["Atreides"], "House business", 100);
       const held = readHistory(db).filter((row) => row.agentId === AGENT_C);
 
       expect(clearArchived(db)).toEqual([["Atreides", "Caladan"], ["Harkonnen"], ["Harkonnen", "Giedi Prime"]]);
@@ -219,7 +219,7 @@ describe("clearArchived", () => {
       expect(readContexts(db).members).toEqual([{ tmsId: ARRAKIS, contextId: expect.any(Number) }]);
       expect(readHistory(db)).toEqual(held);
       expect(agentIds(db)).toEqual([AGENT_C]);
-      expect(readContexts(db).contexts.find((row) => row.name === "Atreides")?.description).toBe("House business");
+      expect(readContexts(db).contexts.find((row) => row.contextKey === "Atreides")?.title).toBe("House business");
     });
 
     test("an agent session also recorded in a context that stays keeps its row", () => {
@@ -264,7 +264,7 @@ describe("clearing by age", () => {
   const recordedAt = (db: Database, path: readonly string[], at: number) => {
     const contexts = readContexts(db).contexts;
     let id: number | null = null;
-    for (const name of path) id = contexts.find((c) => c.parentId === id && c.name === name)!.id;
+    for (const name of path) id = contexts.find((c) => c.parentId === id && c.contextKey === name)!.id;
     db.query("UPDATE contexts SET recorded_at = ? WHERE id = ?").run(at, id);
   };
   /** Adopts a session into `path`, records `agentId` in it, and releases it. */
@@ -279,7 +279,7 @@ describe("clearing by age", () => {
       const db = freshStore();
       ranAndReleased(db, GIEDI, ["Harkonnen", "Giedi Prime"], AGENT_A);
       ranAndReleased(db, CALADAN, ["Atreides", "Caladan"], AGENT_B);
-      setDescription(db, ["Atreides", "Caladan"], "Ancestral home of the house", NOW - 100 * DAY);
+      setTitle(db, ["Atreides", "Caladan"], "Ancestral home of the house", NOW - 100 * DAY);
       recordedAt(db, ["Harkonnen", "Giedi Prime"], NOW - 90 * DAY);
       recordedAt(db, ["Atreides", "Caladan"], NOW - DAY);
       recordedAt(db, ["Harkonnen"], NOW - DAY);
@@ -295,7 +295,7 @@ describe("clearing by age", () => {
       expect(clearArchived(db, unused30)).toEqual([["Harkonnen", "Giedi Prime"]]);
       expect(contextNames(db)).toEqual(["Atreides", "Caladan", "Harkonnen"]);
       const contexts = readContexts(db).contexts;
-      expect(contexts.find((row) => row.name === "Caladan")?.description).toBe("Ancestral home of the house");
+      expect(contexts.find((row) => row.contextKey === "Caladan")?.title).toBe("Ancestral home of the house");
       expect(historyEntries(contexts, readHistory(db), ["Atreides", "Caladan"])).toEqual(caladan);
       expect(agentIds(db)).toEqual([AGENT_B]);
     });
@@ -541,7 +541,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
       const db = openStore({ XDG_STATE_HOME: admin.stateHome });
       try {
         for (const [name, days] of Object.entries(ages)) {
-          const changed = db.query("UPDATE contexts SET recorded_at = ? WHERE name = ?").run(Date.now() - days * DAY, name);
+          const changed = db.query("UPDATE contexts SET recorded_at = ? WHERE context_key = ?").run(Date.now() - days * DAY, name);
           expect(changed.changes).toBe(1);
         }
       } finally {

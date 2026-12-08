@@ -30,7 +30,7 @@ interface Row {
 }
 const contexts = (db: Database) =>
   db
-    .query<Row, []>("SELECT id, parent_id AS parentId, name, recorded_at AS recordedAt FROM contexts ORDER BY id")
+    .query<Row, []>("SELECT id, parent_id AS parentId, context_key AS name, recorded_at AS recordedAt FROM contexts ORDER BY id")
     .all();
 /** Each context as its path, e.g. "Atreides/Arrakis". */
 const paths = (db: Database) => {
@@ -142,7 +142,7 @@ describe("adopt", () => {
     const db = freshStore();
     adopt(db, QUOTAS, ["Atreides"], 1000);
     db.run(
-      "CREATE TRIGGER no_melange BEFORE INSERT ON contexts WHEN NEW.name = 'Melange' BEGIN SELECT RAISE(ABORT, 'no'); END",
+      "CREATE TRIGGER no_melange BEFORE INSERT ON contexts WHEN NEW.context_key = 'Melange' BEGIN SELECT RAISE(ABORT, 'no'); END",
     );
     expect(() => adopt(db, QUOTAS, ["Atreides", "Arrakis", "Melange"], 2000)).toThrow("no");
     expect(paths(db)).toEqual(["Atreides"]);

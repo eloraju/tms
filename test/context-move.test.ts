@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { contextTree, renderTree } from "../src/contexts";
 import type { SessionRow } from "../src/session-id";
 import { openStore } from "../src/store";
-import { adopt, moveContext, readContexts, release, setDescription } from "../src/store/contexts";
+import { adopt, moveContext, readContexts, release, setTitle } from "../src/store/contexts";
 import { cli, hasTmux, type Server, startServer } from "./helpers/e2e";
 
 const scratchDirs: string[] = [];
@@ -34,8 +34,8 @@ const rendered = (db: Database) => {
 };
 const contextRow = (db: Database, name: string) =>
   db
-    .query<{ id: number; parentId: number | null; description: string | null; recordedAt: number }, [string]>(
-      "SELECT id, parent_id AS parentId, description, recorded_at AS recordedAt FROM contexts WHERE name = ?",
+    .query<{ id: number; parentId: number | null; title: string | null; recordedAt: number }, [string]>(
+      "SELECT id, parent_id AS parentId, title, recorded_at AS recordedAt FROM contexts WHERE context_key = ?",
     )
     .all(name);
 const contextCount = (db: Database) => db.query<{ n: number }, []>("SELECT count(*) AS n FROM contexts").get()!.n;
@@ -45,7 +45,7 @@ function spiceQuotas(db: Database) {
   adopt(db, QUOTAS, ["Spice quotas"], 100);
   adopt(db, REVIEW, ["Spice quotas"], 100);
   adopt(db, HARVEST, ["Spice quotas", "Harvesters"], 100);
-  setDescription(db, ["Spice quotas"], "Quota rules for the harvesters", 100);
+  setTitle(db, ["Spice quotas"], "Quota rules for the harvesters", 100);
 }
 
 describe("Scenario: Everything under a context moves with it", () => {
@@ -66,7 +66,7 @@ describe("Scenario: Everything under a context moves with it", () => {
     expect(after).toHaveLength(1);
     expect(after[0]!.id).toBe(before.id);
     expect(after[0]!.parentId).toBe(arrakis.id);
-    expect(after[0]!.description).toBe("Quota rules for the harvesters");
+    expect(after[0]!.title).toBe("Quota rules for the harvesters");
   });
 
   test('"Harvesters" is still inside "Spice quotas" with its member', () => {

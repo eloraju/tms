@@ -6,8 +6,8 @@ import { indexByTmsId, type SessionRow } from "./session-id";
 export interface ContextRow {
   id: number;
   parentId: number | null;
-  name: string;
-  description: string | null;
+  contextKey: string;
+  title: string | null;
 }
 
 /** A session's membership as the store holds it, by its session id (`@tms_id`). */
@@ -16,9 +16,13 @@ export interface MemberRow {
   contextId: number;
 }
 
+/**
+ * A context as `tms context list --json` prints it, so its field names are the machine-readable
+ * output: `name` is the context key and `description` the title.
+ */
 export interface ContextNode {
   name: string;
-  /** The names from the top-level context down to this one. */
+  /** The context keys from the top-level context down to this one. */
   path: string[];
   description: string | null;
   /** No member here or in any inner context. */
@@ -28,12 +32,13 @@ export interface ContextNode {
   contexts: ContextNode[];
 }
 
-/** Alphabetical, so case doesn't put every capital first; names that collate alike keep a fixed order. */
+/** Alphabetical, so case doesn't put every capital first; names that collate alike keep a fixed order. Orders context keys and members' names alike. */
 const byName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const byContextKey = (a: ContextRow, b: ContextRow) => byName({ name: a.contextKey }, { name: b.contextKey });
 
 /**
- * The top-level contexts, each with its members and inner contexts, all ordered by name. A member
+ * The top-level contexts, each with its members and inner contexts, ordered by context key and by member's name. A member
  * row whose session id is on no live session is left out.
  */
 export function contextTree(
@@ -58,31 +63,31 @@ export function contextTree(
   }
 
   const build = (row: ContextRow, parentPath: string[]): ContextNode => {
-    const path = [...parentPath, row.name];
-    const inner = (children.get(row.id) ?? []).toSorted(byName).map((child) => build(child, path));
+    const path = [...parentPath, row.contextKey];
+    const inner = (children.get(row.id) ?? []).toSorted(byContextKey).map((child) => build(child, path));
     const own = (membersOf.get(row.id) ?? []).toSorted(byName);
     return {
-      name: row.name,
+      name: row.contextKey,
       path,
-      description: row.description,
+      description: row.title,
       archived: own.length === 0 && inner.every((node) => node.archived),
       members: own,
       contexts: inner,
     };
   };
-  return (children.get(null) ?? []).toSorted(byName).map((row) => build(row, []));
+  return (children.get(null) ?? []).toSorted(byContextKey).map((row) => build(row, []));
 }
 
 /** Where each session sits among the contexts, for the picker. */
 export interface ContextPaths {
-  /** Session id → the names from the top-level context down to the one it is a member of. */
+  /** Session id → the context keys from the top-level context down to the one it is a member of. */
   pathOf: ReadonlyMap<string, readonly string[]>;
-  /** Context path, its names joined with "/" → its description. Only contexts that have one. */
-  descriptions: ReadonlyMap<string, string>;
+  /** Context path, its context keys joined with "/" → its title. Only contexts that have one. */
+  titles: ReadonlyMap<string, string>;
 }
 
 /**
- * A function from a context's id to its path, the names from the top-level context down, worked
+ * A function from a context's id to its path, the context keys from the top-level context down, worked
  * out once per context. Undefined for an id that is not among `contexts`, and for a context whose
  * parents loop.
  */
@@ -101,7 +106,7 @@ function pathFinder(contexts: readonly ContextRow[]): (id: number) => readonly s
     const parent = row.parentId === null ? [] : pathOfContext(row.parentId);
     visiting.delete(id);
     if (!parent) return undefined;
-    const path = [...parent, row.name];
+    const path = [...parent, row.contextKey];
     paths.set(id, path);
     return path;
   };
@@ -109,23 +114,23 @@ function pathFinder(contexts: readonly ContextRow[]): (id: number) => readonly s
 }
 
 /**
- * The path of every member's context, by session id, and the description of every context that has
- * one, by its path. A name cannot contain "/" (`parsePath`), so the joined path is a key. A member
+ * The path of every member's context, by session id, and the title of every context that has
+ * one, by its path. A context key cannot contain "/" (`parsePath`), so the joined path is a key. A member
  * row of a context that is not among `contexts`, or whose parents loop, is left out.
  */
 export function contextPaths(contexts: readonly ContextRow[], members: readonly MemberRow[]): ContextPaths {
   const pathOfContext = pathFinder(contexts);
-  const descriptions = new Map<string, string>();
+  const titles = new Map<string, string>();
   for (const row of contexts) {
     const path = pathOfContext(row.id);
-    if (path && row.description !== null) descriptions.set(path.join("/"), row.description);
+    if (path && row.title !== null) titles.set(path.join("/"), row.title);
   }
   const pathOf = new Map<string, readonly string[]>();
   for (const { tmsId, contextId } of members) {
     const path = pathOfContext(contextId);
     if (path) pathOf.set(tmsId, path);
   }
-  return { pathOf, descriptions };
+  return { pathOf, titles };
 }
 
 /** A context history row as the store holds it, with the agent session it names. */
@@ -149,7 +154,7 @@ export interface HistoryEntry {
   configDir: string;
   /** The session's name when the agent session was last recorded. */
   session: string;
-  /** The path of the context this entry is in, names from the top down. */
+  /** The path of the context this entry is in, context keys from the top down. */
   context: string[];
   /** The paths of the other contexts the agent session was recorded in earlier than in this one, oldest first. */
   pastContexts: string[][];
@@ -157,7 +162,7 @@ export interface HistoryEntry {
   lastActive: string | null;
 }
 
-/** Paths name by name, alphabetically as `byName` orders names; a path comes before the paths inside it. */
+/** Paths context key by context key, alphabetically as `byName` orders them; a path comes before the paths inside it. */
 export const byPath = (a: readonly string[], b: readonly string[]): number => {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
     const order = byName({ name: a[i]! }, { name: b[i]! });
@@ -167,7 +172,7 @@ export const byPath = (a: readonly string[], b: readonly string[]): number => {
 };
 
 /**
- * The context history of the context at `path` (names from the top down, matched exactly) and of
+ * The context history of the context at `path` (context keys from the top down, matched exactly) and of
  * every context inside it: one entry per row, so an agent session in two of those contexts is
  * listed once for each. Its past contexts are those of its other rows recorded earlier, anywhere
  * in the tree. Ordered by context path, then latest active first with never last, then by agent
@@ -181,7 +186,7 @@ export function historyEntries(
 ): HistoryEntry[] | null {
   const pathOfContext = pathFinder(contexts);
   const inPath = (candidate: readonly string[]) =>
-    candidate.length >= path.length && path.every((name, i) => candidate[i] === name);
+    candidate.length >= path.length && path.every((contextKey, i) => candidate[i] === contextKey);
   const exists = contexts.some((row) => {
     const candidate = pathOfContext(row.id);
     return candidate?.length === path.length && inPath(candidate);
@@ -241,7 +246,7 @@ export function withContexts<T extends SessionRow>(
 }
 
 /**
- * One line per context, indented two spaces per level, with its description after ` — ` when it
+ * One line per context, indented two spaces per level, with its title after ` — ` when it
  * has one, and marked ` (archived)` when it is; its members follow one level in, as `- <name>`,
  * before its inner contexts. Nothing for no contexts.
  */
@@ -249,8 +254,8 @@ export function renderTree(nodes: readonly ContextNode[]): string {
   const lines: string[] = [];
   const walk = (node: ContextNode, depth: number) => {
     const indent = "  ".repeat(depth);
-    const description = node.description === null ? "" : ` — ${node.description}`;
-    lines.push(`${indent}${node.name}${description}${node.archived ? " (archived)" : ""}`);
+    const title = node.description === null ? "" : ` — ${node.description}`;
+    lines.push(`${indent}${node.name}${title}${node.archived ? " (archived)" : ""}`);
     for (const member of node.members) lines.push(`${indent}  - ${member.name}`);
     for (const inner of node.contexts) walk(inner, depth + 1);
   };
@@ -291,7 +296,7 @@ export function renderHistory(entries: readonly HistoryEntry[], show: (path: str
 
 // Control characters, line and paragraph separators, and invisible format characters (zero-width
 // spaces, direction marks and overrides): any of them would break the tree `tms context list`
-// prints, or make two names that print the same.
+// prints, or make two context keys that print the same.
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /** `text` with each unprintable character written as `\u{...}`. */
@@ -299,30 +304,30 @@ const escapeUnprintable = (text: string) =>
   text.replace(new RegExp(UNPRINTABLE.source, "gu"), (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 
 /**
- * A description as typed, trimmed. An empty text is no description (`null`). A text that is not
+ * A title as typed, trimmed. An empty text is no title (`null`). A text that is not
  * one line, or holds a control or invisible character, is a problem.
  */
-export function parseDescription(text: string): { description: string | null } | { problem: string } {
+export function parseTitle(text: string): { title: string | null } | { problem: string } {
   if (UNPRINTABLE.test(text)) return { problem: "invalid description: it must be one line, with no control or invisible characters" };
-  const description = text.trim();
-  return { description: description === "" ? null : description };
+  const title = text.trim();
+  return { title: title === "" ? null : title };
 }
 
 /**
- * A context path as typed: names separated by `/`, each trimmed, so `Atreides / Arrakis` and
- * `Atreides/Arrakis` are the same path. A name cannot contain `/` or start with `--`. An empty name, a path with no
- * names, or an unprintable character in a name is a problem. The path in the message has its
+ * A context path as typed: context keys separated by `/`, each trimmed, so `Atreides / Arrakis` and
+ * `Atreides/Arrakis` are the same path. A context key cannot contain `/` or start with `--`. An empty
+ * context key, a path with none, or an unprintable character in one is a problem. The path in the message has its
  * unprintable characters escaped, so the message itself prints as one plain line.
  */
-export function parsePath(text: string): { names: string[] } | { problem: string } {
+export function parsePath(text: string): { contextKeys: string[] } | { problem: string } {
   const invalid = (why: string) => ({ problem: `invalid path "${escapeUnprintable(text)}": ${why}` });
   if (text.trim() === "") return invalid("no names");
-  const names = text.split("/").map((name) => name.trim());
-  for (const [i, name] of names.entries()) {
-    if (name === "") return invalid(`name ${i + 1} is empty`);
-    // A name such as "--top" would read as a flag, and no command could address it.
-    if (name.startsWith("--")) return invalid(`name ${i + 1} starts with "--"`);
-    if (UNPRINTABLE.test(name)) return invalid(`name ${i + 1} contains a control or invisible character`);
+  const contextKeys = text.split("/").map((contextKey) => contextKey.trim());
+  for (const [i, contextKey] of contextKeys.entries()) {
+    if (contextKey === "") return invalid(`name ${i + 1} is empty`);
+    // A context key such as "--top" would read as a flag, and no command could address it.
+    if (contextKey.startsWith("--")) return invalid(`name ${i + 1} starts with "--"`);
+    if (UNPRINTABLE.test(contextKey)) return invalid(`name ${i + 1} contains a control or invisible character`);
   }
-  return { names };
+  return { contextKeys };
 }

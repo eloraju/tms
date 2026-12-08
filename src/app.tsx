@@ -53,8 +53,8 @@ export interface PickerSession extends GroupedSession {
 export interface Data {
   sessions: PickerSession[];
   current: string | null;
-  /** Each context's description, by its path joined with "/" (see `contextPaths`). */
-  descriptions: ReadonlyMap<string, string>;
+  /** Each context's title, by its path joined with "/" (see `contextPaths`). */
+  titles: ReadonlyMap<string, string>;
 }
 
 interface Props {
@@ -239,7 +239,7 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
   return buildTree(sessions, sortKey, {
     inlineSingleSessionGroups: false,
     looseSessionsLast: true,
-    descriptions: data.descriptions,
+    titles: data.titles,
     pins: pinsFor(data, config),
   });
 }
@@ -858,7 +858,7 @@ function TreeRow({
             <span fg={nameColor}>{node.name}</span>
           </strong>
           {open ? "" : <span fg={theme.dim}>{` (${node.count})`}</span>}
-          {node.description ? <span fg={theme.dim}>{` — ${node.description}`}</span> : ""}
+          {node.title ? <span fg={theme.dim}>{` — ${node.title}`}</span> : ""}
         </text>
         <StatusColumn agent={agent} running={headings ? node.running : undefined} headings={headings} />
       </box>

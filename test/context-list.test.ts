@@ -58,7 +58,7 @@ describe.skipIf(!hasTmux)("tms context list", () => {
       tms = cli(server);
       const db = openStore({ XDG_STATE_HOME: tms.stateHome });
       try {
-        db.run(`INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES
+        db.run(`INSERT INTO contexts (id, parent_id, context_key, title, recorded_at) VALUES
           (1, NULL, 'Atreides', NULL, 0),
           (2, 1, 'Caladan', NULL, 0),
           (3, 1, 'Arrakis', NULL, 0),
@@ -170,7 +170,7 @@ describe("reading the store", () => {
     path = join(dir, "tms.db");
     const db = openStore({ TMS_STATE_PATH: path });
     try {
-      const insert = db.prepare("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (NULL, ?, 0)");
+      const insert = db.prepare("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (NULL, ?, 0)");
       db.transaction(() => {
         for (let i = 0; i < CONTEXTS; i++) insert.run(`Context ${String(i).padStart(5, "0")}`);
       })();
@@ -196,7 +196,7 @@ describe("reading the store", () => {
     const writer = openStore({ TMS_STATE_PATH: path });
     try {
       writer.run("BEGIN IMMEDIATE");
-      writer.run("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (NULL, 'Uncommitted', 0)");
+      writer.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (NULL, 'Uncommitted', 0)");
       const started = Date.now();
       const ran = listAt(path, "head -1");
       expect(Date.now() - started).toBeLessThan(2000);

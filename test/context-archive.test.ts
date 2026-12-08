@@ -30,7 +30,7 @@ const live = (...ids: string[]) =>
 const memberCount = (db: Database) => db.query<{ n: number }, []>("SELECT count(*) AS n FROM members").get()!.n;
 const contextCount = (db: Database) => db.query<{ n: number }, []>("SELECT count(*) AS n FROM contexts").get()!.n;
 const recordedAt = (db: Database) =>
-  db.query<{ name: string; recordedAt: number }, []>("SELECT name, recorded_at AS recordedAt FROM contexts").all();
+  db.query<{ name: string; recordedAt: number }, []>("SELECT context_key AS name, recorded_at AS recordedAt FROM contexts").all();
 
 /** Every context in the tree by its path, e.g. "Atreides/Arrakis", and whether it is archived. */
 function archivedByPath(tree: readonly ContextNode[]): Record<string, boolean> {

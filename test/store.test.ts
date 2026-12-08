@@ -16,6 +16,8 @@ afterAll(() => {
 });
 
 const pragma = (db: Database, name: string) => Object.values(db.query(`PRAGMA ${name}`).get() as object)[0];
+const columns = (db: Database, table: string) =>
+  db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all().map((column) => column.name);
 
 describe("the store is created where the environment says", () => {
   test("TMS_STATE_PATH in a missing directory: created there, in WAL mode, with a 5000 ms busy timeout", () => {
@@ -115,7 +117,7 @@ describe("the contexts schema", () => {
       expect(() => db.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('aaa', 42, 0)")).toThrow(
         /FOREIGN KEY/,
       );
-      expect(() => db.run("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (42, 'Arrakis', 0)")).toThrow(
+      expect(() => db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (42, 'Arrakis', 0)")).toThrow(
         /FOREIGN KEY/,
       );
     } finally {
@@ -123,15 +125,81 @@ describe("the contexts schema", () => {
     }
   });
 
-  test("a name is unique among its siblings, compared exactly", () => {
+  test("a context key is unique among its siblings, compared exactly", () => {
     const db = openStore({ TMS_STATE_PATH: join(scratch(), "state.db") });
     try {
-      db.run("INSERT INTO contexts (id, parent_id, name, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
-      expect(() => db.run("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (NULL, 'Atreides', 0)")).toThrow(
-        /UNIQUE/,
-      );
-      db.run("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (NULL, 'atreides', 0)");
-      db.run("INSERT INTO contexts (parent_id, name, recorded_at) VALUES (1, 'Atreides', 0)");
+      db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+      expect(() =>
+        db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (NULL, 'Atreides', 0)"),
+      ).toThrow(/UNIQUE/);
+      db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (NULL, 'atreides', 0)");
+      db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (1, 'Atreides', 0)");
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("Scenario: A new store has the new columns", () => {
+  test("the contexts table has context_key and title, and neither name nor description", () => {
+    const db = openStore({ TMS_STATE_PATH: join(scratch(), "state.db") });
+    try {
+      expect(pragma(db, "user_version")).toBe(MIGRATIONS.length);
+      expect(columns(db, "contexts")).toEqual(["id", "parent_id", "context_key", "title", "recorded_at"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a second context with the same context key under the same parent is refused", () => {
+    const db = openStore({ TMS_STATE_PATH: join(scratch(), "state.db") });
+    try {
+      db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+      db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (1, 'Spice quotas', 0)");
+      expect(() =>
+        db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (1, 'Spice quotas', 0)"),
+      ).toThrow(/UNIQUE/);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("Scenario: A store written before the rename is carried over", () => {
+  test("a store at version 2 opens at version 3, its context key, title, member and context history as they were", () => {
+    const path = join(scratch(), "state.db");
+    const old = openStore({ TMS_STATE_PATH: path }, MIGRATIONS.slice(0, 2));
+    old.run("INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES (1, NULL, 'Atreides', NULL, 100)");
+    old.run(
+      "INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES (2, 1, 'Spice quotas', 'Quota rules for the harvesters', 200)",
+    );
+    old.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('aaa', 2, 300)");
+    old.run(
+      "INSERT INTO agent_sessions (agent_id, tms_id, session_name, directory, config_dir) VALUES ('agent-1', 'aaa', 'harvester', '/arrakis', '/config')",
+    );
+    old.run("INSERT INTO context_history (context_id, agent_id, recorded_at, last_active) VALUES (2, 'agent-1', 400, 500)");
+    const rows = (db: Database) => ({
+      members: db.query("SELECT * FROM members ORDER BY tms_id").all(),
+      agentSessions: db.query("SELECT * FROM agent_sessions ORDER BY agent_id").all(),
+      contextHistory: db.query("SELECT * FROM context_history ORDER BY context_id, agent_id").all(),
+    });
+    const before = rows(old);
+    expect(pragma(old, "user_version")).toBe(2);
+    expect(columns(old, "contexts")).toEqual(["id", "parent_id", "name", "description", "recorded_at"]);
+    old.close();
+
+    const db = openStore({ TMS_STATE_PATH: path });
+    try {
+      expect(pragma(db, "user_version")).toBe(3);
+      expect(db.query("SELECT * FROM contexts ORDER BY id").all()).toEqual([
+        { id: 1, parent_id: null, context_key: "Atreides", title: null, recorded_at: 100 },
+        { id: 2, parent_id: 1, context_key: "Spice quotas", title: "Quota rules for the harvesters", recorded_at: 200 },
+      ]);
+      expect(rows(db)).toEqual(before);
+      // The unique index followed the renamed column.
+      expect(() =>
+        db.run("INSERT INTO contexts (parent_id, context_key, recorded_at) VALUES (1, 'Spice quotas', 0)"),
+      ).toThrow(/UNIQUE/);
     } finally {
       db.close();
     }
@@ -152,14 +220,16 @@ describe("a store from a newer tms is refused", () => {
 });
 
 describe("Scenario: An older store gains the tables", () => {
-  test("a store at version 1 with contexts and members opens at version 2, its contexts and members as they were", () => {
+  test("a store at version 1 with contexts and members opens at the newest version, its contexts and members as they were", () => {
     const path = join(scratch(), "state.db");
     const old = openStore({ TMS_STATE_PATH: path }, MIGRATIONS.slice(0, 1));
     old.run("INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES (1, NULL, 'Atreides', 'House', 100)");
     old.run("INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES (2, 1, 'Arrakis', NULL, 200)");
     old.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('aaa', 2, 300)");
     const before = {
-      contexts: old.query("SELECT * FROM contexts ORDER BY id").all(),
+      contexts: old
+        .query("SELECT id, parent_id, name AS context_key, description AS title, recorded_at FROM contexts ORDER BY id")
+        .all(),
       members: old.query("SELECT * FROM members ORDER BY tms_id").all(),
     };
     expect(pragma(old, "user_version")).toBe(1);
@@ -167,7 +237,7 @@ describe("Scenario: An older store gains the tables", () => {
 
     const db = openStore({ TMS_STATE_PATH: path });
     try {
-      expect(pragma(db, "user_version")).toBe(2);
+      expect(pragma(db, "user_version")).toBe(MIGRATIONS.length);
       expect(db.query("SELECT * FROM contexts ORDER BY id").all()).toEqual(before.contexts);
       expect(db.query("SELECT * FROM members ORDER BY tms_id").all()).toEqual(before.members);
       const tables = db

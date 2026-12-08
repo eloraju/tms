@@ -24,7 +24,7 @@ const QUOTAS = "22222222-2222-4222-8222-222222222222";
 const memberRows = (db: Database, tmsId: string) =>
   db.query<{ n: number }, [string]>("SELECT count(*) AS n FROM members WHERE tms_id = ?").get(tmsId)!.n;
 const recordedAt = (db: Database, name: string) =>
-  db.query<{ at: number }, [string]>("SELECT recorded_at AS at FROM contexts WHERE name = ?").get(name)!.at;
+  db.query<{ at: number }, [string]>("SELECT recorded_at AS at FROM contexts WHERE context_key = ?").get(name)!.at;
 const rendered = (db: Database) => {
   const rows = readContexts(db);
   return renderTree(contextTree(rows.contexts, rows.members, new Map()));

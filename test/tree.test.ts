@@ -278,15 +278,15 @@ describe("contexts tree options", () => {
     expect(atreides.children.map((c) => c.id)).toEqual(["session:outer", groupId(["Atreides", "Arrakis"])]);
   });
 
-  test("a group carries the description held under its path", () => {
+  test("a group carries the title held under its path", () => {
     const tree = buildTree(contextSessions, "lastAttached", {
       ...contextOpts,
-      descriptions: new Map([["Atreides/Arrakis", "Spice harvesting quotas"]]),
+      titles: new Map([["Atreides/Arrakis", "Spice harvesting quotas"]]),
     });
     const atreides = tree.children[0] as GroupNode;
     const arrakis = atreides.children[0] as GroupNode;
-    expect(arrakis.description).toBe("Spice harvesting quotas");
-    expect(atreides.description).toBeUndefined();
+    expect(arrakis.title).toBe("Spice harvesting quotas");
+    expect(atreides.title).toBeUndefined();
   });
 });
 
