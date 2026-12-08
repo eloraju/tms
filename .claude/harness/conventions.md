@@ -161,8 +161,9 @@ bun .claude/harness/scripts/adopt.ts <issue>
   scene are not levels, so a scene's session sits at its chapter. A session
   that works on a whole arc sits at the arc, and one that works on a saga
   sits at the repository.
-- The names are numbers and not titles, because a context is found by its
-  exact name: a retitled issue would otherwise open a second context.
+- The context keys are issue numbers and not issue titles, because a
+  context is found by its exact context key: a retitled issue would
+  otherwise open a second context.
 - It adopts the session it runs in, through the `tms` on `PATH`, into the
   developer's real store. That is on purpose, and the one exception to the
   rule on running the product's CLI under "Never".
@@ -170,20 +171,20 @@ bun .claude/harness/scripts/adopt.ts <issue>
   on `PATH`, with a `tms` too old to adopt, or when `gh` fails. Carry on
   either way.
 - After a successful adopt, it prints one entry for each level that is an
-  arc or a chapter and has no description yet: the issue's number and
-  title, the headings beside it with their descriptions, and the command
-  to run. Describe each one, in at most 30 characters, in the style of the
-  headings beside it:
+  arc or a chapter and has no title yet: the issue's number and title, the
+  headings beside it with their titles, and the command to run. Give each
+  one a title of at most 30 characters, in the style of the titles beside
+  it:
 
   ```sh
-  bun .claude/harness/scripts/adopt.ts describe <issue> "<text>"
+  bun .claude/harness/scripts/adopt.ts title <issue> "<text>"
   ```
 
   A text that is empty or too long is refused with exit 1: shorten it and
-  run it again. A level that already has a description keeps it; the
-  first session to arrive names a heading. When the adopt prints nothing,
-  go on.
-- Say nothing about contexts or descriptions to the developer.
+  run it again. A level that already has a title keeps it; the first
+  session to arrive gives a heading its title. When the adopt prints
+  nothing, go on.
+- Say nothing about contexts or titles to the developer.
 
 ### Reaching a peer
 
