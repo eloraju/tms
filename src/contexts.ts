@@ -17,14 +17,14 @@ export interface MemberRow {
 }
 
 /**
- * A context as `tms context list --json` prints it, so its field names are the machine-readable
- * output: `name` is the context key and `description` the title.
+ * A context as `tms context list --json` prints it, so its field names, in this order, are the
+ * machine-readable output.
  */
 export interface ContextNode {
-  name: string;
+  contextKey: string;
   /** The context keys from the top-level context down to this one. */
   path: string[];
-  description: string | null;
+  title: string | null;
   /** No member here or in any inner context. */
   archived: boolean;
   /** Live sessions, by their session id and current name. */
@@ -67,9 +67,9 @@ export function contextTree(
     const inner = (children.get(row.id) ?? []).toSorted(byContextKey).map((child) => build(child, path));
     const own = (membersOf.get(row.id) ?? []).toSorted(byName);
     return {
-      name: row.contextKey,
+      contextKey: row.contextKey,
       path,
-      description: row.title,
+      title: row.title,
       archived: own.length === 0 && inner.every((node) => node.archived),
       members: own,
       contexts: inner,
@@ -254,8 +254,8 @@ export function renderTree(nodes: readonly ContextNode[]): string {
   const lines: string[] = [];
   const walk = (node: ContextNode, depth: number) => {
     const indent = "  ".repeat(depth);
-    const title = node.description === null ? "" : ` — ${node.description}`;
-    lines.push(`${indent}${node.name}${title}${node.archived ? " (archived)" : ""}`);
+    const title = node.title === null ? "" : ` — ${node.title}`;
+    lines.push(`${indent}${node.contextKey}${title}${node.archived ? " (archived)" : ""}`);
     for (const member of node.members) lines.push(`${indent}  - ${member.name}`);
     for (const inner of node.contexts) walk(inner, depth + 1);
   };

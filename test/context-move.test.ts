@@ -213,7 +213,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       );
       // No top-level "Spice quotas" remains.
       const json = JSON.parse((await tms("context", "list", "--json")).stdout);
-      expect(json.contexts.map((c: { name: string }) => c.name)).toEqual(["Atreides"]);
+      expect(json.contexts.map((c: { contextKey: string }) => c.contextKey)).toEqual(["Atreides"]);
     });
   });
 

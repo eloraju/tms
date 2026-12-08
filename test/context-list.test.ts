@@ -69,29 +69,29 @@ describe.skipIf(!hasTmux)("tms context list", () => {
       }
     });
 
-    test("each context has its name, path, description, archived flag, members and inner contexts", async () => {
+    test("each context has its context key, path, title, archived flag, members and inner contexts", async () => {
       const ran = await tms("context", "list", "--json");
       expect(ran.exitCode).toBe(0);
       expect(JSON.parse(ran.stdout)).toEqual({
         contexts: [
           {
-            name: "Atreides",
+            contextKey: "Atreides",
             path: ["Atreides"],
-            description: null,
+            title: null,
             archived: false,
             members: [],
             contexts: [
               {
-                name: "Arrakis",
+                contextKey: "Arrakis",
                 path: ["Atreides", "Arrakis"],
-                description: null,
+                title: null,
                 archived: false,
                 members: [],
                 contexts: [
                   {
-                    name: "Spice quotas",
+                    contextKey: "Spice quotas",
                     path: ["Atreides", "Arrakis", "Spice quotas"],
-                    description: "Quota rules for the harvesters",
+                    title: "Quota rules for the harvesters",
                     archived: false,
                     members: [{ id: QUOTAS_ID, name: "impl-quotas" }],
                     contexts: [],
@@ -99,9 +99,9 @@ describe.skipIf(!hasTmux)("tms context list", () => {
                 ],
               },
               {
-                name: "Caladan",
+                contextKey: "Caladan",
                 path: ["Atreides", "Caladan"],
-                description: null,
+                title: null,
                 archived: true,
                 members: [],
                 contexts: [],

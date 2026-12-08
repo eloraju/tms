@@ -59,16 +59,47 @@ describe("Scenario: Nested contexts are listed as a tree", () => {
     expect(caladan!.archived).toBe(true);
   });
 
-  test("each node carries its path, description and members", () => {
+  test("each node carries its context key, path, title and members", () => {
     const quotas = tree[0]!.contexts[0]!.contexts[0]!;
     expect(quotas).toEqual({
-      name: "Spice quotas",
+      contextKey: "Spice quotas",
       path: ["Atreides", "Arrakis", "Spice quotas"],
-      description: "Quota rules for the harvesters",
+      title: "Quota rules for the harvesters",
       archived: false,
       members: [{ id: "aaa", name: "impl-quotas" }],
       contexts: [],
     });
+  });
+});
+
+describe("Scenario: The context tree names the two values", () => {
+  // Given the rows of a context "Spice quotas" with the title "Quota rules for the harvesters" inside "Atreides"
+  const rows = [context(1, null, "Atreides"), context(2, 1, "Spice quotas", "Quota rules for the harvesters")];
+  // When the tree is built and printed as JSON
+  const printed = JSON.parse(JSON.stringify(contextTree(rows, [], live()))) as Record<string, unknown>[];
+  const all = (nodes: Record<string, unknown>[]): Record<string, unknown>[] =>
+    nodes.flatMap((node) => [node, ...all(node.contexts as Record<string, unknown>[])]);
+
+  test("each context has the fields contextKey, path, title, archived, members and contexts, in that order", () => {
+    expect(all(printed)).toHaveLength(2);
+    for (const node of all(printed)) {
+      expect(Object.keys(node)).toEqual(["contextKey", "path", "title", "archived", "members", "contexts"]);
+    }
+    expect(all(printed).map((node) => [node.contextKey, node.title])).toEqual([
+      ["Atreides", null],
+      ["Spice quotas", "Quota rules for the harvesters"],
+    ]);
+  });
+
+  test("no context has a field called name or description", () => {
+    for (const node of all(printed)) {
+      expect(node).not.toHaveProperty("name");
+      expect(node).not.toHaveProperty("description");
+    }
+  });
+
+  test("a context without a title has the title null", () => {
+    expect(printed[0]).toHaveProperty("title", null);
   });
 });
 
@@ -110,13 +141,13 @@ describe("contextTree", () => {
       ],
       live(["aaa", "Review-quotas"], ["bbb", "impl-quotas"]),
     );
-    expect(tree.map((node) => node.name)).toEqual(["arrakis", "Caladan", "Zeta"]);
+    expect(tree.map((node) => node.contextKey)).toEqual(["arrakis", "Caladan", "Zeta"]);
     expect(tree[1]!.members.map((member) => member.name)).toEqual(["impl-quotas", "Review-quotas"]);
   });
 
   test("names are compared exactly: two top-level contexts that differ in case are both kept", () => {
     const tree = contextTree([context(1, null, "arrakis"), context(2, null, "Arrakis")], [], live());
-    expect(tree.map((node) => node.name).sort()).toEqual(["Arrakis", "arrakis"]);
+    expect(tree.map((node) => node.contextKey).sort()).toEqual(["Arrakis", "arrakis"]);
   });
 
   test("an empty store renders nothing", () => {
