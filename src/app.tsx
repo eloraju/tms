@@ -71,7 +71,10 @@ type View = "list" | TreeView;
 const VIEW_LABELS: Record<View, string> = { list: "list", autoGroups: "groups", contexts: "contexts" };
 const VIEW_OF: Record<ViewName, View> = { list: "list", groups: "autoGroups", contexts: "contexts" };
 
-/** The tree state a view uses. The list has none of its own, so it gets the contexts view's. */
+/**
+ * The tree state a view uses. The list has none of its own, so it gets the contexts view's; nothing
+ * in the list reads or writes it, and nothing may, or it would move the contexts view's cursor.
+ */
 const treeViewOf = (view: View): TreeView => (view === "list" ? "contexts" : view);
 
 /** The views that take a query: the list filters its rows, the contexts view its tree (see filterTree). */

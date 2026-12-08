@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { parseConfig } from "../src/config";
 import type { Snapshot } from "../src/tmux";
 import { read, type Sources } from "../src/tui";
@@ -42,9 +42,9 @@ describe("the picker's data", () => {
   });
 
   describe("Scenario: The picker's data carries no folder", () => {
-    const spawns = [spyOn(Bun, "spawn"), spyOn(Bun, "spawnSync")];
-    afterEach(() => spawns.forEach((spy) => spy.mockClear()));
-    afterAll(() => spawns.forEach((spy) => spy.mockRestore()));
+    let spawns: ReturnType<typeof spyOn>[] = [];
+    beforeEach(() => (spawns = [spyOn(Bun, "spawn"), spyOn(Bun, "spawnSync")]));
+    afterEach(() => spawns.forEach((spy) => spy.mockRestore()));
 
     test("a session whose pane is in a git repository carries its context and no folder", async () => {
       // This test runs in the project's own checkout, which is a git repository.
