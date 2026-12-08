@@ -28,15 +28,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import {
-  focusTrees,
-  initialTrees,
-  perTreeView,
-  renameInTrees,
-  type TreeState,
-  type Trees,
-  type TreeView,
-} from "./tree-state";
+import { focusTree, initialTree, renameInTree, type TreeState } from "./tree-state";
 
 /** `pane`: where a switch lands, when not the session's active pane (see landingPane). */
 export type Result = { type: "switch"; name: string; pane?: string } | { type: "create"; name: string } | null;
@@ -62,19 +54,10 @@ interface Props {
   onExit: (result: Result) => void;
 }
 
-type View = "list" | TreeView;
+type View = ViewName;
 
 const VIEW_LABELS: Record<View, string> = { list: "list", contexts: "contexts" };
 const VIEW_OF: Record<ViewName, View> = { list: "list", contexts: "contexts" };
-
-/**
- * The tree state a view uses. The list has none of its own, so it gets the contexts view's. Nothing
- * the list shows comes from that state, and the list's own keys never move its cursor or folds
- * (`updateTree` and `toggle` are not called from the list). A rename or a create from the list does
- * change it, as it changes every tree view's: the cursor follows the session (see `renameInTrees`,
- * `focusTrees`).
- */
-const treeViewOf = (view: View): TreeView => (view === "list" ? "contexts" : view);
 
 /** The views that take a query: the list filters its rows, the contexts view its tree (see filterTree). */
 const searchable = (view: View) => view === "list" || view === "contexts";
@@ -105,8 +88,11 @@ interface Ui {
   mode: Mode;
   query: string;
   listCursor: number;
-  /** Fold state and cursor of each tree view, kept while switching views. */
-  trees: Trees;
+  /**
+   * Fold state and cursor of the contexts view, kept while switching views. The list's own keys never
+   * move them; a rename or a create from the list does, as the cursor follows the session.
+   */
+  tree: TreeState;
   message: string | null;
 }
 
@@ -148,7 +134,7 @@ function createDerive(config: Config) {
       query,
     ),
   );
-  const trees = perTreeView((view) => memo((data: Data, sortKey: SortKey) => buildTreeView(view, data, sortKey, config)));
+  const contextTree = memo((data: Data, sortKey: SortKey) => buildContextTree(data, sortKey, config));
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, query: string) => filterTree(root, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
@@ -156,13 +142,12 @@ function createDerive(config: Config) {
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
     const listIndex = Math.min(ui.listCursor, Math.max(matches.length - 1, 0));
-    const treeView = treeViewOf(ui.view);
-    const built = trees[treeView](ui.data, ui.sortKey);
+    const built = contextTree(ui.data, ui.sortKey);
     const root = filtering(ui) ? filtered(built, ui.query) : built;
-    const expanded = filtering(ui) ? unfolded(root) : ui.trees[treeView].expanded;
+    const expanded = filtering(ui) ? unfolded(root) : ui.tree.expanded;
     const visible = rows(root, expanded);
     // A row the filter hid, by a rename, a kill or a reload, leaves the cursor on the first session row.
-    const cursorAt = visible.findIndex((r) => r.node.id === ui.trees[treeView].cursorId);
+    const cursorAt = visible.findIndex((r) => r.node.id === ui.tree.cursorId);
     const fallback = filtering(ui) ? visible.findIndex((r) => r.node.kind === "session") : 0;
     const treeIndex = Math.max(cursorAt >= 0 ? cursorAt : fallback, 0);
     const treeRow = visible[treeIndex];
@@ -211,14 +196,6 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
   });
 }
 
-/** The tree a tree view draws. The one place that tells the tree views apart by name. */
-function buildTreeView(view: TreeView, data: Data, sortKey: SortKey, config: Config): GroupNode {
-  switch (view) {
-    case "contexts":
-      return buildContextTree(data, sortKey, config);
-  }
-}
-
 function initialUi(data: Data, config: Config, views: View[], warning: string | null): Ui {
   const sortKey = config.list.sortOrder[0]!;
   return {
@@ -228,7 +205,7 @@ function initialUi(data: Data, config: Config, views: View[], warning: string | 
     mode: { kind: "nav" },
     query: "",
     listCursor: 0,
-    trees: initialTrees((view) => buildTreeView(view, data, sortKey, config), data.current),
+    tree: initialTree(buildContextTree(data, sortKey, config), data.current),
     message: warning,
   };
 }
@@ -252,12 +229,8 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     uiRef.current = { ...uiRef.current, ...patch };
     setUiState(uiRef.current);
   };
-  /** Updates the state of the tree view on screen. */
-  const updateTree = (patch: Partial<TreeState>) => {
-    const { trees, view } = uiRef.current;
-    const treeView = treeViewOf(view);
-    update({ trees: { ...trees, [treeView]: { ...trees[treeView], ...patch } } });
-  };
+  /** Updates the contexts view's fold state and cursor. */
+  const updateTree = (patch: Partial<TreeState>) => update({ tree: { ...uiRef.current.tree, ...patch } });
   const previewRef = useRef<ScrollBoxRenderable>(null);
   const helpRef = useRef<ScrollBoxRenderable>(null);
   const keymap = useMemo(() => createKeymap(navKeys(config.keys)), [config]);
@@ -281,12 +254,12 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     await refresh();
   };
 
-  /** Puts every view's cursor on a session: the list's query cleared, each tree's branch expanded. */
+  /** Puts both views' cursors on a session: the list's query cleared, the session's branch in the tree unfolded. */
   const focusSession = (name: string) => {
     const s = uiRef.current;
     const listCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
-    const trees = focusTrees(s.trees, (view) => buildTreeView(view, s.data, s.sortKey, config), name);
-    update({ query: "", listCursor, trees });
+    const tree = focusTree(s.tree, buildContextTree(s.data, s.sortKey, config), name);
+    update({ query: "", listCursor, tree });
   };
 
   const move = (delta: number | "top" | "bottom") => {
@@ -307,8 +280,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   /** Folds or unfolds a heading. Inert while filtering, so clearing the query brings back the folds as they were. */
   const toggle = (id: string) => {
     if (filtering(uiRef.current)) return;
-    const { trees, view } = uiRef.current;
-    const expanded = new Set(trees[treeViewOf(view)].expanded);
+    const expanded = new Set(uiRef.current.tree.expanded);
     if (!expanded.delete(id)) expanded.add(id);
     updateTree({ expanded });
   };
@@ -354,7 +326,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     const s = uiRef.current;
     if (s.view !== "contexts") return;
     const { rows, tree } = derive(s);
-    const { cursorId, expanded } = s.trees.contexts;
+    const { cursorId, expanded } = s.tree;
     if (!queryChanged && rows.some((r) => r.node.id === cursorId)) return;
     if (s.query) {
       const first = rows.find((r) => r.node.kind === "session");
@@ -474,8 +446,8 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       const to = tmux.sanitizeName(mode.value);
       update({ mode: { kind: "nav" } });
       if (!to || to === mode.target) return;
-      // Keep each tree's cursor on the renamed session.
-      update({ trees: renameInTrees(uiRef.current.trees, mode.target, to) });
+      // Keep the tree's cursor on the renamed session.
+      update({ tree: renameInTree(uiRef.current.tree, mode.target, to) });
       return void run(() => tmux.rename(mode.target, to));
     }
     const value = editLine(mode.value, key);
