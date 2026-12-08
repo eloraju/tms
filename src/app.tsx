@@ -54,19 +54,15 @@ interface Props {
   onExit: (result: Result) => void;
 }
 
-type View = ViewName;
 
-const VIEW_LABELS: Record<View, string> = { list: "list", contexts: "contexts" };
-const VIEW_OF: Record<ViewName, View> = { list: "list", contexts: "contexts" };
+const VIEW_LABELS: Record<ViewName, string> = { list: "list", contexts: "contexts" };
 
 /** The views that take a query: the list filters its rows, the contexts view its tree (see filterTree). */
-const searchable = (view: View) => view === "list" || view === "contexts";
+const searchable = (view: ViewName) => view === "list" || view === "contexts";
 
 /** The contexts view with a query: its tree is filtered, and every kept heading shown unfolded. */
 const filtering = (ui: Pick<Ui, "view" | "query">) => ui.view === "contexts" && ui.query !== "";
 
-/** What `toggleView` cycles through; the first is the view tms opens in. */
-const viewsFor = (config: Config): View[] => config.views.map((name) => VIEW_OF[name]);
 type Mode =
   | { kind: "nav" }
   | { kind: "search" }
@@ -83,7 +79,7 @@ const useConfig = () => useContext(ConfigContext);
 
 interface Ui {
   data: Data;
-  view: View;
+  view: ViewName;
   sortKey: SortKey;
   mode: Mode;
   query: string;
@@ -196,11 +192,12 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
   });
 }
 
-function initialUi(data: Data, config: Config, views: View[], warning: string | null): Ui {
+function initialUi(data: Data, config: Config, warning: string | null): Ui {
   const sortKey = config.list.sortOrder[0]!;
   return {
     data,
-    view: views[0]!,
+    // The first of the configured views is the one tms opens in.
+    view: config.views[0]!,
     sortKey,
     mode: { kind: "nav" },
     query: "",
@@ -217,13 +214,13 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
+  const { views } = config;
+  const nextView = (view: ViewName) => views[(views.indexOf(view) + 1) % views.length]!;
+
   // Several keys can arrive before React re-renders (fast typing, key repeat), so handlers read
   // and write this ref synchronously and React state only triggers the redraw.
-  const views = useMemo(() => viewsFor(config), [config]);
-  const nextView = (view: View) => views[(views.indexOf(view) + 1) % views.length]!;
-
   const uiRef = useRef<Ui>(null as unknown as Ui);
-  if (!uiRef.current) uiRef.current = initialUi(initial, config, views, warning);
+  if (!uiRef.current) uiRef.current = initialUi(initial, config, warning);
   const [ui, setUiState] = useState(uiRef.current);
   const update = (patch: Partial<Ui>) => {
     uiRef.current = { ...uiRef.current, ...patch };
@@ -312,7 +309,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   };
 
   /** Shows another view, putting the cursor where the contexts view's query wants it. */
-  const showView = (view: View, patch: Partial<Ui> = {}) => {
+  const showView = (view: ViewName, patch: Partial<Ui> = {}) => {
     update({ ...patch, view });
     settleContextsCursor(false);
   };
@@ -370,7 +367,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "listView":
       case "contextsView": {
         const view = viewForAction(config, action);
-        if (view) showView(VIEW_OF[view]);
+        if (view) showView(view);
         return;
       }
       case "collapse":
@@ -434,7 +431,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     // Printed characters type into the query, whatever they are bound to.
     const viewAction = isPrintable(key) ? undefined : Object.values(VIEW_ACTIONS).find((a) => config.keys[a].includes(key));
     const view = viewAction && viewForAction(config, viewAction);
-    if (view) return showView(VIEW_OF[view], { mode: { kind: "nav" } });
+    if (view) return showView(view, { mode: { kind: "nav" } });
     const action = searchKeymap(key);
     if (action) return move(action === "down" ? 1 : -1);
     typeQuery(editLine(uiRef.current.query, key));
@@ -580,7 +577,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
 }
 
 /** Keeps the cursor inside a window of `size` rows, scrolling as little as possible. */
-function useScrollOffset(view: View, cursor: number, size: number): number {
+function useScrollOffset(view: ViewName, cursor: number, size: number): number {
   const offset = useRef(0);
   const lastView = useRef(view);
   if (lastView.current !== view) {
@@ -908,9 +905,9 @@ function Footer({
   message,
 }: {
   mode: Mode;
-  view: View;
+  view: ViewName;
   /** Where `toggleView` goes; the view itself when there is nothing to cycle to. */
-  next: View;
+  next: ViewName;
   query: string;
   message: string | null;
 }) {
