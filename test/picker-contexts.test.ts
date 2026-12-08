@@ -330,3 +330,98 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   });
 
 });
+
+/** The picker without auto-groups: a server of its own, so the rows here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the picker has no auto-groups view", () => {
+  const groupless = startServer("tms-picker-no-groups");
+  const tms = cli(groupless);
+  const LOOSE = "feat-dauntless-jump-plot";
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  /** A picker with `config` as its config file; the store is shared. */
+  const open = async (config: unknown) => {
+    const runner = cli(groupless, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(runner.configPath, JSON.stringify(config));
+    const p = picker(runner, groupless, { session: "giedi", width: 240 });
+    pickers.push(p);
+    return { p, configPath: runner.configPath };
+  };
+  /** The picker's title: the text set in its top border. */
+  const title = (screen: string) => /┌─ (.*?) ─/.exec(screen.split("\n")[0] ?? "")?.[1] ?? "";
+  /** Presses the view key until the first title comes back, and answers the titles seen, the first one first. */
+  const cycle = async (p: Picker) => {
+    const titles = [title(p.screen())];
+    for (let i = 0; i < 5; i++) {
+      p.press("C-t");
+      expect(await until(() => title(p.screen()) !== titles.at(-1))).toBe(true);
+      const next = title(p.screen());
+      if (next === titles[0]) return titles;
+      titles.push(next);
+    }
+    throw new Error(`the view key never came back to "${titles[0]}": ${titles.join(", ")}`);
+  };
+  /** The footer line with the config warning. */
+  const footer = (p: Picker) => p.screen().split("\n").find((line) => line.includes("using defaults")) ?? "";
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    groupless.kill();
+  });
+
+  beforeAll(async () => {
+    for (const name of ["impl-quotas", LOOSE, "giedi"]) groupless.tmux("new-session", "-d", "-s", name, "cat");
+    expect((await tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas")).exitCode).toBe(0);
+  });
+
+  test("Scenario: There is no groups view, with or without prefixes", async () => {
+    const { p, configPath } = await open({ autoGroups: { prefixes: ["feat-", "review-"] } });
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    // The prefixes are an unknown key like any other, quoted from the file.
+    expect(await p.shows("using defaults")).toBe(true);
+    expect(footer(p)).toContain(`config ${configPath} has errors: /: unknown key "autoGroups"; using defaults`);
+
+    for (const t of await cycle(p)) expect(t).not.toMatch(/groups/i);
+
+    // Without prefixes, the same two views.
+    const plain = await open({});
+    expect(await plain.p.shows("┌─ contexts ·", 5000)).toBe(true);
+    for (const t of await cycle(plain.p)) expect(t).not.toMatch(/groups/i);
+  });
+
+  test("Scenario: A session nobody adopted is still found", async () => {
+    const { p } = await open({});
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows(LOOSE)).toBe(true);
+    const shown = rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""));
+    const lastHeading = Math.max(...shown.map((row, i) => (/^\s*[▾▸] /.test(row) ? i : -1)));
+    expect(lastHeading).toBeGreaterThanOrEqual(0);
+    // After the last heading, under its full name.
+    expect(shown.findIndex((row) => row.trim() === LOOSE)).toBeGreaterThan(lastHeading);
+
+    p.press("C-t");
+    expect(await p.shows("┌─ sessions ·")).toBe(true);
+    expect(rows(p.screen()).some((row) => row.includes(LOOSE))).toBe(true);
+  });
+
+  test("Scenario: A configuration that still names the groups view", async () => {
+    const listed = await open({ views: ["groups", "list"] });
+    expect(await listed.p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await listed.p.shows("using defaults")).toBe(true);
+    // The warning for any unknown name in `views`: it lists the views that exist.
+    expect(footer(listed.p)).toContain(
+      `config ${listed.configPath} has errors: /views/0: must be one of "list", "contexts"; using defaults`,
+    );
+
+    const bound = await open({ keys: { groupsView: ["3"] } });
+    expect(await bound.p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await bound.p.shows("using defaults")).toBe(true);
+    expect(footer(bound.p)).toContain(
+      `config ${bound.configPath} has errors: /keys: unknown key "groupsView"; using defaults`,
+    );
+
+    // Nothing of tms's own about a groups view, or the prefixes it once needed.
+    for (const line of [footer(listed.p), footer(bound.p)]) {
+      expect(line).not.toMatch(/groups view|prefixes/i);
+    }
+  });
+});
