@@ -38,7 +38,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     ] as const) {
       expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
     }
-    expect((await tms("context", "describe", SPICE, "Spice harvest quotas")).exitCode).toBe(0);
+    expect((await tms("context", "title", SPICE, "Spice harvest quotas")).exitCode).toBe(0);
     // A context whose only member left: archived, so never shown.
     expect((await tms("context", "adopt", "Harkonnen / Giedi Prime", "--session", "scratch")).exitCode).toBe(0);
     expect((await tms("context", "release", "--session", "scratch")).exitCode).toBe(0);

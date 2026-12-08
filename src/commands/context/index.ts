@@ -16,9 +16,6 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
                               Without a path, every archived context: those with a member stay.
                               With --unused-days, only contexts with nothing recorded in them for
                               more than n days, and whose inner contexts all go too
-  tms context describe "<path>" "<text>"
-                              set the description of the context at the path; an empty text
-                              clears it, and the path must exist
   tms context history "<path>" [--json]
                               list the agent sessions that have been part of the context at the
                               path and of the contexts inside it, also once their sessions are gone
@@ -28,16 +25,19 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
                               another, or at the top level; missing levels are created
   tms context release [--session <name>]
                               take the session out of its context, back to no context (the
-                              default is the caller's session); one in no context is not an error`;
+                              default is the caller's session); one in no context is not an error
+  tms context title "<path>" "<text>"
+                              set the title of the context at the path; an empty text
+                              clears it, and the path must exist`;
 
 /**
  * `tms context <command>`. Returns false for an unknown command, or for a known one given more
  * arguments than it takes. Typed by people and scripts, so an unknown flag counts as an argument.
  */
 export async function context(args: string[]): Promise<boolean> {
-  // describe takes no flags, so it reads its arguments before the shared parsing: a text such as
+  // title takes no flags, so it reads its arguments before the shared parsing: a text such as
   // "--json" or "--session=x" is a title like any other.
-  if (args[0] === "describe") return describe(args.slice(1));
+  if (args[0] === "title") return title(args.slice(1));
   // Only move takes --under and --top, and it reads them itself. No path may start with "--", so
   // to adopt they are refused as paths, and to release and list as extra arguments.
   const { values, flags, positional } = parseArgs(args, ["session"], ["json"], { unknown: "keep" });
@@ -183,8 +183,8 @@ export async function context(args: string[]): Promise<boolean> {
   }
 }
 
-/** `tms context describe "<path>" "<text>"`. Every argument is positional. */
-async function describe(args: string[]): Promise<boolean> {
+/** `tms context title "<path>" "<text>"`. Every argument is positional. */
+async function title(args: string[]): Promise<boolean> {
   if (args.length !== 2) return false;
   // Both are checked before the store is opened, so a refusal changes nothing.
   const parsed = parsePath(args[0]!);
@@ -198,7 +198,7 @@ async function describe(args: string[]): Promise<boolean> {
     if (!setTitle(db, parsed.contextKeys, text.title, Date.now())) refuse(missing);
     return true;
   });
-  // A missing store holds no contexts, and describing never creates it.
+  // A missing store holds no contexts, and setting a title never creates it.
   if (!result) fail(missing);
   return true;
 }

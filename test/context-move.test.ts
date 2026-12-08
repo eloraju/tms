@@ -192,7 +192,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       ]) {
         expect((await tms("context", "adopt", path!, "--session", session!)).exitCode).toBe(0);
       }
-      expect((await tms("context", "describe", "Spice quotas", "Quota rules for the harvesters")).exitCode).toBe(0);
+      expect((await tms("context", "title", "Spice quotas", "Quota rules for the harvesters")).exitCode).toBe(0);
 
       expect(await tms("context", "move", "Spice quotas", "--under", "Atreides / Arrakis")).toEqual({
         exitCode: 0,
@@ -381,7 +381,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
     test('to the other context commands, "--under" and "--top" are arguments like any other', async () => {
       const tms = cli(server);
       expect((await tms("context", "adopt", "Atreides", "--session", "impl-quotas")).exitCode).toBe(0);
-      expect(await tms("context", "describe", "Atreides", "--top")).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(await tms("context", "title", "Atreides", "--top")).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       expect((await tms("context", "list")).stdout).toBe("Atreides — --top\n  - impl-quotas\n");
     });
 
@@ -390,7 +390,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       for (const args of [
         ["adopt", "Atreides", "--session", "impl-quotas", "--top"],
         ["adopt", "Atreides", "--session", "impl-quotas", "--under", "Caladan"],
-        ["describe", "Atreides", "Text", "--top"],
+        ["title", "Atreides", "Text", "--top"],
         ["release", "--session", "impl-quotas", "--top"],
         ["list", "--under", "Caladan"],
       ]) {

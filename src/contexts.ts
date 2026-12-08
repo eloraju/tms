@@ -308,7 +308,7 @@ const escapeUnprintable = (text: string) =>
  * one line, or holds a control or invisible character, is a problem.
  */
 export function parseTitle(text: string): { title: string | null } | { problem: string } {
-  if (UNPRINTABLE.test(text)) return { problem: "invalid description: it must be one line, with no control or invisible characters" };
+  if (UNPRINTABLE.test(text)) return { problem: "invalid title: it must be one line, with no control or invisible characters" };
   const title = text.trim();
   return { title: title === "" ? null : title };
 }

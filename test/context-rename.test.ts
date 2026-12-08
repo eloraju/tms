@@ -87,3 +87,44 @@ describe.skipIf(!hasTmux)("Scenario: A context keeps what it had before the rena
     expect(ran.stdout).toStartWith("Atreides / Arrakis / Spice quotas\n  agent-quotas  impl-quotas  ");
   });
 });
+
+describe.skipIf(!hasTmux)("Scenario: The old words are no longer understood", () => {
+  let server: Server;
+  let tms: Cli;
+
+  // Given a context with the context key "Spice quotas", which has a title.
+  beforeAll(async () => {
+    server = startServer("context-rename-old-words");
+    server.tmux("new-session", "-d", "-s", "impl-quotas");
+    tms = cli(server);
+    expect((await tms("context", "adopt", "Spice quotas", "--session", "impl-quotas")).exitCode).toBe(0);
+    expect(await tms("context", "title", "Spice quotas", "Quota rules for the harvesters")).toEqual({
+      exitCode: 0,
+      stdout: "",
+      stderr: "",
+    });
+  });
+  afterAll(() => server.kill());
+
+  // When I run the command that used to set a description.
+  let ran: Ran;
+  let unknown: Ran;
+  beforeAll(async () => {
+    ran = await tms("context", "describe", "Spice quotas", "Rules for the spice harvest");
+    unknown = await tms("context", "harvest", "Spice quotas", "Rules for the spice harvest");
+  });
+
+  test("it is refused the way any unknown command is: exit code 2, and the usage on stderr", () => {
+    expect(ran.exitCode).toBe(2);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain('  tms context title "<path>" "<text>"\n');
+    expect(ran.stderr).not.toContain("tms context describe");
+    expect(ran).toEqual(unknown);
+  });
+
+  test("the context's title is unchanged", async () => {
+    expect((await tms("context", "list")).stdout).toBe(
+      ["Spice quotas — Quota rules for the harvesters", "  - impl-quotas", ""].join("\n"),
+    );
+  });
+});
