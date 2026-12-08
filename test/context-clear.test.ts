@@ -435,7 +435,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
   test("Scenario: Clearing by path", async () => {
     const admin = cli(server);
     await ranAndReleased(admin, "Atreides / Caladan", AGENT_A);
-    await ok(admin("context", "describe", "Atreides / Caladan", "Ancestral home of the house"));
+    await ok(admin("context", "title", "Atreides / Caladan", "Ancestral home of the house"));
     expect(await entriesOf(admin, "Atreides / Caladan")).toHaveLength(1);
 
     expect(await admin("context", "clear", "archived", "Atreides / Caladan")).toEqual({
@@ -553,7 +553,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
       const admin = cli(server);
       await ranAndReleased(admin, "Harkonnen / Giedi Prime", AGENT_A);
       await ranAndReleased(admin, "Atreides / Caladan", AGENT_B);
-      await ok(admin("context", "describe", "Atreides / Caladan", "Ancestral home of the house"));
+      await ok(admin("context", "title", "Atreides / Caladan", "Ancestral home of the house"));
       age(admin, { "Giedi Prime": 90, Caladan: 1 });
       const history = await entriesOf(admin, "Atreides / Caladan");
       expect(history).toHaveLength(1);

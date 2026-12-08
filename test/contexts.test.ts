@@ -195,7 +195,7 @@ describe("parseTitle", () => {
     for (const bad of ["\n", "\r", "\t", "\u0085", "\u2028", "\u2029", "\u202e", "\u200f", "\u061c", "\u200b"]) {
       expect({ bad, parsed: parseTitle(`Quota rules${bad}for the harvesters`) }).toEqual({
         bad,
-        parsed: { problem: "invalid description: it must be one line, with no control or invisible characters" },
+        parsed: { problem: "invalid title: it must be one line, with no control or invisible characters" },
       });
     }
   });
