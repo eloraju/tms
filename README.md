@@ -1,8 +1,8 @@
 # tms
 
-tmux session picker: sessions under the contexts they belong to, a filterable MRU list, a tree
-grouped by project folder and, optionally, one grouped by session-name prefix, all marked with the
-state of the coding agents in each session.
+tmux session picker: sessions under the contexts they belong to, a filterable MRU list and,
+optionally, a view grouped by session-name prefix, all marked with the state of the coding agents
+in each session.
 TypeScript + OpenTUI (React) on Bun, compiled to a single binary.
 
 ```sh
@@ -23,7 +23,7 @@ See `PLAN.md` for the original behaviour spec.
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
 | `enter` | switch to the session, or fold a group |
 | `/` | search the list or the contexts view; in the list, `enter` with no match creates a session named after the query |
-| `^t` | cycle contexts → list → tree (→ groups) |
+| `^t` | cycle contexts → list (→ groups) |
 | `s` | cycle the sort order |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold groups |
 | `J`/`K` | scroll the preview |
@@ -40,7 +40,7 @@ is bound there. Set `hotkeys.enabled` to `false` to turn jump keys off.
 tms reads the first of:
 
 1. `$TMS_CONFIG_PATH`
-2. the path given with `-C <path>` (`--configuration-path`), as in `tms -C ~/dev/tree-only.json`
+2. the path given with `-C <path>` (`--configuration-path`), as in `tms -C ~/dev/list-only.json`
 3. `$XDG_CONFIG_HOME/tms/config.json` (`~/.config/tms/config.json`)
 
 `-C` goes before any command (`tms -C <path> config check`), so several configs can sit side by
@@ -68,23 +68,23 @@ After changing the schema, `bun run generate` rebuilds the validator (`bun run b
 
 ### Views
 
-`views` picks the views `ctrl+t` cycles through, in order, out of `list`, `tree`, `groups` and
-`contexts`. The first is the view tms opens in. The default is `contexts`, `list`, `tree` and
-`groups`, so tms opens in the [contexts view](#contexts-view) and `ctrl+t` goes on to the list,
-the tree and back, with `groups` left out until prefixes are configured (see below). A config that
-sets `views` decides for itself. This opens in the tree and flips between the tree and the list:
+`views` picks the views `ctrl+t` cycles through, in order, out of `list`, `groups` and
+`contexts`. The first is the view tms opens in. The default is `contexts`, `list` and `groups`, so
+tms opens in the [contexts view](#contexts-view) and `ctrl+t` flips to the list and back, with
+`groups` left out until prefixes are configured (see below). A config that sets `views` decides for
+itself. This opens in the list and flips between the list and the contexts view:
 
 ```json
-{ "views": ["tree", "list"] }
+{ "views": ["list", "contexts"] }
 ```
 
 With a single view, `ctrl+t` does nothing and its hint leaves the footer.
 
-To go straight to a view instead of cycling, bind `listView`, `treeView`, `groupsView` or
-`contextsView` under `keys`. They are unbound by default, and a key bound to one is no longer handed out as a jump key:
+To go straight to a view instead of cycling, bind `listView`, `groupsView` or `contextsView`
+under `keys`. They are unbound by default, and a key bound to one is no longer handed out as a jump key:
 
 ```json
-{ "keys": { "listView": ["meta+1"], "treeView": ["meta+2"], "groupsView": ["meta+3"] } }
+{ "keys": { "listView": ["meta+1"], "contextsView": ["meta+2"], "groupsView": ["meta+3"] } }
 ```
 
 A key for a view that isn't in the cycle does nothing. In the search input, keys that type a
@@ -101,8 +101,13 @@ never shown. Every heading opens unfolded, and a heading keeps its row even with
 Each heading shows the rolled-up state of everything under it, folded or not: the most urgent
 [agent state](#agent-state) found there, with its age where that state shows one, and then the
 number of subagents running under it, when there are any (`! 3m 5`). Session rows show their own
-state as everywhere else. Folding a heading hides the rows under it and adds the number of sessions
-after its context key, as in the tree view; its state stays on the row.
+state as everywhere else.
+
+On a heading, `l` (or `tab`, `right`) and `enter` fold it when it is unfolded and unfold it when it
+is folded. `h` (or `left`) folds an unfolded heading; on a session or a folded heading it moves the
+cursor up to the heading that holds it. Folding a heading hides the rows under it and adds the
+number of sessions under it after its context key (`▸ Arrakis (3)`); its state stays on the row.
+The folds are kept while you switch to another view and back.
 
 `/` filters the view, with the same query as the list, so it carries over when you switch between
 the two. The query is matched against each heading's own context key and each session's name, the
@@ -111,11 +116,13 @@ matches stays with the headings above it; nothing else is shown. Kept headings s
 state and counts as before, and the rows stay in the view's order. While there is a query every kept
 heading is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
-session from a query stays a feature of the list. The tree and groups views have no search.
+session from a query stays a feature of the list. The groups view has no search.
 
-Headings and sessions follow the current sort, as in the tree view. Sessions that need you come
-first in their context, and a heading holding one goes before its sibling headings; a session that
-needs you and is in no context still comes after the headings.
+Rows follow the sort order that `s` cycles through, as the list does. Under a heading, its own
+sessions come first, sorted as in the list, and then the headings inside it. Sorted by last
+attached or by last activity, sibling headings go by the session under each, at any depth, that
+comes first in that order; sorted by name, they go by their context keys. Sessions that need you
+come first in their context, and a heading holding one goes before its sibling headings; a session that needs you and is in no context still comes after the headings.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
 session with no heading. The picker reads the store only when `contexts` is among `views`, so a
@@ -129,7 +136,7 @@ config without it never touches the store. This opens in the list and keeps the 
 ### Auto-groups
 
 Listing name prefixes brings the view shown as `groups` into the `ctrl+t` cycle (contexts →
-list → tree → groups). It groups sessions by the prefix their name starts with, and sessions matching
+list → groups). It groups sessions by the prefix their name starts with, and sessions matching
 none go under `other`:
 
 ```json
@@ -418,7 +425,7 @@ Coding agents report their state per tmux pane, and the picker marks sessions wi
 A pane **needs you** when it is waiting or done and not yet seen. The sessions with such a pane
 are pinned on top of the picker, in the order of their most urgent pane: waiting before done, the
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
-and their agent state plays no part in it. In the tree, groups and contexts views the pinned
+and their agent state plays no part in it. In the groups and contexts views the pinned
 sessions come first inside each group, and a group holding one goes before its sibling groups. Jump keys follow
 the same order. While you search, the best match comes first as usual. Selecting a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
