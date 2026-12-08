@@ -175,7 +175,7 @@ export function moveContext(
       if (id === undefined) return { refused: "missing", message: `no context ${shown(path)}` };
       // Paths name contexts uniquely, so the destination lies inside the context exactly when the
       // context's path is a prefix of it.
-      if (path.every((contextKey, i) => under[i] === contextKey)) {
+      if (path.every((level, i) => under[i] === level)) {
         const why = under.length === path.length ? "that is the context itself" : "that is inside it";
         return { refused: "into-itself", message: `cannot move ${shown(path)} under ${shown(under)}: ${why}` };
       }

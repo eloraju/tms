@@ -32,10 +32,10 @@ export interface ContextNode {
   contexts: ContextNode[];
 }
 
-/** Alphabetical, so case doesn't put every capital first; names that collate alike keep a fixed order. Orders context keys and members' names alike. */
-const byName = <T extends { name: string }>(a: T, b: T) =>
-  a.name.localeCompare(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-const byContextKey = (a: ContextRow, b: ContextRow) => byName({ name: a.contextKey }, { name: b.contextKey });
+/** Alphabetical, so case doesn't put every capital first; texts that collate alike keep a fixed order. */
+const compareText = (a: string, b: string) => a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0);
+const byName = <T extends { name: string }>(a: T, b: T) => compareText(a.name, b.name);
+const byContextKey = (a: ContextRow, b: ContextRow) => compareText(a.contextKey, b.contextKey);
 
 /**
  * The top-level contexts, each with its members and inner contexts, ordered by context key and by member's name. A member
@@ -162,10 +162,10 @@ export interface HistoryEntry {
   lastActive: string | null;
 }
 
-/** Paths context key by context key, alphabetically as `byName` orders them; a path comes before the paths inside it. */
+/** Paths context key by context key, alphabetically as `compareText` orders them; a path comes before the paths inside it. */
 export const byPath = (a: readonly string[], b: readonly string[]): number => {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const order = byName({ name: a[i]! }, { name: b[i]! });
+    const order = compareText(a[i]!, b[i]!);
     if (order !== 0) return order;
   }
   return a.length - b.length;
