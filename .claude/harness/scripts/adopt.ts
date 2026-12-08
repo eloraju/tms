@@ -146,7 +146,7 @@ async function adopt(gh: Gh, tms: Tms | null, env: Record<string, string | undef
     // The repository level is not an issue, so it never gets an entry.
     const entries = issues
       .map((issue, i) => ({ issue, ...along[i + 1]! }))
-      // null, not merely missing: a tms whose list has no titles cannot take one either.
+      // null, not merely missing: an entry is printed only where the list says there is no title.
       .filter(({ node }) => node.title === null)
       .map(({ issue, beside }) => ({ issue, beside }));
     if (entries.length > 0) console.log(renderEntries(entries));

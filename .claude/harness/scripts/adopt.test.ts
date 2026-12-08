@@ -243,7 +243,7 @@ describe("Scenario: The harness script asks for a title where there is none", ()
     expect(printed()).toEqual([]);
   });
 
-  test("a tms whose list has no titles prints nothing", async () => {
+  test("a list whose contexts have no title field prints nothing", async () => {
     const { gh } = fakeGh();
     const bare = arrakis(null, null);
     const strip = (c: Context): Context => ({ ...c, title: undefined as never, contexts: c.contexts.map(strip) });
