@@ -306,10 +306,10 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       expect(await tms("context", "adopt", "--top", "--session", "impl-quotas")).toEqual({
         exitCode: 1,
         stdout: "",
-        stderr: 'tms: invalid path "--top": name 1 starts with "--"\n',
+        stderr: 'tms: invalid path "--top": context key 1 starts with "--"\n',
       });
       expect((await tms("context", "move", "Atreides", "--under=--dunes")).stderr).toBe(
-        'tms: invalid path "--dunes": name 1 starts with "--"\n',
+        'tms: invalid path "--dunes": context key 1 starts with "--"\n',
       );
       expect(await listed()).toBe(before);
     });
@@ -343,10 +343,10 @@ describe.skipIf(!hasTmux)("tms context move", () => {
 
     test("a bad path or destination is refused before anything is read", async () => {
       expect((await tms("context", "move", "Atreides / / Arrakis", "--top")).stderr).toBe(
-        'tms: invalid path "Atreides / / Arrakis": name 2 is empty\n',
+        'tms: invalid path "Atreides / / Arrakis": context key 2 is empty\n',
       );
       expect((await tms("context", "move", "Atreides", "--under", "Caladan //")).stderr).toBe(
-        'tms: invalid path "Caladan //": name 2 is empty\n',
+        'tms: invalid path "Caladan //": context key 2 is empty\n',
       );
     });
   });

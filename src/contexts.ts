@@ -321,13 +321,13 @@ export function parseTitle(text: string): { title: string | null } | { problem: 
  */
 export function parsePath(text: string): { contextKeys: string[] } | { problem: string } {
   const invalid = (why: string) => ({ problem: `invalid path "${escapeUnprintable(text)}": ${why}` });
-  if (text.trim() === "") return invalid("no names");
+  if (text.trim() === "") return invalid("no context keys");
   const contextKeys = text.split("/").map((contextKey) => contextKey.trim());
   for (const [i, contextKey] of contextKeys.entries()) {
-    if (contextKey === "") return invalid(`name ${i + 1} is empty`);
+    if (contextKey === "") return invalid(`context key ${i + 1} is empty`);
     // A context key such as "--top" would read as a flag, and no command could address it.
-    if (contextKey.startsWith("--")) return invalid(`name ${i + 1} starts with "--"`);
-    if (UNPRINTABLE.test(contextKey)) return invalid(`name ${i + 1} contains a control or invisible character`);
+    if (contextKey.startsWith("--")) return invalid(`context key ${i + 1} starts with "--"`);
+    if (UNPRINTABLE.test(contextKey)) return invalid(`context key ${i + 1} contains a control or invisible character`);
   }
   return { contextKeys };
 }

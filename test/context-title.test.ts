@@ -197,7 +197,7 @@ describe.skipIf(!hasTmux)("tms context title", () => {
     test("a bad path is refused before anything is read", async () => {
       const ran = await tms("context", "title", "Atreides / / Arrakis", "Anything");
       expect(ran.exitCode).toBe(1);
-      expect(ran.stderr).toBe('tms: invalid path "Atreides / / Arrakis": name 2 is empty\n');
+      expect(ran.stderr).toBe('tms: invalid path "Atreides / / Arrakis": context key 2 is empty\n');
     });
   });
 
