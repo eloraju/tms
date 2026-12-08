@@ -82,4 +82,9 @@ describe("Scenario: The README and the schema do not speak of auto-groups", () =
     expect(viewsSection).not.toContain('"groups"');
     expect(await readme()).not.toMatch(/→ groups\b/);
   });
+
+  test("no description speaks of a view other than the list and the contexts view", () => {
+    expect(schema.properties.keys.properties.back.description).toBe("Clears the search, or quits when there is none.");
+    expect(descriptions(schema).join("\n")).not.toMatch(/any other view/i);
+  });
 });

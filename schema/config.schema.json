@@ -156,7 +156,7 @@
         "back": {
           "$ref": "#/$defs/keyList",
           "default": ["escape"],
-          "description": "In the list and the contexts view: clears the search, or quits when there is none. In any other view: quits."
+          "description": "Clears the search, or quits when there is none."
         },
         "confirm": {
           "$ref": "#/$defs/keyList",
