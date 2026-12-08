@@ -7,9 +7,10 @@ import * as tmux from "../../tmux";
 import { fail, parseArgs, targetSession } from "../shared";
 
 export const usage = `  tms context adopt "<path>" [--session <name>]
-                              make the session a member of the context at the path, e.g.
-                              "Atreides / Arrakis"; missing levels are created, and a session
-                              that was a member elsewhere moves (the default is the caller's session)
+                              make the session a member of the context at the path: context keys
+                              separated by "/", e.g. "Atreides / Arrakis"; missing levels are
+                              created, and a session that was a member elsewhere moves (the
+                              default is the caller's session)
   tms context clear archived ["<path>"] [--unused-days <n>] [--json]
                               remove the archived context at the path and every context inside
                               it, with their context history; refused while any of them has a member.
@@ -19,7 +20,8 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
   tms context history "<path>" [--json]
                               list the agent sessions that have been part of the context at the
                               path and of the contexts inside it, also once their sessions are gone
-  tms context list [--json]   print the contexts as a tree, with their members
+  tms context list [--json]   print the contexts as a tree, each by its context key, with its
+                              title and its members
   tms context move "<path>" (--under "<path>" | --top)
                               put the context, with its members and inner contexts, inside
                               another, or at the top level; missing levels are created
