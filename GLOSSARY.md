@@ -17,8 +17,16 @@ One conversation with an AI coding tool such as Claude Code, running in a pane o
 _Avoid_: Claude session, conversation, chat
 
 **Context**:
-A named heading, with a short description, that **Sessions** are grouped under. A **Context** can sit inside another, to any depth, like a title with subtitles. It is tms's own concept and does not depend on any issue tracker or way of working.
+A heading that **Sessions** are grouped under. It is addressed by its **Context key** and may have a **Title**. A **Context** can sit inside another, to any depth, like a heading with subheadings. It is tms's own concept and does not depend on any issue tracker or way of working.
 _Avoid_: work item, group, project, feature
+
+**Context key**:
+The short handle a **Context** is addressed by, chosen by a person. It is typed in commands, it forms paths such as `Atreides / Arrakis`, and a **Context** is found by it exactly. Always written in full: "key" alone means a keyboard key.
+_Avoid_: name (for a **Context**), key (on its own), context id, handle
+
+**Title**:
+The one line that says what a **Context** is about. A **Context** may have none.
+_Avoid_: description (for a **Context**)
 
 **Member**:
 A **Session** that currently belongs to a **Context**.
@@ -48,7 +56,7 @@ To remove an **Archived** **Context** from the **Store**, with the **Contexts** 
 _Avoid_: delete, purge, prune, forget
 
 **Unused**:
-How long a **Context** has gone with nothing recorded in it: no adoption, release, description, move, or **Agent session** starting or ending in a **Member**. It counts from the **Context**'s own last record, not from the **Contexts** inside it, because no part of tms runs when a **Session** ends.
+How long a **Context** has gone with nothing recorded in it: no adoption, release, change of **Title**, move, or **Agent session** starting or ending in a **Member**. It counts from the **Context**'s own last record, not from the **Contexts** inside it, because no part of tms runs when a **Session** ends.
 _Avoid_: idle, stale, inactive
 
 **Store**:
@@ -63,6 +71,7 @@ _Avoid_: task, step, ticket, to-do
 
 - A **Session** holds any number of **Agent sessions**
 - A **Context** has at most one parent **Context**
+- A **Context** has one **Context key**, unique among the **Contexts** with the same parent, and at most one **Title**
 - A **Context** has any number of **Members**; a **Context** with none is **Archived**
 - A **Context** keeps one **Context history**
 
@@ -71,4 +80,5 @@ _Avoid_: task, step, ticket, to-do
 - "session" meant both a tmux session and a conversation with Claude. Resolved: **Session** is the tmux one; the other is an **Agent session**.
 - "context" also means an agent session's context window. Resolved: that one is always written "context window".
 - "work item" (from #10 and the old slice 3 steps) is replaced by **Context**.
+- "name" and "description" were a **Context**'s two values. Resolved: they are its **Context key** and its **Title**. A **Session** still has a name.
 - "task" was a level of the work tree in #10, and later the name of the GitHub issue for one pull request. Resolved: that issue is a **Scene**, and "task" is no longer a term.

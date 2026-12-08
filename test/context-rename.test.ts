@@ -1,0 +1,83 @@
+import { Database } from "bun:sqlite";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { MIGRATIONS, openStore } from "../src/store";
+import { type Cli, cli, hasTmux, type Server, startServer } from "./helpers/e2e";
+
+const QUOTAS_ID = "11111111-1111-4111-8111-111111111111";
+const CALADAN_ID = "22222222-2222-4222-8222-222222222222";
+
+describe.skipIf(!hasTmux)("Scenario: A context keeps what it had before the rename", () => {
+  let server: Server;
+  let tms: Cli;
+  let storePath: string;
+
+  // Given a store written before this change, in which "Spice quotas" has the description
+  // "Quota rules for the harvesters", with live sessions as members.
+  beforeAll(() => {
+    server = startServer("context-rename");
+    server.tmux("new-session", "-d", "-s", "impl-quotas");
+    server.tmux("new-session", "-d", "-s", "caladan-notes");
+    server.tmux("new-session", "-d", "-s", "scratch");
+    server.tmux("set-option", "-t", "=impl-quotas:", "@tms_id", QUOTAS_ID);
+    server.tmux("set-option", "-t", "=caladan-notes:", "@tms_id", CALADAN_ID);
+
+    tms = cli(server);
+    storePath = join(tms.stateHome, "tms", "tms.db");
+    const old = openStore({ XDG_STATE_HOME: tms.stateHome }, MIGRATIONS.slice(0, 2));
+    try {
+      old.run(`INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES
+        (1, NULL, 'Atreides', NULL, 100),
+        (2, 1, 'Arrakis', NULL, 100),
+        (3, 2, 'Spice quotas', 'Quota rules for the harvesters', 100),
+        (4, 1, 'Caladan', NULL, 100)`);
+      old.run(`INSERT INTO members (tms_id, context_id, adopted_at) VALUES
+        ('${QUOTAS_ID}', 3, 100),
+        ('${CALADAN_ID}', 4, 100)`);
+      old.run(`INSERT INTO agent_sessions (agent_id, tms_id, session_name, directory, config_dir) VALUES
+        ('agent-quotas', '${QUOTAS_ID}', 'impl-quotas', '/arrakis', '/config')`);
+      old.run(`INSERT INTO context_history (context_id, agent_id, recorded_at, last_active) VALUES
+        (3, 'agent-quotas', 100, NULL)`);
+      expect(old.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    } finally {
+      old.close();
+    }
+  });
+  afterAll(() => server.kill());
+
+  test('listing the contexts shows "Spice quotas" with the title, and every session under the context it was in', async () => {
+    expect(await tms("context", "list")).toEqual({
+      exitCode: 0,
+      stdout: [
+        "Atreides",
+        "  Arrakis",
+        "    Spice quotas — Quota rules for the harvesters",
+        "      - impl-quotas",
+        "  Caladan",
+        "    - caladan-notes",
+        "",
+      ].join("\n"),
+      stderr: "",
+    });
+  });
+
+  test("the store was carried over to the newest schema version, with its members as they were", () => {
+    const db = new Database(storePath, { readonly: true });
+    try {
+      expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.length });
+      expect(db.query("SELECT tms_id, context_id, adopted_at FROM members ORDER BY context_id").all()).toEqual([
+        { tms_id: QUOTAS_ID, context_id: 3, adopted_at: 100 },
+        { tms_id: CALADAN_ID, context_id: 4, adopted_at: 100 },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("its context history is still listed", async () => {
+    const ran = await tms("context", "history", "Atreides / Arrakis / Spice quotas");
+    expect(ran.exitCode).toBe(0);
+    expect(ran.stderr).toBe("");
+    expect(ran.stdout).toStartWith("Atreides / Arrakis / Spice quotas\n  agent-quotas  impl-quotas  ");
+  });
+});
