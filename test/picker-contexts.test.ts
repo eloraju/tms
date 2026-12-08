@@ -10,14 +10,14 @@ afterAll(() => {
   server.kill();
 });
 
-/** The rows of the session pane: its text between the borders, the jump key column and the cursor marker included. */
+/** The rows of the session pane: its text between the borders, after the cursor marker. */
 function rows(screen: string): string[] {
   return screen
     .split("\n")
     .slice(1)
     .map((line) => line.split("│")[1] ?? "")
     .filter((line) => line.trim() !== "" && !line.includes("─"))
-    .map((line) => line.slice(5).trimEnd());
+    .map((line) => line.slice(1).trimEnd());
 }
 
 describe.skipIf(!hasTmux)("the contexts view", () => {
@@ -144,7 +144,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
     expect(await p.shows("scratch")).toBe(true);
     p.press("Home");
-    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    expect(await p.shows("▌▾ Atreides")).toBe(true);
     p.press("h");
     expect(await p.shows("▸ Atreides (3)")).toBe(true);
 
@@ -163,7 +163,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(await p.shows("▸ Atreides (3)")).toBe(true);
     expect(p.screen()).not.toContain("impl-quotas");
     // The cursor stays on the heading that hides its row.
-    expect(p.screen()).toContain("▌    ▸ Atreides");
+    expect(p.screen()).toContain("▌▸ Atreides");
   });
 
   test("in the search input, enter on a heading does nothing and the query carries over to the list", async () => {
@@ -173,7 +173,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     p.press("/", "Caladan");
     expect(await p.shows("caladan-docs")).toBe(true);
     p.press("C-p", "C-p");
-    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    expect(await p.shows("▌▾ Atreides")).toBe(true);
     p.press("Enter");
     // Still open, still searching.
     expect(await p.shows("┌─ contexts ·")).toBe(true);
@@ -318,7 +318,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
     expect(await p.shows("Caladan")).toBe(true);
     p.press("Home");
-    expect(await p.shows("▌    ▾ Atreides")).toBe(true);
+    expect(await p.shows("▌▾ Atreides")).toBe(true);
     p.press("h");
     expect(await p.shows("▸ Atreides (3)")).toBe(true);
     const screen = p.screen();

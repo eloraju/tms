@@ -49,7 +49,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     expect(await p.shows("▾ Dune")).toBe(true);
     expect(p.screen()).toContain("arrakis");
     p.press("Home");
-    expect(await p.shows("▌    ▾ Dune")).toBe(true);
+    expect(await p.shows("▌▾ Dune")).toBe(true);
 
     p.press("h");
     expect(await p.shows("▸ Dune (1)")).toBe(true);

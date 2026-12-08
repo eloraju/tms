@@ -3,7 +3,6 @@ import { useKeyboard, usePaste, useTerminalDimensions } from "@opentui/react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ansiToStyled } from "./ansi";
 import {
-  hotkeysFor,
   SEARCH_KEYS,
   SORT_LABELS,
   VIEW_ACTIONS,
@@ -122,14 +121,6 @@ interface Derived {
   treeIndex: number;
   treeRow: Row | undefined;
   highlighted: tmux.Session | undefined;
-  /** Session name → jump key, for the sessions in the current view. */
-  hotkeys: Map<string, string>;
-}
-
-/** Hands out jump keys in order. The current session gets none: switching to it is a no-op. */
-function assignHotkeys(names: string[], current: string | null, keys: string[]): Map<string, string> {
-  const free = names.filter((n) => n !== current);
-  return new Map(free.slice(0, keys.length).map((name, i) => [name, keys[i]!]));
 }
 
 // Memoised on the inputs that change least often, so cursor moves don't rebuild the tree.
@@ -146,7 +137,6 @@ const memo = <A extends unknown[], R>(fn: (...args: A) => R) => {
 };
 
 function createDerive(config: Config) {
-  const jumpKeys = hotkeysFor(config);
   // List: by default everything but the current session, so Enter right away jumps back.
   const listed = memo((data: Data, sortKey: SortKey, query: string) =>
     filterSessions(
@@ -162,20 +152,6 @@ function createDerive(config: Config) {
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, query: string) => filterTree(root, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
-  const listHotkeys = memo((matches: Match<PickerSession>[], current: string | null) =>
-    assignHotkeys(
-      matches.map((m) => m.session.name),
-      current,
-      jumpKeys,
-    ),
-  );
-  const treeHotkeys = memo((rows: Row[], current: string | null) =>
-    assignHotkeys(
-      rows.flatMap((r) => (r.node.kind === "session" ? [r.node.session.name] : [])),
-      current,
-      jumpKeys,
-    ),
-  );
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -196,11 +172,7 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    const hotkeys =
-      ui.view === "list"
-        ? listHotkeys(matches, ui.data.current)
-        : treeHotkeys(visible, ui.data.current);
-    return { matches, listIndex, rows: visible, tree: built, expanded, treeIndex, treeRow, highlighted, hotkeys };
+    return { matches, listIndex, rows: visible, tree: built, expanded, treeIndex, treeRow, highlighted };
   };
 }
 
@@ -395,11 +367,8 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
 
   const handleNav = (key: string) => {
     const action = keymap(key);
-    if (!action) {
-      const target = [...derive(uiRef.current).hotkeys].find(([, k]) => k === key)?.[0];
-      if (target) switchTo(target);
-      return;
-    }
+    // A key bound to no action does nothing.
+    if (!action) return;
     const s = uiRef.current;
     const { treeRow, highlighted, rows, treeIndex, expanded } = derive(s);
     if (s.message) update({ message: null });
@@ -574,7 +543,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, listIndex, rows, expanded, treeIndex, highlighted, hotkeys } = derive(ui);
+  const { matches, listIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
   const preview = usePreview(highlighted?.name ?? null, data, config.preview);
 
   // Borders take two rows, the footer one.
@@ -610,7 +579,6 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
                       key={match.session.name}
                       match={match}
                       sortKey={sortKey}
-                      hotkey={hotkeys.get(match.session.name)}
                       selected={offset + i === listIndex}
                     />
                   ))
@@ -622,7 +590,6 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
                       row={row}
                       expanded={expanded}
                       current={data.current}
-                      hotkey={row.node.kind === "session" ? hotkeys.get(row.node.session.name) : undefined}
                       selected={offset + i === treeIndex}
                       headings={view === "contexts"}
                     />
@@ -765,20 +732,13 @@ function useNameColor(agent: tmux.Agent | null, fallback?: string): string | und
   return agent && states[agent.state].colorName ? states[agent.state].color : fallback;
 }
 
-/** Fixed-width `(k) ` column, blank for rows without a key. */
-function HotkeyLabel({ hotkey }: { hotkey: string | undefined }) {
-  return <span fg={useConfig().theme.dim}>{hotkey ? `(${hotkey}) ` : "    "}</span>;
-}
-
 function ListRow({
   match,
   sortKey,
-  hotkey,
   selected,
 }: {
   match: Match<tmux.Session>;
   sortKey: SortKey;
-  hotkey: string | undefined;
   selected: boolean;
 }) {
   const { theme } = useConfig();
@@ -788,7 +748,6 @@ function ListRow({
     <box flexDirection="row" height={1} backgroundColor={selected ? theme.selectedBg : undefined}>
       <text flexGrow={1} wrapMode="none" truncate>
         <span fg={selected ? theme.accent : undefined}>{selected ? "▌" : " "}</span>
-        <HotkeyLabel hotkey={hotkey} />
         <span fg={useNameColor(session.agent)}>
           {[...session.name].map((ch, i) =>
             positions.has(i) ? (
@@ -813,14 +772,12 @@ function TreeRow({
   row,
   expanded,
   current,
-  hotkey,
   selected,
   headings = false,
 }: {
   row: Row;
   expanded: ReadonlySet<string>;
   current: string | null;
-  hotkey: string | undefined;
   selected: boolean;
   /** Groups are context headings: they show their rolled-up state and running count, folded or not. */
   headings?: boolean;
@@ -840,7 +797,6 @@ function TreeRow({
       <box flexDirection="row" height={1} backgroundColor={bg}>
         <text flexGrow={1} wrapMode="none" truncate>
           {marker}
-          <HotkeyLabel hotkey={undefined} />
           {indent}
           <span fg={theme.accent}>{open ? "▾ " : "▸ "}</span>
           <strong>
@@ -858,7 +814,6 @@ function TreeRow({
     <box flexDirection="row" height={1} backgroundColor={bg}>
       <text flexGrow={1} wrapMode="none" truncate>
         {marker}
-        <HotkeyLabel hotkey={hotkey} />
         {indent}
         {"  "}
         <span fg={nameColor}>{node.session.name}</span>

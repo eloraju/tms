@@ -25,12 +25,6 @@ const NAMED_KEYS = new Set([
 export const isSequence = (binding: string) =>
   binding.length > 1 && !binding.includes("+") && !NAMED_KEYS.has(binding);
 
-/** Single printed keys a key map uses, on their own or as the start of a sequence. */
-export function claimedKeys(map: Record<string, string[]>): Set<string> {
-  const keys = Object.values(map).flat();
-  return new Set([...keys.filter(isPrintable), ...keys.filter(isSequence).map((k) => k[0]!)]);
-}
-
 /**
  * Resolves keys to actions, including multi-key sequences like `gg`.
  * Returns the action, or null while a sequence is pending or nothing matched.
