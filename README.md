@@ -119,10 +119,11 @@ input, `enter` switches to the session under the cursor and does nothing on a he
 session from a query stays a feature of the list. The groups view has no search.
 
 Rows follow the sort order that `s` cycles through, as the list does. Under a heading, its own
-sessions come first, sorted as in the list, and then the headings inside it. Sorted by last
-attached or by last activity, sibling headings go by the session under each, at any depth, that
-comes first in that order; sorted by name, they go by their context keys. Sessions that need you
-come first in their context, and a heading holding one goes before its sibling headings; a session that needs you and is in no context still comes after the headings.
+sessions come first, sorted as in the list, and then the headings inside it. Sorted by last attached
+or by last activity, sibling headings go by the session under each, at any depth, that comes first
+in that order; in alphabetical order, they go by their context keys. Sessions that need you come
+first in their context, and a heading holding one goes before its sibling headings; a session that
+needs you and is in no context still comes after the headings.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
 session with no heading. The picker reads the store only when `contexts` is among `views`, so a
