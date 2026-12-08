@@ -1,8 +1,7 @@
 # tms
 
-tmux session picker: sessions under the contexts they belong to, a filterable MRU list and,
-optionally, a view grouped by session-name prefix, all marked with the state of the coding agents
-in each session.
+tmux session picker: sessions under the contexts they belong to and a filterable MRU list, both
+marked with the state of the coding agents in each session.
 TypeScript + OpenTUI (React) on Bun, compiled to a single binary.
 
 ```sh
@@ -23,7 +22,7 @@ See `PLAN.md` for the original behaviour spec.
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
 | `enter` | switch to the session, or fold a group |
 | `/` | search the list or the contexts view; in the list, `enter` with no match creates a session named after the query |
-| `^t` | cycle contexts → list (→ groups) |
+| `^t` | cycle contexts → list |
 | `s` | cycle the sort order |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold groups |
 | `J`/`K` | scroll the preview |
@@ -68,11 +67,10 @@ After changing the schema, `bun run generate` rebuilds the validator (`bun run b
 
 ### Views
 
-`views` picks the views `ctrl+t` cycles through, in order, out of `list`, `groups` and
-`contexts`. The first is the view tms opens in. The default is `contexts`, `list` and `groups`, so
-tms opens in the [contexts view](#contexts-view) and `ctrl+t` flips to the list and back, with
-`groups` left out until prefixes are configured (see below). A config that sets `views` decides for
-itself. This opens in the list and flips between the list and the contexts view:
+`views` picks the views `ctrl+t` cycles through, in order, out of `list` and `contexts`. The first
+is the view tms opens in. The default is `contexts` and `list`, so tms opens in the
+[contexts view](#contexts-view) and `ctrl+t` flips to the list and back. A config that sets `views`
+decides for itself. This opens in the list and flips between the list and the contexts view:
 
 ```json
 { "views": ["list", "contexts"] }
@@ -80,11 +78,11 @@ itself. This opens in the list and flips between the list and the contexts view:
 
 With a single view, `ctrl+t` does nothing and its hint leaves the footer.
 
-To go straight to a view instead of cycling, bind `listView`, `groupsView` or `contextsView`
-under `keys`. They are unbound by default, and a key bound to one is no longer handed out as a jump key:
+To go straight to a view instead of cycling, bind `listView` or `contextsView` under
+`keys`. They are unbound by default, and a key bound to one is no longer handed out as a jump key:
 
 ```json
-{ "keys": { "listView": ["meta+1"], "contextsView": ["meta+2"], "groupsView": ["meta+3"] } }
+{ "keys": { "listView": ["meta+1"], "contextsView": ["meta+2"] } }
 ```
 
 A key for a view that isn't in the cycle does nothing. In the search input, keys that type a
@@ -116,7 +114,7 @@ matches stays with the headings above it; nothing else is shown. Kept headings s
 state and counts as before, and the rows stay in the view's order. While there is a query every kept
 heading is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
-session from a query stays a feature of the list. The groups view has no search.
+session from a query stays a feature of the list.
 
 Rows follow the sort order that `s` cycles through, as the list does. Under a heading, its own
 sessions come first, sorted as in the list, and then the headings inside it. Sorted by last attached
@@ -133,19 +131,6 @@ config without it never touches the store. This opens in the list and keeps the 
 ```json
 { "views": ["list", "contexts"] }
 ```
-
-### Auto-groups
-
-Listing name prefixes brings the view shown as `groups` into the `ctrl+t` cycle (contexts →
-list → groups). It groups sessions by the prefix their name starts with, and sessions matching
-none go under `other`:
-
-```json
-{ "autoGroups": { "prefixes": ["feat-", "review-", "plan-"] } }
-```
-
-`feat-dauntless-jump-plot` is then shown as `dauntless-jump-plot` under `feat`: a group is named
-after its prefix without the trailing punctuation. With several matching prefixes the longest wins.
 
 ### New sessions
 
@@ -426,7 +411,7 @@ Coding agents report their state per tmux pane, and the picker marks sessions wi
 A pane **needs you** when it is waiting or done and not yet seen. The sessions with such a pane
 are pinned on top of the picker, in the order of their most urgent pane: waiting before done, the
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
-and their agent state plays no part in it. In the groups and contexts views the pinned
+and their agent state plays no part in it. In the contexts view the pinned
 sessions come first inside each group, and a group holding one goes before its sibling groups. Jump keys follow
 the same order. While you search, the best match comes first as usual. Selecting a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
