@@ -54,11 +54,7 @@ interface Props {
   onExit: (result: Result) => void;
 }
 
-
 const VIEW_LABELS: Record<ViewName, string> = { list: "list", contexts: "contexts" };
-
-/** The views that take a query: the list filters its rows, the contexts view its tree (see filterTree). */
-const searchable = (view: ViewName) => view === "list" || view === "contexts";
 
 /** The contexts view with a query: its tree is filtered, and every kept heading shown unfolded. */
 const filtering = (ui: Pick<Ui, "view" | "query">) => ui.view === "contexts" && ui.query !== "";
@@ -356,8 +352,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
         if (treeRow.node.kind === "group") return toggle(treeRow.node.id);
         return switchTo(treeRow.node.session.name);
       case "search":
-        if (searchable(s.view)) update({ mode: { kind: "search" } });
-        return;
+        return update({ mode: { kind: "search" } });
       case "sort": {
         const order = config.list.sortOrder;
         return update({ sortKey: order[(order.indexOf(s.sortKey) + 1) % order.length]! });
@@ -405,7 +400,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "quit":
         return onExit(null);
       case "back":
-        if (searchable(s.view) && s.query) return typeQuery("");
+        if (s.query) return typeQuery("");
         return onExit(null);
       case "help":
         return update({ mode: { kind: "help" } });
@@ -968,13 +963,13 @@ function Footer({
       const preview = `${k("previewDown")}/${k("previewUp")} preview`;
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
       const common = `${toggle}${k("sort")} sort · ${preview} · ${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
-      const search = searchable(view) ? `${k("search")} search · ` : "";
+      const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
-      const fold = view === "list" || (view === "contexts" && query) ? "" : `${k("collapse")}/${k("expand")} fold · `;
+      const fold = view === "list" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
       const help = `${k("select")} switch · ${search}${fold}${common}`;
       return (
         <text height={1} wrapMode="none" truncate>
-          {searchable(view) && query ? (
+          {query ? (
             <>
               <span fg={theme.accent}> /</span>
               {query}
