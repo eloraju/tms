@@ -132,7 +132,7 @@ describe("contextTree", () => {
     );
   });
 
-  test("names are ordered alphabetically, not with every capital first", () => {
+  test("context keys and members are ordered alphabetically, not with every capital first", () => {
     const tree = contextTree(
       [context(1, null, "Zeta"), context(2, null, "arrakis"), context(3, null, "Caladan")],
       [
@@ -145,7 +145,7 @@ describe("contextTree", () => {
     expect(tree[1]!.members.map((member) => member.name)).toEqual(["impl-quotas", "Review-quotas"]);
   });
 
-  test("names are compared exactly: two top-level contexts that differ in case are both kept", () => {
+  test("context keys are compared exactly: two top-level contexts that differ in case are both kept", () => {
     const tree = contextTree([context(1, null, "arrakis"), context(2, null, "Arrakis")], [], live());
     expect(tree.map((node) => node.contextKey).sort()).toEqual(["Arrakis", "arrakis"]);
   });
@@ -156,45 +156,69 @@ describe("contextTree", () => {
   });
 });
 
+describe("Scenario: A bad path is refused in terms of context keys", () => {
+  test('"Atreides / / Arrakis" has an empty context key 2', () => {
+    expect(parsePath("Atreides / / Arrakis")).toEqual({
+      problem: 'invalid path "Atreides / / Arrakis": context key 2 is empty',
+    });
+  });
+
+  test('"--top", an empty text and a control character in the first level each name the context key', () => {
+    expect(parsePath("--top")).toEqual({ problem: 'invalid path "--top": context key 1 starts with "--"' });
+    expect(parsePath("")).toEqual({ problem: 'invalid path "": no context keys' });
+    expect(parsePath("Atre\u0007ides / Arrakis")).toEqual({
+      problem: 'invalid path "Atre\\u{7}ides / Arrakis": context key 1 contains a control or invisible character',
+    });
+  });
+
+  test("no refusal speaks of a name", () => {
+    for (const text of ["Atreides / / Arrakis", "--top", "", "/", "Atre\u0007ides", "Atreides / Arra\u200bkis"]) {
+      const parsed = parsePath(text);
+      expect("problem" in parsed && parsed.problem).toMatch(/context key/);
+      expect("problem" in parsed && parsed.problem).not.toMatch(/\bnames?\b/);
+    }
+  });
+});
+
 describe("parsePath", () => {
-  test("splits on / and trims each name, so spacing around / does not matter", () => {
+  test("splits on / and trims each context key, so spacing around / does not matter", () => {
     expect(parsePath("Atreides / Arrakis / Spice quotas")).toEqual({ contextKeys: ["Atreides", "Arrakis", "Spice quotas"] });
     expect(parsePath("Atreides/Arrakis/Spice quotas")).toEqual({ contextKeys: ["Atreides", "Arrakis", "Spice quotas"] });
     expect(parsePath("  Caladan  ")).toEqual({ contextKeys: ["Caladan"] });
   });
 
-  test("spaces inside a name are kept", () => {
+  test("spaces inside a context key are kept", () => {
     expect(parsePath("House  Atreides")).toEqual({ contextKeys: ["House  Atreides"] });
   });
 
-  test('a name that starts with "--" is a problem, so no context looks like a flag', () => {
-    expect(parsePath("--top")).toEqual({ problem: 'invalid path "--top": name 1 starts with "--"' });
-    expect(parsePath("Atreides / --json")).toEqual({ problem: 'invalid path "Atreides / --json": name 2 starts with "--"' });
+  test('a context key that starts with "--" is a problem, so no context looks like a flag', () => {
+    expect(parsePath("--top")).toEqual({ problem: 'invalid path "--top": context key 1 starts with "--"' });
+    expect(parsePath("Atreides / --json")).toEqual({ problem: 'invalid path "Atreides / --json": context key 2 starts with "--"' });
     expect(parsePath("Atreides / -x / a--b")).toEqual({ contextKeys: ["Atreides", "-x", "a--b"] });
   });
 
-  test("a path with an empty name is a problem that says which name is empty", () => {
+  test("a path with an empty context key is a problem that says which one is empty", () => {
     for (const text of ["Atreides / / Spice quotas", "Atreides//Spice quotas", "/Atreides", "Atreides /", "Atreides / \t "]) {
       const parsed = parsePath(text);
       expect({ text, problem: "problem" in parsed && parsed.problem }).toEqual({
         text,
-        problem: expect.stringMatching(/name \d is empty$/),
+        problem: expect.stringMatching(/context key \d is empty$/),
       });
     }
     expect(parsePath("Atreides / / Spice quotas")).toEqual({
-      problem: 'invalid path "Atreides / / Spice quotas": name 2 is empty',
+      problem: 'invalid path "Atreides / / Spice quotas": context key 2 is empty',
     });
   });
 
-  test("a path with no names is a problem", () => {
+  test("a path with no context keys is a problem", () => {
     for (const text of ["", "   ", "/"]) expect("problem" in parsePath(text)).toBe(true);
-    expect(parsePath("")).toEqual({ problem: 'invalid path "": no names' });
+    expect(parsePath("")).toEqual({ problem: 'invalid path "": no context keys' });
   });
 
-  test("a name with a control character is a problem", () => {
+  test("a context key with a control character is a problem", () => {
     const parsed = parsePath("Atreides / Spice\nquotas");
     expect(parsed).toEqual({
-      problem: 'invalid path "Atreides / Spice\\u{a}quotas": name 2 contains a control or invisible character',
+      problem: 'invalid path "Atreides / Spice\\u{a}quotas": context key 2 contains a control or invisible character',
     });
   });
 
@@ -208,7 +232,7 @@ describe("parsePath", () => {
   test("the message escapes what it refused, so it prints as one plain line", () => {
     const parsed = parsePath("Arra\u202ekis / \u200b");
     const problem = "problem" in parsed ? parsed.problem : "";
-    expect(problem).toBe('invalid path "Arra\\u{202e}kis / \\u{200b}": name 1 contains a control or invisible character');
+    expect(problem).toBe('invalid path "Arra\\u{202e}kis / \\u{200b}": context key 1 contains a control or invisible character');
     expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(problem)).toBe(false);
   });
 });
@@ -245,7 +269,7 @@ describe("Scenario: A member's path runs from the top-level context down", () =>
 });
 
 describe("contextPaths", () => {
-  test("a member of a top-level context has a one-name path", () => {
+  test("a member of a top-level context has a path of one context key", () => {
     expect(contextPaths(CONTEXTS, [{ tmsId: "bbb", contextId: 1 }]).pathOf.get("bbb")).toEqual(["Atreides"]);
   });
 
@@ -396,7 +420,7 @@ describe("historyEntries", () => {
     expect(historyEntries(HISTORY_CONTEXTS, [], ["Atreides"])).toEqual([]);
   });
 
-  test("names match exactly, as the store matches them", () => {
+  test("context keys match exactly, as the store matches them", () => {
     expect(historyEntries(HISTORY_CONTEXTS, [], ["atreides"])).toBeNull();
   });
 

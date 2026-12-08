@@ -162,13 +162,13 @@ describe.skipIf(!hasTmux)("tms context adopt", () => {
   const storeOf = (stateHome: string) => join(stateHome, "tms", "tms.db");
 
   describe("Scenario: Bad input is refused and changes nothing", () => {
-    test("an empty name in the path: exits 1 with a message about the empty name, and creates no store", async () => {
+    test("an empty context key in the path: exits 1 with a message about the empty context key, and creates no store", async () => {
       const tms = cli(server, { session: "scratch" });
       const ran = await tms("context", "adopt", "Atreides / / Spice quotas");
       expect(ran).toEqual({
         exitCode: 1,
         stdout: "",
-        stderr: 'tms: invalid path "Atreides / / Spice quotas": name 2 is empty\n',
+        stderr: 'tms: invalid path "Atreides / / Spice quotas": context key 2 is empty\n',
       });
       expect(existsSync(storeOf(tms.stateHome))).toBe(false);
     });

@@ -705,7 +705,7 @@ describe.skipIf(!hasTmux)("tms context clear archived", () => {
       expect(await admin("context", "clear", "archived", "Atreides / / Caladan")).toEqual({
         exitCode: 1,
         stdout: "",
-        stderr: 'tms: invalid path "Atreides / / Caladan": name 2 is empty\n',
+        stderr: 'tms: invalid path "Atreides / / Caladan": context key 2 is empty\n',
       });
     });
 
