@@ -11,7 +11,6 @@ import {
   loadConfig,
   parseConfig,
   stateDir,
-  viewCycle,
   viewForAction,
 } from "../src/config";
 import { helpSections, keyLabel } from "../src/help";
@@ -26,7 +25,7 @@ describe("parseConfig", () => {
     expect(config.newSession.directory).toBe(HOME);
     expect(config.keys.down).toEqual(["j", "down", "ctrl+n"]);
     expect(config.list.sortOrder[0]).toBe("lastAttached");
-    expect(config.views).toEqual(["contexts", "list", "groups"]);
+    expect(config.views).toEqual(["contexts", "list"]);
     expect(config.agent.resolvers).toEqual({});
     expect(config.agent.states.waiting).toEqual({
       icon: "!",
@@ -104,7 +103,7 @@ describe("parseConfig", () => {
   });
 
   test("views: unknown names, duplicates and an empty list are errors", () => {
-    expect(parse({ views: ["list", "folders"] }).warning).toContain('/views/1: must be one of "list", "groups", "contexts"');
+    expect(parse({ views: ["list", "folders"] }).warning).toContain('/views/1: must be one of "list", "contexts"');
     expect(parse({ views: ["list", "list"] }).warning).toContain("/views: must NOT have duplicate items");
     expect(parse({ views: [] }).warning).toContain("/views: must NOT have fewer than 1 items");
   });
@@ -112,7 +111,7 @@ describe("parseConfig", () => {
   test("views: a config that names the tree view gets the defaults, and the warning lists the views that exist", () => {
     const { config, warning } = parse({ views: ["tree", "list"] });
     expect(config).toEqual(parseConfig(null, "/cfg.json").config);
-    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "groups", "contexts"; using defaults');
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "contexts"; using defaults');
     expect(warning).not.toContain('"tree"');
   });
 
@@ -129,12 +128,21 @@ describe("parseConfig", () => {
     expect(parse({ keys: { warp: ["w"] } }).warning).toBe('config /cfg.json has errors: /keys: unknown key "warp"; using defaults');
   });
 
-  test("views: groups listed without prefixes is an error, but the default isn't", () => {
+  test("views: a config that names the groups view gets the defaults, and the warning lists the views that exist", () => {
     const { config, warning } = parse({ views: ["groups", "list"] });
-    expect(warning).toContain('/views: "groups" needs autoGroups.prefixes');
-    expect(config.views).toEqual(["contexts", "list", "groups"]);
-    expect(parse({}).warning).toBeNull();
-    expect(parse({ views: ["groups"], autoGroups: { prefixes: ["feat-"] } }).warning).toBeNull();
+    expect(config).toEqual(parseConfig(null, "/cfg.json").config);
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "contexts"; using defaults');
+    expect(warning).not.toContain("prefixes");
+  });
+
+  test("the auto-groups settings and binding are unknown keys, quoted from the file", () => {
+    const defaults = parseConfig(null, "/cfg.json").config;
+    const prefixes = parse({ autoGroups: { prefixes: ["feat-"] } });
+    expect(prefixes.config).toEqual(defaults);
+    expect(prefixes.warning).toBe('config /cfg.json has errors: /: unknown key "autoGroups"; using defaults');
+    const key = parse({ keys: { groupsView: ["3"] } });
+    expect(key.config).toEqual(defaults);
+    expect(key.warning).toBe('config /cfg.json has errors: /keys: unknown key "groupsView"; using defaults');
   });
 
   test("newSession: key and options default", () => {
@@ -245,31 +253,14 @@ describe("tms -C", () => {
   });
 });
 
-describe("viewCycle", () => {
-  test("by default contexts and list, with groups once prefixes are listed", () => {
-    expect(viewCycle(parse({}).config)).toEqual(["contexts", "list"]);
-    expect(viewCycle(parse({ autoGroups: { prefixes: ["feat-", "review-"] } }).config)).toEqual([
-      "contexts",
-      "list",
-      "groups",
-    ]);
+describe("views", () => {
+  test("by default the contexts view, then the list", () => {
+    expect(parseConfig(null, "/cfg.json").config.views).toEqual(["contexts", "list"]);
   });
 
-  test("with no config file the cycle starts in the contexts view, then the list", () => {
-    expect(viewCycle(parseConfig(null, "/cfg.json").config)).toEqual(["contexts", "list"]);
-  });
-
-  test("a config that puts the list first opens in the list", () => {
-    expect(viewCycle(parse({ views: ["list", "contexts"] }).config)).toEqual(["list", "contexts"]);
-  });
-
-  test("an explicit list comes through in its order", () => {
-    expect(viewCycle(parse({ views: ["list", "contexts"] }).config)).toEqual(["list", "contexts"]);
-    expect(viewCycle(parse({ views: ["list"] }).config)).toEqual(["list"]);
-    expect(viewCycle(parse({ views: ["groups", "contexts"], autoGroups: { prefixes: ["feat-"] } }).config)).toEqual([
-      "groups",
-      "contexts",
-    ]);
+  test("every view listed is in the cycle, in its order", () => {
+    expect(parse({ views: ["list", "contexts"] }).config.views).toEqual(["list", "contexts"]);
+    expect(parse({ views: ["list"] }).config.views).toEqual(["list"]);
   });
 });
 
@@ -277,7 +268,7 @@ describe("the contexts view", () => {
   test("a config naming it, with a key for it, is accepted", () => {
     const { config, warning } = parse({ views: ["contexts", "list"], keys: { contextsView: ["4"] } });
     expect(warning).toBeNull();
-    expect(viewCycle(config)).toEqual(["contexts", "list"]);
+    expect(config.views).toEqual(["contexts", "list"]);
     expect(viewForAction(config, "contextsView")).toBe("contexts");
   });
 
@@ -291,14 +282,12 @@ describe("the contexts view", () => {
 
 describe("viewForAction", () => {
   test("each view action leads to its view", () => {
-    const { config } = parse({ autoGroups: { prefixes: ["feat-"] } });
+    const { config } = parse({});
     expect(viewForAction(config, "listView")).toBe("list");
     expect(viewForAction(config, "contextsView")).toBe("contexts");
-    expect(viewForAction(config, "groupsView")).toBe("groups");
   });
 
   test("nowhere for views out of the cycle, or other actions", () => {
-    expect(viewForAction(parse({}).config, "groupsView")).toBeNull();
     expect(viewForAction(parse({ views: ["contexts"] }).config, "listView")).toBeNull();
     expect(viewForAction(parse({ views: ["list"] }).config, "contextsView")).toBeNull();
     expect(viewForAction(parse({}).config, "toggleView")).toBeNull();
@@ -320,7 +309,7 @@ describe("hotkeysFor", () => {
   });
 
   test("skips keys bound to view actions", () => {
-    const { config } = parse({ keys: { listView: ["1"], groupsView: ["meta+3"] } });
+    const { config } = parse({ keys: { listView: ["1"] } });
     expect(hotkeysFor(config).join("")).toBe("023456789wetyuiopadf");
   });
 
@@ -368,10 +357,9 @@ describe("helpSections", () => {
   test("view actions are unbound by default and shown once bound to a view in the cycle", () => {
     const labels = (config: unknown) => find(config, "views")!.entries.map((e) => e.label);
     expect(labels({})).not.toContain("list view");
-    const keys = { listView: ["1"], contextsView: ["meta+2"], groupsView: ["meta+3"] };
+    const keys = { listView: ["1"], contextsView: ["meta+2"] };
     expect(labels({ keys })).toEqual(expect.arrayContaining(["list view", "contexts view"]));
-    expect(labels({ keys })).not.toContain("groups view");
-    expect(labels({ keys, autoGroups: { prefixes: ["feat-"] } })).toContain("groups view");
+    expect(labels({ keys, views: ["list"] })).not.toContain("contexts view");
   });
 
   test("while searching, only view keys that don't type a character are listed", () => {

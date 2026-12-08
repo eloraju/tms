@@ -95,7 +95,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     // Each name is quoted as the schema quotes any other unknown name, and nothing more is said of a tree view.
     expect(footer).toContain('/: unknown key "tree"');
     expect(footer).toContain('/keys: unknown key "treeView"');
-    expect(footer).toContain('/views/0: must be one of "list", "groups", "contexts"');
+    expect(footer).toContain('/views/0: must be one of "list", "contexts"');
     expect(footer).not.toMatch(/tree view/i);
   });
 
