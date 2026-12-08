@@ -7,8 +7,6 @@ import { addTasks, moreUrgent, type Agent, type Session, type TaskCount } from "
 export interface GroupedSession extends Session {
   /** Tree path: the headings the session sits under, outermost first. */
   group: string[];
-  /** Name shown in the tree, when it isn't the session name. */
-  label?: string;
 }
 
 export interface GroupNode {

@@ -3,7 +3,7 @@ import { createRoot } from "@opentui/react";
 import { existsSync } from "node:fs";
 import { App, type Data, type Result } from "./app";
 import { rebuildStatus, statusToWrite } from "./commands/agent/summary";
-import { getConfig, viewCycle, type Config } from "./config";
+import { getConfig, type Config } from "./config";
 import { contextPaths, withContexts, type ContextPaths } from "./contexts";
 import { storePath } from "./store/path";
 import * as tmux from "./tmux";
@@ -50,7 +50,7 @@ export async function read(
   config: Config,
   sources: Sources = SOURCES,
 ): Promise<{ data: Data; status: string; problem: string | null }> {
-  const wanted = viewCycle(config).includes("contexts");
+  const wanted = config.views.includes("contexts");
   const [{ sessions, current, status }, { paths, problem }] = await Promise.all([
     sources.snapshot(config.agent.ignoreWhenPaneRuns),
     wanted ? sources.contextPaths() : { paths: NO_CONTEXTS, problem: null },

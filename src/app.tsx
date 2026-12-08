@@ -7,7 +7,6 @@ import {
   SEARCH_KEYS,
   SORT_LABELS,
   VIEW_ACTIONS,
-  viewCycle,
   viewForAction,
   type Action,
   type Config,
@@ -17,7 +16,6 @@ import {
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
-import { autoGrouped } from "./auto-groups";
 import { landingPane, needsMe, pinOrder, type NeedyPane, type Pins } from "./needs";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
 import * as tmux from "./tmux";
@@ -65,11 +63,10 @@ interface Props {
   onExit: (result: Result) => void;
 }
 
-/** `autoGroups` groups sessions by name prefix; the config names it `groups`. */
 type View = "list" | TreeView;
 
-const VIEW_LABELS: Record<View, string> = { list: "list", autoGroups: "groups", contexts: "contexts" };
-const VIEW_OF: Record<ViewName, View> = { list: "list", groups: "autoGroups", contexts: "contexts" };
+const VIEW_LABELS: Record<View, string> = { list: "list", contexts: "contexts" };
+const VIEW_OF: Record<ViewName, View> = { list: "list", contexts: "contexts" };
 
 /**
  * The tree state a view uses. The list has none of its own, so it gets the contexts view's. Nothing
@@ -87,7 +84,7 @@ const searchable = (view: View) => view === "list" || view === "contexts";
 const filtering = (ui: Pick<Ui, "view" | "query">) => ui.view === "contexts" && ui.query !== "";
 
 /** What `toggleView` cycles through; the first is the view tms opens in. */
-const viewsFor = (config: Config): View[] => viewCycle(config).map((name) => VIEW_OF[name]);
+const viewsFor = (config: Config): View[] => config.views.map((name) => VIEW_OF[name]);
 type Mode =
   | { kind: "nav" }
   | { kind: "search" }
@@ -229,12 +226,6 @@ function needyFor(data: Data, config: Config): NeedyPane[] | null {
   return config.list.pinNeedsMe ? needsOf(data).needy : null;
 }
 
-/** Sessions in the auto-groups view: one level, a group per prefix plus `other`, always shown as groups. */
-function buildAutoGroupTree(data: Data, sortKey: SortKey, config: Config): GroupNode {
-  const sessions = data.sessions.map((s) => autoGrouped(s, config.autoGroups.prefixes));
-  return buildTree(sessions, sortKey, { pins: pinsFor(data, config) });
-}
-
 /**
  * Sessions under the contexts they are members of, each heading kept even with one member, and the
  * sessions in no context after the headings.
@@ -251,8 +242,6 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
 /** The tree a tree view draws. The one place that tells the tree views apart by name. */
 function buildTreeView(view: TreeView, data: Data, sortKey: SortKey, config: Config): GroupNode {
   switch (view) {
-    case "autoGroups":
-      return buildAutoGroupTree(data, sortKey, config);
     case "contexts":
       return buildContextTree(data, sortKey, config);
   }
@@ -438,7 +427,6 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "toggleView":
         return showView(nextView(s.view));
       case "listView":
-      case "groupsView":
       case "contextsView": {
         const view = viewForAction(config, action);
         if (view) showView(VIEW_OF[view]);
@@ -873,7 +861,7 @@ function TreeRow({
         <HotkeyLabel hotkey={hotkey} />
         {indent}
         {"  "}
-        <span fg={nameColor}>{node.session.label ?? node.session.name}</span>
+        <span fg={nameColor}>{node.session.name}</span>
         {isCurrent ? <span fg={theme.dim}> (current)</span> : ""}
       </text>
       <StatusColumn agent={agent} headings={headings} />

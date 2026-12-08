@@ -12,8 +12,8 @@ export const expandHome = (path: string) => path.replace(/^~(?=$|\/)/, HOME);
 
 export type SortKey = "lastAttached" | "activity" | "name";
 
-/** A view as named in the config: `groups` is the auto-groups view. */
-export type ViewName = "list" | "groups" | "contexts";
+/** A view as named in the config. */
+export type ViewName = "list" | "contexts";
 
 export const SORT_LABELS: Record<SortKey, string> = {
   lastAttached: "last attached",
@@ -37,7 +37,6 @@ export type Action =
   | "sort"
   | "toggleView"
   | "listView"
-  | "groupsView"
   | "contextsView"
   | "collapse"
   | "expand"
@@ -73,7 +72,6 @@ export interface Resolver {
 export interface Config {
   views: ViewName[];
   list: { sortOrder: SortKey[]; excludeCurrentSession: boolean; pinNeedsMe: boolean };
-  autoGroups: { prefixes: string[] };
   statusBar: { enabled: boolean; format: string };
   newSession: { directory: string; startIn: "default" | "highlighted"; switch: boolean };
   preview: { debounceMs: number; historyLines: number; scrollLines: number };
@@ -152,18 +150,7 @@ export function parseConfig(text: string | null, path: string): LoadedConfig {
   // The validator fills defaults in place, so it gets its own copy.
   const config = structuredClone(raw);
   if (!validate(config)) return fallback(path, describeErrors(validate.errors ?? []));
-  const problem = crossCheck(raw, config as Config);
-  if (problem) return fallback(path, `has errors: ${problem}`);
   return { config: finish(config as Config), path, warning: null };
-}
-
-/** What the schema can't say: `groups` listed in `views` needs prefixes. Only an explicit `views` counts. */
-function crossCheck(raw: unknown, config: Config): string | null {
-  const explicit = typeof raw === "object" && raw !== null && "views" in raw;
-  if (explicit && config.views.includes("groups") && config.autoGroups.prefixes.length === 0) {
-    return '/views: "groups" needs autoGroups.prefixes';
-  }
-  return null;
 }
 
 /** Reads and parses the config file. A missing file isn't an error, unless its path was given. */
@@ -235,23 +222,16 @@ function describeErrors(errors: SchemaError[]): string {
   return `has errors: ${shown}${unique.length > 3 ? ` (and ${unique.length - 3} more)` : ""}`;
 }
 
-/** The views `toggleView` cycles through: `views`, less `groups` while no prefixes are configured. */
-export function viewCycle(config: Config): ViewName[] {
-  if (config.autoGroups.prefixes.length > 0) return config.views;
-  return config.views.filter((v) => v !== "groups");
-}
-
 /** The action that goes straight to each view. */
 export const VIEW_ACTIONS = {
   list: "listView",
-  groups: "groupsView",
   contexts: "contextsView",
 } as const satisfies Record<ViewName, Action>;
 
-/** Where an action that goes straight to a view leads: null for other actions and views out of the cycle. */
+/** Where an action that goes straight to a view leads: null for other actions and views not in `views`. */
 export function viewForAction(config: Config, action: Action): ViewName | null {
   const view = (Object.keys(VIEW_ACTIONS) as ViewName[]).find((v) => VIEW_ACTIONS[v] === action);
-  return view && viewCycle(config).includes(view) ? view : null;
+  return view && config.views.includes(view) ? view : null;
 }
 
 /**

@@ -16,8 +16,8 @@
       "items": { "$ref": "#/$defs/viewName" },
       "minItems": 1,
       "uniqueItems": true,
-      "default": ["contexts", "list", "groups"],
-      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list` and `groups`. `groups` (the auto-groups view) is left out of the cycle while `autoGroups.prefixes` is empty."
+      "default": ["contexts", "list"],
+      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list`."
     },
 
     "list": {
@@ -62,22 +62,6 @@
           "type": "string",
           "default": "{waiting} {done}",
           "description": "`{waiting}`, `{done}`, `{running}` and `{idle}` become the state's icon and pane count in its colour from `agent.states`, or nothing when the count is zero. `{next}` is the session `tms next` would go to. Other text, tmux markup included, is kept. Runs of spaces collapse and the ends are trimmed."
-        }
-      }
-    },
-
-    "autoGroups": {
-      "type": "object",
-      "default": {},
-      "description": "The auto-groups view: sessions grouped by the prefix their name starts with, such as `feat-` in `feat-dauntless-jump-plot`. Shown as `groups`, it is in the `views` cycle once `prefixes` lists one.",
-      "additionalProperties": false,
-      "properties": {
-        "prefixes": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 },
-          "uniqueItems": true,
-          "default": [],
-          "description": "Name prefixes that each get a group, written as they appear in the name (`feat-`, `review-`). The group is named after the prefix without its trailing punctuation (`feat`), and the prefix is left off the session names inside it. With several matches the longest prefix wins. Sessions matching none go under `other`."
         }
       }
     },
@@ -151,11 +135,6 @@
           "$ref": "#/$defs/keyList",
           "default": [],
           "description": "Goes straight to the list view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
-        },
-        "groupsView": {
-          "$ref": "#/$defs/keyList",
-          "default": [],
-          "description": "Goes straight to the auto-groups view. Does nothing while the view is out of `views` or `autoGroups.prefixes` is empty. Outside the search input only, unless the key isn't a printed character."
         },
         "contextsView": {
           "$ref": "#/$defs/keyList",
@@ -302,7 +281,7 @@
       "enum": ["lastAttached", "activity", "name"]
     },
     "viewName": {
-      "enum": ["list", "groups", "contexts"]
+      "enum": ["list", "contexts"]
     },
     "keyList": {
       "type": "array",
