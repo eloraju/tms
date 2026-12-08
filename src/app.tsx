@@ -367,7 +367,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
 
   const handleNav = (key: string) => {
     const action = keymap(key);
-    // A key bound to no action does nothing.
+    // Nothing to do: the key is bound to no action, or starts a sequence still pending.
     if (!action) return;
     const s = uiRef.current;
     const { treeRow, highlighted, rows, treeIndex, expanded } = derive(s);
