@@ -281,7 +281,7 @@
         "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
         "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
         "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },
-        "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name, in every view." },
+        "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name in the contexts and groups views." },
         "error": { "$ref": "#/$defs/color", "default": "#f7768e", "description": "Error and kill-confirm messages." }
       }
     }

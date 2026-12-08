@@ -1,6 +1,6 @@
 import { ancestorsOf, groupIds, sessionId, type GroupNode } from "./tree";
 
-/** The picker's tree-like views. A view added here gets its own fold state and cursor. */
+/** The picker's tree-like views. A view added here gets its own fold state and cursor, which the list borrows from `contexts`. */
 export const TREE_VIEWS = ["autoGroups", "contexts"] as const;
 export type TreeView = (typeof TREE_VIEWS)[number];
 
