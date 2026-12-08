@@ -1,13 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import { groupPath } from "../src/group";
 import { ancestorsOf, buildTree, filterTree, firstSession, groupId, groupIds, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
-import { PATHS, REPOS, session } from "./fixtures";
+import { session } from "./fixtures";
 
-const opts = { reposRoot: REPOS, skipDirs: ["clients", "projects"] };
+const DEV = ["atreides", "atreides-development-environment"];
+const NEXT = [...DEV, "atreides-next"];
+
+/** The heading each session sits under; `dotfiles` sits at the top level. */
+const GROUPS: Record<string, string[]> = {
+  "atreides-development-environment": DEV,
+  main: NEXT,
+  "chore-0412-stillsuit-recycler-cleanup": NEXT,
+  "review-0388-crawl-floor-three-loot": NEXT,
+  "review-design-system-8-house-mars-sigils": DEV,
+  dotfiles: [],
+  "sun-eater-main": ["sun-eater"],
+};
 
 function grouped(name: string, lastAttached: number, waiting = false): GroupedSession {
   const s = session(name, lastAttached, { agent: waiting ? { state: "waiting", since: 0, tasks: null } : null });
-  return { ...s, group: groupPath(PATHS[name]!.path, PATHS[name]!.root, opts) };
+  return { ...s, group: GROUPS[name]! };
 }
 
 const sessions = [
@@ -19,9 +30,6 @@ const sessions = [
   grouped("dotfiles", 800),
   grouped("sun-eater-main", 500),
 ];
-
-const DEV = ["atreides", "atreides-development-environment"];
-const NEXT = [...DEV, "atreides-next"];
 
 /** Renders rows like the picker does, minus colours. */
 function render(rows: Row[], expanded: Set<string>): string[] {
@@ -61,19 +69,6 @@ describe("tree", () => {
       "        review-0388-crawl-floor-three-loot !",
       "        chore-0412-stillsuit-recycler-cleanup",
       "▸ sun-eater (1)",
-    ]);
-  });
-
-  test("a group holding one session is replaced by it, once", () => {
-    // sun-eater/howling-dark/sun-eater-main: howling-dark goes, sun-eater stays even though it's
-    // left with one session.
-    const expanded = new Set(ancestorsOf(tree, "sun-eater-main"));
-    expect([...expanded]).toEqual([groupId(["sun-eater"])]);
-    expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
-      "▸ atreides (5) !",
-      "▾ sun-eater",
-      "    sun-eater-main",
     ]);
   });
 
@@ -252,7 +247,7 @@ describe("contexts tree options", () => {
     group,
   });
   const contextSessions = [ctx("scratch", [], 900), ctx("impl-quotas", ["Atreides", "Arrakis"], 100)];
-  const contextOpts = { inlineSingleSessionGroups: false, looseSessionsLast: true } as const;
+  const contextOpts = { looseSessionsLast: true } as const;
 
   test("sessions in no context come after the groups at the root", () => {
     const tree = buildTree(contextSessions, "lastAttached", contextOpts);
@@ -295,7 +290,7 @@ describe("running subagents", () => {
     ...session(name, 100, { agent: { state: "running", since: 1, tasks } }),
     group,
   });
-  const contextOpts = { inlineSingleSessionGroups: false, looseSessionsLast: true } as const;
+  const contextOpts = { looseSessionsLast: true } as const;
   const find = (group: GroupNode, ...path: string[]) => {
     let node: GroupNode = group;
     for (let i = 1; i <= path.length; i++) node = node.children.find((c) => c.id === groupId(path.slice(0, i))) as GroupNode;
@@ -336,7 +331,7 @@ describe("filterTree", () => {
       at("scratch", [], 400),
     ],
     "lastAttached",
-    { inlineSingleSessionGroups: false, looseSessionsLast: true },
+    { looseSessionsLast: true },
   );
   /** Every row, as an indented name, with every heading unfolded. */
   const names = (root: GroupNode) => {

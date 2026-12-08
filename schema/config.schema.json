@@ -16,39 +16,8 @@
       "items": { "$ref": "#/$defs/viewName" },
       "minItems": 1,
       "uniqueItems": true,
-      "default": ["contexts", "list", "tree", "groups"],
-      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list`, `tree` and `groups`. `groups` (the auto-groups view) is left out of the cycle while `autoGroups.prefixes` is empty."
-    },
-
-    "tree": {
-      "type": "object",
-      "default": {},
-      "description": "How sessions are grouped into the tree view.",
-      "additionalProperties": false,
-      "properties": {
-        "reposRoot": {
-          "$ref": "#/$defs/path",
-          "default": "~/repos",
-          "description": "Directory the tree is built under. Sessions outside it go under a `~` group."
-        },
-        "skipDirs": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 },
-          "uniqueItems": true,
-          "default": ["clients", "projects"],
-          "description": "Path segments under reposRoot dropped from the tree."
-        },
-        "foldWorktrees": {
-          "type": "boolean",
-          "default": true,
-          "description": "Group a git worktree under its main checkout."
-        },
-        "inlineSingleSessionGroups": {
-          "type": "boolean",
-          "default": true,
-          "description": "Replace a group holding exactly one session with that session (once, top-down)."
-        }
-      }
+      "default": ["contexts", "list", "groups"],
+      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list` and `groups`. `groups` (the auto-groups view) is left out of the cycle while `autoGroups.prefixes` is empty."
     },
 
     "list": {
@@ -127,7 +96,7 @@
         "startIn": {
           "enum": ["default", "highlighted"],
           "default": "default",
-          "description": "Where the `newSession` key starts the session: `default` in `directory`; `highlighted` in the highlighted session's path (on a group row, that of the group's first session), falling back to `directory` when nothing is highlighted."
+          "description": "Where the `newSession` key starts the session: `default` in `directory`; `highlighted` in the highlighted session's path (on a heading, that of the first session under it), falling back to `directory` when nothing is highlighted."
         },
         "switch": {
           "type": "boolean",
@@ -183,11 +152,6 @@
           "default": [],
           "description": "Goes straight to the list view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
         },
-        "treeView": {
-          "$ref": "#/$defs/keyList",
-          "default": [],
-          "description": "Goes straight to the tree view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
-        },
         "groupsView": {
           "$ref": "#/$defs/keyList",
           "default": [],
@@ -213,7 +177,7 @@
         "back": {
           "$ref": "#/$defs/keyList",
           "default": ["escape"],
-          "description": "List: clears the filter, or quits when there is none. Tree: quits."
+          "description": "In the list and the contexts view: clears the search, or quits when there is none. In any other view: quits."
         },
         "confirm": {
           "$ref": "#/$defs/keyList",
@@ -317,7 +281,7 @@
         "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
         "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
         "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },
-        "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name in the tree." },
+        "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name, in every view." },
         "error": { "$ref": "#/$defs/color", "default": "#f7768e", "description": "Error and kill-confirm messages." }
       }
     }
@@ -338,7 +302,7 @@
       "enum": ["lastAttached", "activity", "name"]
     },
     "viewName": {
-      "enum": ["list", "tree", "groups", "contexts"]
+      "enum": ["list", "groups", "contexts"]
     },
     "keyList": {
       "type": "array",
@@ -357,7 +321,7 @@
         "color": { "$ref": "#/$defs/color" },
         "bold": { "type": "boolean", "description": "Bold icon." },
         "showAge": { "type": "boolean", "description": "Show how long the state has lasted after the icon (`! 3m`)." },
-        "colorName": { "type": "boolean", "description": "Colour the session name (and a collapsed group's name) with this state's colour." },
+        "colorName": { "type": "boolean", "description": "Colour the session name (and a folded heading's name) with this state's colour." },
         "showTasks": { "type": "boolean", "description": "While child tasks (subagents) run, show how many of them are ready out of the round's total (`⋯ 2/5`)." }
       }
     },

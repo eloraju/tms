@@ -5,7 +5,7 @@ import type { Pins } from "./needs";
 import { addTasks, moreUrgent, type Agent, type Session, type TaskCount } from "./tmux";
 
 export interface GroupedSession extends Session {
-  /** Tree path, from `groupPath`. */
+  /** Tree path: the headings the session sits under, outermost first. */
   group: string[];
   /** Name shown in the tree, when it isn't the session name. */
   label?: string;
@@ -45,7 +45,6 @@ export const groupId = (path: string[]) => `group:${path.join("/")}`;
 export const sessionId = (name: string) => `session:${name}`;
 
 export interface TreeOptions {
-  inlineSingleSessionGroups?: boolean;
   pins?: Pins;
   /** At the root only, sessions come after the groups, pinned or not. */
   looseSessionsLast?: boolean;
@@ -60,7 +59,7 @@ export interface TreeOptions {
 export function buildTree(
   sessions: readonly GroupedSession[],
   sortKey: SortKey,
-  { inlineSingleSessionGroups = true, pins, looseSessionsLast = false, titles }: TreeOptions = {},
+  { pins, looseSessionsLast = false, titles }: TreeOptions = {},
 ): GroupNode {
   const root = newGroup([], "");
   const groups = new Map<string, GroupNode>([[root.id, root]]);
@@ -83,26 +82,11 @@ export function buildTree(
     parent.children.push({ kind: "session", id: sessionId(session.name), session });
   }
 
-  if (inlineSingleSessionGroups) inline(root);
   finish(root, sortKey, pins);
   if (looseSessionsLast) {
     root.children = [...root.children.filter((c) => c.kind === "group"), ...root.children.filter((c) => c.kind === "session")];
   }
   return root;
-}
-
-/**
- * Replaces groups holding just one session with the session, so `own/tms/tms` reads `own/tms`.
- * Top-down and once: a parent left with a single session after this keeps its group.
- */
-function inline(group: GroupNode) {
-  group.children = group.children.map((child) => {
-    if (child.kind === "session") return child;
-    const [only, ...rest] = child.children;
-    if (only?.kind === "session" && rest.length === 0) return only;
-    inline(child);
-    return child;
-  });
 }
 
 function newGroup(path: string[], name: string): GroupNode {

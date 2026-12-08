@@ -1,7 +1,7 @@
 import { ancestorsOf, groupIds, sessionId, type GroupNode } from "./tree";
 
 /** The picker's tree-like views. A view added here gets its own fold state and cursor. */
-export const TREE_VIEWS = ["tree", "autoGroups", "contexts"] as const;
+export const TREE_VIEWS = ["autoGroups", "contexts"] as const;
 export type TreeView = (typeof TREE_VIEWS)[number];
 
 /** Tree views that open with every group unfolded; the others unfold only the current session's branch. */

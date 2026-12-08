@@ -30,7 +30,6 @@ const LABELS: Record<Action, string> = {
   sort: "cycle sort order",
   toggleView: "cycle views",
   listView: "list view",
-  treeView: "tree view",
   groupsView: "groups view",
   contextsView: "contexts view",
   collapse: "fold a group, or go to its parent",
@@ -49,7 +48,7 @@ const LABELS: Record<Action, string> = {
 /** Actions in display order; those in no group aren't shown. */
 const GROUPS: [string, Action[]][] = [
   ["navigation", ["down", "up", "top", "bottom"]],
-  ["views", ["toggleView", "listView", "treeView", "groupsView", "contextsView", "sort", "search", "collapse", "expand"]],
+  ["views", ["toggleView", "listView", "groupsView", "contextsView", "sort", "search", "collapse", "expand"]],
   ["preview", ["previewDown", "previewUp"]],
   ["session", ["select", "newSession", "rename", "kill", "confirm"]],
   ["general", ["help", "back", "quit"]],

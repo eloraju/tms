@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 const server = startServer("tms-picker-contexts");
@@ -258,7 +257,6 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
       .replace(/^ — .*?(\s{2,}|$)/, "")
       .trim();
   };
-  let repos = "";
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -266,16 +264,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   });
 
   beforeAll(async () => {
-    // The tree groups by folder under reposRoot: a real path, since the temp dir is a symlink on macOS.
-    repos = join(realpathSync(rollup.dir), "repos");
-    for (const [name, repo] of [
-      ["impl-quotas", "dune"],
-      ["review-quotas", "dune"],
-      ["caladan-docs", "dune"],
-      ["giedi", "harkonnen"],
-    ] as const) {
-      mkdirSync(join(repos, repo), { recursive: true });
-      rollup.tmux("new-session", "-d", "-s", name, "-c", join(repos, repo), "cat");
+    for (const name of ["impl-quotas", "review-quotas", "caladan-docs", "giedi"]) {
+      rollup.tmux("new-session", "-d", "-s", name, "cat");
     }
     const pane = (name: string) => rollup.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
     for (const [name, path] of [
@@ -299,7 +289,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     ] as const) {
       for (const id of ids) expect((await tms("agent", "task", "start", "--pane", pane(name), "--id", id)).exitCode).toBe(0);
     }
-    await Bun.write(tms.configPath, JSON.stringify({ views: ["contexts", "tree"], tree: { reposRoot: repos } }));
+    await Bun.write(tms.configPath, JSON.stringify({ views: ["contexts", "list"] }));
   });
 
   test("Scenario: A heading shows the most urgent state under it", async () => {
@@ -339,20 +329,4 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     }
   });
 
-  test("Scenario: Only the contexts view shows the state on an unfolded heading", async () => {
-    const p = open();
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
-    expect(await p.shows("Caladan")).toBe(true);
-    expect(status(p.screen(), "Spice quotas")).toMatch(/^!/);
-
-    p.press("C-t");
-    expect(await p.shows("┌─ tree ·")).toBe(true);
-    // The same sessions sit under "dune" in the tree view; unfold it.
-    p.press("j");
-    expect(await p.shows("▌    ▸ dune")).toBe(true);
-    p.press("l");
-    expect(await p.shows("▾ dune")).toBe(true);
-    expect(await p.shows("review-quotas")).toBe(true);
-    expect(status(p.screen(), "dune")).toBe("");
-  });
 });
