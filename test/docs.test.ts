@@ -58,3 +58,28 @@ describe("Scenario: The documentation explains the contexts view on its own", ()
     expect(text).toContain("Rows follow the sort order");
   });
 });
+
+const AUTO_GROUPS_GONE = ["auto-groups", "autoGroups", "groupsView", "groups view"];
+
+describe("Scenario: The README and the schema do not speak of auto-groups", () => {
+  test("none of the auto-groups words are in the README or the schema's descriptions", async () => {
+    const texts = { README: (await readme()).replace(/\s+/g, " "), schema: descriptions(schema).join("\n") };
+    for (const [where, text] of Object.entries(texts)) {
+      for (const word of AUTO_GROUPS_GONE) {
+        const found = text.toLowerCase().includes(word.toLowerCase());
+        expect({ where, word, found }).toEqual({ where, word, found: false });
+      }
+    }
+  });
+
+  test("`groups` is not given as a name for `views`", async () => {
+    const { views } = schema.properties;
+    expect(schema.$defs.viewName.enum).not.toContain("groups");
+    expect(views.default).not.toContain("groups");
+    expect(views.description).not.toContain("`groups`");
+    const viewsSection = await section("### Views");
+    expect(viewsSection).not.toContain("`groups`");
+    expect(viewsSection).not.toContain('"groups"');
+    expect(await readme()).not.toMatch(/→ groups\b/);
+  });
+});
