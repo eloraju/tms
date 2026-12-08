@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import type { Database } from "bun:sqlite";
 import { getConfig } from "../../config";
-import { contextTree, historyEntries, parseDescription, parsePath, renderHistory, renderTree } from "../../contexts";
+import { contextTree, historyEntries, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
 import type { SessionRow } from "../../session-id";
 import * as tmux from "../../tmux";
 import { fail, parseArgs, targetSession } from "../shared";
@@ -36,7 +36,7 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
  */
 export async function context(args: string[]): Promise<boolean> {
   // describe takes no flags, so it reads its arguments before the shared parsing: a text such as
-  // "--json" or "--session=x" is a description like any other.
+  // "--json" or "--session=x" is a title like any other.
   if (args[0] === "describe") return describe(args.slice(1));
   // Only move takes --under and --top, and it reads them itself. No path may start with "--", so
   // to adopt they are refused as paths, and to release and list as extra arguments.
@@ -60,7 +60,7 @@ export async function context(args: string[]): Promise<boolean> {
         (agent) => ({ ...agent, sessionName: session.name }),
       );
       const { adopt } = await import("../../store/contexts");
-      await withStore({ create: true }, (db) => adopt(db, tmsId, parsed.names, Date.now(), running));
+      await withStore({ create: true }, (db) => adopt(db, tmsId, parsed.contextKeys, Date.now(), running));
       return true;
     }
     case "move": {
@@ -81,17 +81,17 @@ export async function context(args: string[]): Promise<boolean> {
       if (under !== undefined) {
         const parsedUnder = parsePath(under);
         if ("problem" in parsedUnder) fail(parsedUnder.problem);
-        destination = parsedUnder.names;
+        destination = parsedUnder.contextKeys;
       }
       const { moveContext } = await import("../../store/contexts");
       // Refused inside withStore, so the ended members it dropped are kept too.
       const { result } = await withStore({ create: false }, (db) => {
-        const refused = moveContext(db, parsed.names, destination, Date.now());
+        const refused = moveContext(db, parsed.contextKeys, destination, Date.now());
         if (refused) refuse(refused.message);
         return true;
       });
       // A missing store holds no contexts, and moving never creates it.
-      if (!result) fail(`no context "${parsed.names.join(" / ")}"`);
+      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
       return true;
     }
     case "clear": {
@@ -112,7 +112,7 @@ export async function context(args: string[]): Promise<boolean> {
         // A missing store holds no contexts, and clearing never creates it.
         const { result = [] } = await withStore({ create: false }, (db) => clearArchived(db, unused));
         if (flags.json) console.log(JSON.stringify({ cleared: result }, null, 2));
-        else if (result.length > 0) console.log(result.map((names) => names.join(" / ")).join("\n"));
+        else if (result.length > 0) console.log(result.map((contextKeys) => contextKeys.join(" / ")).join("\n"));
         return true;
       }
       // Checked before the store is opened, so a refusal changes nothing.
@@ -121,16 +121,16 @@ export async function context(args: string[]): Promise<boolean> {
       const { clearContexts } = await import("../../store/contexts");
       // Refused inside withStore, so the ended members it dropped are kept too.
       const { result } = await withStore({ create: false }, (db) => {
-        const outcome = clearContexts(db, parsed.names, unused);
+        const outcome = clearContexts(db, parsed.contextKeys, unused);
         if ("refused" in outcome) refuse(outcome.message);
         return outcome.cleared;
       });
       // A missing store holds no contexts, and clearing never creates it.
-      if (!result) fail(`no context "${parsed.names.join(" / ")}"`);
+      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
       // console.log, for the reason given under list.
       if (flags.json) console.log(JSON.stringify({ cleared: result }, null, 2));
       // By age, a path may clear nothing, which prints nothing.
-      else if (result.length > 0) console.log(result.map((names) => names.join(" / ")).join("\n"));
+      else if (result.length > 0) console.log(result.map((contextKeys) => contextKeys.join(" / ")).join("\n"));
       return true;
     }
     case "release": {
@@ -153,9 +153,9 @@ export async function context(args: string[]): Promise<boolean> {
       const { readHistory } = await import("../../store/history");
       // Listing never creates the store: a missing one holds no contexts.
       const { result } = await withStore({ create: false }, (db) =>
-        historyEntries(readContexts(db).contexts, readHistory(db), parsed.names),
+        historyEntries(readContexts(db).contexts, readHistory(db), parsed.contextKeys),
       );
-      if (!result) fail(`no context "${parsed.names.join(" / ")}"`);
+      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
       if (flags.json) console.log(JSON.stringify({ entries: result }, null, 2));
       else {
         // console.log, for the reason given under list.
@@ -189,13 +189,13 @@ async function describe(args: string[]): Promise<boolean> {
   // Both are checked before the store is opened, so a refusal changes nothing.
   const parsed = parsePath(args[0]!);
   if ("problem" in parsed) fail(parsed.problem);
-  const text = parseDescription(args[1]!);
+  const text = parseTitle(args[1]!);
   if ("problem" in text) fail(text.problem);
-  const { setDescription } = await import("../../store/contexts");
-  const missing = `no context "${parsed.names.join(" / ")}"`;
+  const { setTitle } = await import("../../store/contexts");
+  const missing = `no context "${parsed.contextKeys.join(" / ")}"`;
   // Refused inside withStore, so the ended members it dropped are kept too.
   const { result } = await withStore({ create: false }, (db) => {
-    if (!setDescription(db, parsed.names, text.description, Date.now())) refuse(missing);
+    if (!setTitle(db, parsed.contextKeys, text.title, Date.now())) refuse(missing);
     return true;
   });
   // A missing store holds no contexts, and describing never creates it.

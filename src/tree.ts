@@ -22,8 +22,8 @@ export interface GroupNode {
   agent: Agent | null;
   /** Subagents still running anywhere below: each session's tasks that are not ready yet. */
   running: number;
-  /** Shown after the name, from `descriptions`. */
-  description?: string;
+  /** Shown after the name, from `titles`. */
+  title?: string;
 }
 
 export interface SessionNode {
@@ -49,8 +49,8 @@ export interface TreeOptions {
   pins?: Pins;
   /** At the root only, sessions come after the groups, pinned or not. */
   looseSessionsLast?: boolean;
-  /** A group's description, by its path joined with "/". */
-  descriptions?: ReadonlyMap<string, string>;
+  /** A group's title, by its path joined with "/". */
+  titles?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -60,7 +60,7 @@ export interface TreeOptions {
 export function buildTree(
   sessions: readonly GroupedSession[],
   sortKey: SortKey,
-  { inlineSingleSessionGroups = true, pins, looseSessionsLast = false, descriptions }: TreeOptions = {},
+  { inlineSingleSessionGroups = true, pins, looseSessionsLast = false, titles }: TreeOptions = {},
 ): GroupNode {
   const root = newGroup([], "");
   const groups = new Map<string, GroupNode>([[root.id, root]]);
@@ -73,8 +73,8 @@ export function buildTree(
       let group = groups.get(id);
       if (!group) {
         group = newGroup(path, path[i - 1]!);
-        const description = descriptions?.get(path.join("/"));
-        if (description !== undefined) group.description = description;
+        const title = titles?.get(path.join("/"));
+        if (title !== undefined) group.title = title;
         groups.set(id, group);
         parent.children.push(group);
       }

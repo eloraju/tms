@@ -7,7 +7,7 @@ import {
   type HistoryEntry,
   type HistoryRow,
   type MemberRow,
-  parseDescription,
+  parseTitle,
   parsePath,
   renderHistory,
   renderTree,
@@ -15,11 +15,11 @@ import {
 } from "../src/contexts";
 import type { SessionRow } from "../src/session-id";
 
-const context = (id: number, parentId: number | null, name: string, description: string | null = null): ContextRow => ({
+const context = (id: number, parentId: number | null, contextKey: string, title: string | null = null): ContextRow => ({
   id,
   parentId,
-  name,
-  description,
+  contextKey,
+  title,
 });
 const live = (...rows: [string, string][]) =>
   new Map<string, SessionRow>(rows.map(([tmsId, name], i) => [tmsId, { id: `$${i + 1}`, name, tmsId }]));
@@ -127,19 +127,19 @@ describe("contextTree", () => {
 
 describe("parsePath", () => {
   test("splits on / and trims each name, so spacing around / does not matter", () => {
-    expect(parsePath("Atreides / Arrakis / Spice quotas")).toEqual({ names: ["Atreides", "Arrakis", "Spice quotas"] });
-    expect(parsePath("Atreides/Arrakis/Spice quotas")).toEqual({ names: ["Atreides", "Arrakis", "Spice quotas"] });
-    expect(parsePath("  Caladan  ")).toEqual({ names: ["Caladan"] });
+    expect(parsePath("Atreides / Arrakis / Spice quotas")).toEqual({ contextKeys: ["Atreides", "Arrakis", "Spice quotas"] });
+    expect(parsePath("Atreides/Arrakis/Spice quotas")).toEqual({ contextKeys: ["Atreides", "Arrakis", "Spice quotas"] });
+    expect(parsePath("  Caladan  ")).toEqual({ contextKeys: ["Caladan"] });
   });
 
   test("spaces inside a name are kept", () => {
-    expect(parsePath("House  Atreides")).toEqual({ names: ["House  Atreides"] });
+    expect(parsePath("House  Atreides")).toEqual({ contextKeys: ["House  Atreides"] });
   });
 
   test('a name that starts with "--" is a problem, so no context looks like a flag', () => {
     expect(parsePath("--top")).toEqual({ problem: 'invalid path "--top": name 1 starts with "--"' });
     expect(parsePath("Atreides / --json")).toEqual({ problem: 'invalid path "Atreides / --json": name 2 starts with "--"' });
-    expect(parsePath("Atreides / -x / a--b")).toEqual({ names: ["Atreides", "-x", "a--b"] });
+    expect(parsePath("Atreides / -x / a--b")).toEqual({ contextKeys: ["Atreides", "-x", "a--b"] });
   });
 
   test("a path with an empty name is a problem that says which name is empty", () => {
@@ -182,18 +182,18 @@ describe("parsePath", () => {
   });
 });
 
-describe("parseDescription", () => {
+describe("parseTitle", () => {
   test("trims the text", () => {
-    expect(parseDescription("  Quota rules for the harvesters ")).toEqual({ description: "Quota rules for the harvesters" });
+    expect(parseTitle("  Quota rules for the harvesters ")).toEqual({ title: "Quota rules for the harvesters" });
   });
 
-  test("an empty or blank text is no description", () => {
-    for (const text of ["", "   "]) expect(parseDescription(text)).toEqual({ description: null });
+  test("an empty or blank text is no title", () => {
+    for (const text of ["", "   "]) expect(parseTitle(text)).toEqual({ title: null });
   });
 
   test("a text with a line break, another control character or an invisible one is a problem", () => {
     for (const bad of ["\n", "\r", "\t", "\u0085", "\u2028", "\u2029", "\u202e", "\u200f", "\u061c", "\u200b"]) {
-      expect({ bad, parsed: parseDescription(`Quota rules${bad}for the harvesters`) }).toEqual({
+      expect({ bad, parsed: parseTitle(`Quota rules${bad}for the harvesters`) }).toEqual({
         bad,
         parsed: { problem: "invalid description: it must be one line, with no control or invisible characters" },
       });
@@ -208,8 +208,8 @@ describe("Scenario: A member's path runs from the top-level context down", () =>
     expect(paths.pathOf.get("aaa")).toEqual(["Atreides", "Arrakis", "Spice quotas"]);
   });
 
-  test("the description is held under Atreides/Arrakis/Spice quotas, and only contexts with one are held", () => {
-    expect([...paths.descriptions]).toEqual([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]);
+  test("the title is held under Atreides/Arrakis/Spice quotas, and only contexts with one are held", () => {
+    expect([...paths.titles]).toEqual([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]);
   });
 });
 
@@ -224,9 +224,9 @@ describe("contextPaths", () => {
     expect(paths.pathOf.has("ccc")).toBe(false);
   });
 
-  test("descriptions are held for contexts with no members too", () => {
+  test("titles are held for contexts with no members too", () => {
     const paths = contextPaths([context(1, null, "Atreides", "The great house"), context(2, 1, "Caladan", "Home")], []);
-    expect(paths.descriptions).toEqual(
+    expect(paths.titles).toEqual(
       new Map([
         ["Atreides", "The great house"],
         ["Atreides/Caladan", "Home"],

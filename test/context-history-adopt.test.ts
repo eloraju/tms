@@ -43,8 +43,8 @@ interface HistoryRow {
 const historyRows = (db: Database) =>
   db
     .query<HistoryRow, []>(
-      `SELECT c.name AS context, h.agent_id AS agentId, h.recorded_at AS recordedAt, h.last_active AS lastActive
-       FROM context_history h JOIN contexts c ON c.id = h.context_id ORDER BY c.name, h.agent_id`,
+      `SELECT c.context_key AS context, h.agent_id AS agentId, h.recorded_at AS recordedAt, h.last_active AS lastActive
+       FROM context_history h JOIN contexts c ON c.id = h.context_id ORDER BY c.context_key, h.agent_id`,
     )
     .all();
 const rowsIn = (db: Database, context: string) => historyRows(db).filter((row) => row.context === context);

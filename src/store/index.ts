@@ -47,6 +47,10 @@ export const MIGRATIONS: readonly string[] = [
      last_active INTEGER,
      PRIMARY KEY (context_id, agent_id)
    );`,
+  // 3: a context's handle is its context key, and its one line its title. The unique index
+  // contexts_path follows the renamed column.
+  `ALTER TABLE contexts RENAME COLUMN name TO context_key;
+   ALTER TABLE contexts RENAME COLUMN description TO title;`,
 ];
 
 export const BUSY_TIMEOUT_MS = 5000;

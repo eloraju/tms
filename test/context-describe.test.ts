@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ContextNode, contextTree, renderTree } from "../src/contexts";
 import { openStore } from "../src/store";
-import { adopt, readContexts, setDescription } from "../src/store/contexts";
+import { adopt, readContexts, setTitle } from "../src/store/contexts";
 import { cli, hasTmux, type Server, startServer } from "./helpers/e2e";
 
 const scratchDirs: string[] = [];
@@ -33,12 +33,12 @@ function descriptions(db: Database): Record<string, string | null> {
   return out;
 }
 const recordedAt = (db: Database, name: string) =>
-  db.query<{ at: number }, [string]>("SELECT recorded_at AS at FROM contexts WHERE name = ?").get(name)!.at;
+  db.query<{ at: number }, [string]>("SELECT recorded_at AS at FROM contexts WHERE context_key = ?").get(name)!.at;
 
 describe("Scenario: A description is set and shown", () => {
   const db = freshStore();
   adopt(db, QUOTAS, ["Atreides", "Arrakis", "Spice quotas"], 100);
-  const found = setDescription(db, ["Atreides", "Arrakis", "Spice quotas"], "Quota rules for the harvesters", 200);
+  const found = setTitle(db, ["Atreides", "Arrakis", "Spice quotas"], "Quota rules for the harvesters", 200);
 
   test("the context at the path is found", () => {
     expect(found).toBe(true);
@@ -70,7 +70,7 @@ describe("Scenario: A description is set and shown", () => {
   });
 
   test("a description can be set on any level", () => {
-    expect(setDescription(db, ["Atreides"], "The great house", 300)).toBe(true);
+    expect(setTitle(db, ["Atreides"], "The great house", 300)).toBe(true);
     expect(descriptions(db).Atreides).toBe("The great house");
   });
 });
@@ -79,18 +79,18 @@ describe("Scenario: An empty text clears it", () => {
   test("the context has no description", () => {
     const db = freshStore();
     adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
-    setDescription(db, ["Atreides", "Caladan"], "The ancestral world", 200);
-    expect(setDescription(db, ["Atreides", "Caladan"], null, 300)).toBe(true);
+    setTitle(db, ["Atreides", "Caladan"], "The ancestral world", 200);
+    expect(setTitle(db, ["Atreides", "Caladan"], null, 300)).toBe(true);
     expect(descriptions(db)["Atreides/Caladan"]).toBeNull();
   });
 });
 
-describe("setDescription", () => {
+describe("setTitle", () => {
   test("a path that does not exist is not found, and no context is created", () => {
     const db = freshStore();
     adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
     for (const path of [["Atreides", "Giedi Prime"], ["Harkonnen"], ["Atreides", "Arrakis", "Spice quotas"]]) {
-      expect({ path, found: setDescription(db, path, "Anything", 200) }).toEqual({ path, found: false });
+      expect({ path, found: setTitle(db, path, "Anything", 200) }).toEqual({ path, found: false });
     }
     expect(descriptions(db)).toEqual({ Atreides: null, "Atreides/Arrakis": null });
   });

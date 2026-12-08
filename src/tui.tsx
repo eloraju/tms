@@ -9,7 +9,7 @@ import { resolveGroupPath } from "./group";
 import { storePath } from "./store/path";
 import * as tmux from "./tmux";
 
-const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), descriptions: new Map() };
+const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map() };
 
 /**
  * The context paths in the store, and why there are none when the store could not be read. A store
@@ -59,7 +59,7 @@ export async function read(
   const grouped = await Promise.all(
     withContexts(sessions, paths.pathOf).map(async (s) => ({ ...s, group: await resolveGroupPath(s.path, config.tree) })),
   );
-  return { data: { sessions: grouped, current, descriptions: paths.descriptions }, status, problem };
+  return { data: { sessions: grouped, current, titles: paths.titles }, status, problem };
 }
 
 // A reload reads the store again, but a problem with it was shown on opening and is not shown again.

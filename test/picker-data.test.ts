@@ -16,7 +16,7 @@ function store() {
   const contextPaths: Sources["contextPaths"] = async () => {
     reads++;
     return {
-      paths: { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), descriptions: new Map() },
+      paths: { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map() },
       problem: null,
     };
   };
