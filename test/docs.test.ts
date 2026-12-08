@@ -88,3 +88,19 @@ describe("Scenario: The README and the schema do not speak of auto-groups", () =
     expect(descriptions(schema).join("\n")).not.toMatch(/any other view/i);
   });
 });
+
+describe("Scenario: The README and the schema do not speak of jump keys", () => {
+  test('"jump key", "hotkey" and "(key)" are not in the README or the schema\'s descriptions', async () => {
+    const texts = { README: (await readme()).replace(/\s+/g, " "), schema: descriptions(schema).join("\n") };
+    for (const [where, text] of Object.entries(texts)) {
+      for (const word of ["jump key", "hotkey", "(key)"]) {
+        const found = text.toLowerCase().includes(word);
+        expect({ where, word, found }).toEqual({ where, word, found: false });
+      }
+    }
+  });
+
+  test("the schema has no settings for jump keys", () => {
+    expect(Object.keys(schema.properties)).not.toContain("hotkeys");
+  });
+});
