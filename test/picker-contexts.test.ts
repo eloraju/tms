@@ -425,3 +425,111 @@ describe.skipIf(!hasTmux)("the picker has no auto-groups view", () => {
     }
   });
 });
+
+/** The picker without jump keys: a server of its own, so the rows here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the picker has no jump keys", () => {
+  const keyless = startServer("tms-picker-no-jump-keys");
+  const tms = cli(keyless);
+  const LONG = "flagship-dauntless-geary-brings-the-alliance-fleet-home-through-syndic-space";
+  const OTHERS = ["caladan", "arrakis", "kaitain", "salusa"];
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  /** A picker opened from `giedi`, so every other session is one the picker could switch to. */
+  const open = async (config: unknown, width = 240) => {
+    const runner = cli(keyless, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(runner.configPath, JSON.stringify(config));
+    const p = picker(runner, keyless, { session: "giedi", width });
+    pickers.push(p);
+    return { p, configPath: runner.configPath };
+  };
+  /** How many characters of LONG its row shows: the picker cuts a long name in the middle, at "...". */
+  const shownOfLong = (screen: string) => {
+    const row = rows(screen).find((r) => r.includes(LONG.slice(-6))) ?? "";
+    const cut = row.indexOf("...");
+    if (cut < 0) return row.includes(LONG) ? LONG.length : 0;
+    const before = row.slice(0, cut);
+    const after = row.slice(cut + 3).replace(/\s{2,}.*$/, "");
+    const longest = (fits: (k: number) => boolean) => {
+      for (let k = LONG.length; k > 0; k--) if (fits(k)) return k;
+      return 0;
+    };
+    return longest((k) => before.endsWith(LONG.slice(0, k))) + longest((k) => after.startsWith(LONG.slice(-k)));
+  };
+  /** The footer line with the config warning. */
+  const footer = (p: Picker) => p.screen().split("\n").find((line) => line.includes("using defaults")) ?? "";
+  /** The session pane's rows whole, the cursor marker first. */
+  const paneRows = (screen: string) =>
+    screen
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split("│")[1] ?? "")
+      .filter((line) => line.trim() !== "" && !line.includes("─"));
+  /** Rows that start with a mark such as "(3)" after the cursor marker. */
+  const marked = (screen: string) => paneRows(screen).filter((row) => /^.\(\S\) /.test(row));
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    keyless.kill();
+  });
+
+  beforeAll(() => {
+    for (const name of [LONG, ...OTHERS, "giedi"]) keyless.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  test("Scenario: Rows carry no jump key and names get the width", async () => {
+    // 100 columns give the session pane 40, too few for LONG.
+    const { p } = await open({}, 100);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows(LONG.slice(-6))).toBe(true);
+    expect(marked(p.screen())).toEqual([]);
+    // Four more than the 19 shown with jump keys.
+    expect(shownOfLong(p.screen())).toBe(23);
+
+    p.press("C-t");
+    expect(await p.shows("┌─ sessions ·")).toBe(true);
+    expect(await p.shows(LONG.slice(-6))).toBe(true);
+    expect(marked(p.screen())).toEqual([]);
+    // Four more than the 16 shown with jump keys.
+    expect(shownOfLong(p.screen())).toBe(20);
+  });
+
+  test("Scenario: A digit or letter no longer switches session", async () => {
+    const { p } = await open({});
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("salusa")).toBe(true);
+    const before = p.screen();
+    const cursor = (screen: string) => paneRows(screen).find((row) => row.startsWith("▌"));
+    expect(cursor(before)).toContain("giedi (current)");
+
+    // "3" was a jump key, "w" too; neither is bound to an action. The key overview, opened after them,
+    // shows they were read, and closing it again shows the picker as it was.
+    p.press("3", "w", "?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    p.press("?");
+    expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
+    // The view, the rows with the cursor on them, and the footer are as they were; the preview may have loaded since.
+    const footerLine = (screen: string) => screen.trimEnd().split("\n").at(-1);
+    expect(p.screen()).toContain("┌─ contexts ·");
+    expect(cursor(p.screen())).toBe(cursor(before));
+    expect(paneRows(p.screen())).toEqual(paneRows(before));
+    expect(footerLine(p.screen())).toBe(footerLine(before));
+  });
+
+  test("Scenario: The key overview and the documentation do not mention jump keys", async () => {
+    const { p } = await open({});
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    p.press("?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    expect(p.screen()).not.toContain("jump to the session");
+    expect(p.screen()).not.toContain("(key)");
+  });
+
+  test("Scenario: A configuration that still sets jump keys", async () => {
+    const { p, configPath } = await open({ hotkeys: { enabled: false, pool: "zxcv" } });
+    // The defaults: the contexts view, with no jump keys either way.
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("using defaults")).toBe(true);
+    expect(footer(p)).toContain(`config ${configPath} has errors: /: unknown key "hotkeys"; using defaults`);
+    expect(marked(p.screen())).toEqual([]);
+  });
+});
