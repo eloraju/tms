@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import schema from "../../schema/config.schema.json";
-import { claimedKeys } from "../keys";
 import { validate } from "./validate.generated.js";
 
 export const HOME = homedir();
@@ -76,7 +75,6 @@ export interface Config {
   newSession: { directory: string; startIn: "default" | "highlighted"; switch: boolean };
   preview: { debounceMs: number; historyLines: number; scrollLines: number };
   keys: Record<Action, string[]>;
-  hotkeys: { enabled: boolean; pool: string };
   agent: {
     states: Record<AgentStateName, StateStyle>;
     ignoreWhenPaneRuns: string[];
@@ -232,16 +230,4 @@ export const VIEW_ACTIONS = {
 export function viewForAction(config: Config, action: Action): ViewName | null {
   const view = (Object.keys(VIEW_ACTIONS) as ViewName[]).find((v) => VIEW_ACTIONS[v] === action);
   return view && config.views.includes(view) ? view : null;
-}
-
-/**
- * Jump keys, handed out in this order to the sessions on screen. Keys the navigation key map
- * already uses (or that start one of its sequences, like `g` for `gg`) are skipped.
- */
-export function hotkeysFor(config: Config): string[] {
-  if (!config.hotkeys.enabled) return [];
-  // `confirm` only applies while confirming a kill, when jump keys are off anyway.
-  const { confirm, ...navigation } = config.keys;
-  const claimed = claimedKeys(navigation);
-  return [...new Set(config.hotkeys.pool)].filter((k) => !claimed.has(k));
 }

@@ -129,7 +129,7 @@ describe.skipIf(!hasTmux)("Scenario: A stage skill adopts its own session", () =
     const rows = p
       .screen()
       .split("\n")
-      .map((line) => (line.split("│")[1] ?? "").slice(5).replace(/\s{2,}[!·].*$/, "").trimEnd())
+      .map((line) => (line.split("│")[1] ?? "").slice(1).replace(/\s{2,}[!·].*$/, "").trimEnd())
       .filter((row) => row.trim() !== "" && !row.includes("─"));
     const at = (row: string) => rows.indexOf(row);
     expect(at("▾ arrakis")).toBe(0);
@@ -173,7 +173,7 @@ describe.skipIf(!hasTmux)("Scenario: The stages of one chapter land together", (
     const rows = p
       .screen()
       .split("\n")
-      .map((line) => (line.split("│")[1] ?? "").slice(5).replace(/\s{2,}[!·].*$/, "").trimEnd())
+      .map((line) => (line.split("│")[1] ?? "").slice(1).replace(/\s{2,}[!·].*$/, "").trimEnd())
       .filter((row) => row.trim() !== "" && !row.includes("─"));
     expect(rows.slice(0, 3)).toEqual(["▾ arrakis", "  ▾ #12", "    ▾ #31"]);
     expect(rows.filter((row) => row.includes("#31"))).toHaveLength(1);
@@ -268,7 +268,7 @@ describe.skipIf(!hasTmux)("Scenario: A session that works on the whole arc sits 
     const rows = p
       .screen()
       .split("\n")
-      .map((line) => (line.split("│")[1] ?? "").slice(5).replace(/\s{2,}[!·].*$/, "").trimEnd())
+      .map((line) => (line.split("│")[1] ?? "").slice(1).replace(/\s{2,}[!·].*$/, "").trimEnd())
       .filter((row) => row.trim() !== "" && !row.includes("─"));
     expect(rows.slice(0, 2)).toEqual(["▾ arrakis", "  ▾ #12"]);
     // A row's level is the column its name starts in, after any fold marker.

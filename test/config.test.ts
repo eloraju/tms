@@ -7,7 +7,6 @@ import {
   configLocation,
   configPath,
   HOME,
-  hotkeysFor,
   loadConfig,
   parseConfig,
   stateDir,
@@ -294,33 +293,14 @@ describe("viewForAction", () => {
   });
 });
 
-describe("hotkeysFor", () => {
-  test("skips keys the navigation key map uses, but not confirm", () => {
-    expect(hotkeysFor(parseConfig(null, "").config).join("")).toBe("0123456789wetyuiopadf");
-  });
-
-  test("never hands out the help key", () => {
-    expect(hotkeysFor(parse({ hotkeys: { pool: "?z" } }).config)).toEqual(["z"]);
-  });
-
-  test("follows remapped keys", () => {
-    const { config } = parse({ keys: { kill: ["d"], rename: ["R"] } });
-    expect(hotkeysFor(config).join("")).toBe("0123456789wertyuiopaf");
-  });
-
-  test("skips keys bound to view actions", () => {
-    const { config } = parse({ keys: { listView: ["1"] } });
-    expect(hotkeysFor(config).join("")).toBe("023456789wetyuiopadf");
-  });
-
-  test("a newSession key from the pool stops being a jump key", () => {
-    const { config } = parse({ keys: { newSession: ["w"] } });
-    expect(hotkeysFor(config).join("")).toBe("0123456789etyuiopadf");
-  });
-
-  test("off when disabled", () => {
-    expect(hotkeysFor(parse({ hotkeys: { enabled: false } }).config)).toEqual([]);
-  });
+describe("Scenario: The jump-key settings are unknown keys", () => {
+  for (const hotkeys of [{ enabled: false }, { pool: "zxcv" }]) {
+    test(`hotkeys ${JSON.stringify(hotkeys)}: the defaults, and the warning for any unknown key`, () => {
+      const { config, warning } = parse({ hotkeys, keys: { kill: ["d"] } });
+      expect(config).toEqual(parseConfig(null, "/cfg.json").config);
+      expect(warning).toBe('config /cfg.json has errors: /: unknown key "hotkeys"; using defaults');
+    });
+  }
 });
 
 test("the generated validator matches the schema (run `bun run generate`)", async () => {
@@ -348,10 +328,13 @@ describe("helpSections", () => {
     expect(find({}, "session")!.entries.find((e) => e.label === "new session")!.keys).toEqual(["n"]);
   });
 
-  test("lists the jump keys handed out, or nothing when hotkeys are off", () => {
-    const jump = (config: unknown) => find(config, "session")!.entries.find((e) => e.label.startsWith("jump"));
-    expect(jump({ hotkeys: { pool: "ab?" } })!.keys).toEqual(["ab"]);
-    expect(jump({ hotkeys: { enabled: false } })).toBeUndefined();
+  test("Scenario: The key overview hands out no jump keys", () => {
+    for (const config of [{}, { keys: { kill: ["d"], listView: ["1"] } }, { views: ["list", "contexts"] }]) {
+      const entries = sections(config).flatMap((s) => s.entries);
+      expect(entries.filter((e) => /jump|\(key\)/i.test(e.label))).toEqual([]);
+      // Every entry's keys are bindings of an action or of the search input, none a pool of keys.
+      expect(entries.filter((e) => e.keys.some((k) => /^\w{3,}$/.test(k) && /\d/.test(k)))).toEqual([]);
+    }
   });
 
   test("view actions are unbound by default and shown once bound to a view in the cycle", () => {

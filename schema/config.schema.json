@@ -171,25 +171,6 @@
       }
     },
 
-    "hotkeys": {
-      "type": "object",
-      "default": {},
-      "description": "Jump-to-session keys shown as `(k)` before each session.",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": true
-        },
-        "pool": {
-          "type": "string",
-          "minLength": 1,
-          "default": "0123456789qwertyuiopasdfghjkl",
-          "description": "Keys handed out in this order. Keys bound in `keys` (or starting a sequence there) are skipped automatically."
-        }
-      }
-    },
-
     "agent": {
       "type": "object",
       "default": {},
@@ -256,7 +237,7 @@
       "additionalProperties": false,
       "properties": {
         "accent": { "$ref": "#/$defs/color", "default": "#7aa2f7", "description": "Titles, cursor marker, fold arrows." },
-        "dim": { "$ref": "#/$defs/color", "default": "#737aa2", "description": "Secondary text: hotkeys, timestamps, help." },
+        "dim": { "$ref": "#/$defs/color", "default": "#737aa2", "description": "Secondary text: timestamps, help." },
         "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
         "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
         "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { claimedKeys, createKeymap, editLine } from "../src/keys";
+import { createKeymap, editLine } from "../src/keys";
 
 describe("createKeymap", () => {
   const resolve = createKeymap({ top: ["gg"], bottom: ["G"], down: ["j"], tree: ["ctrl+t"] });
@@ -38,9 +38,5 @@ describe("named keys aren't sequences", () => {
     expect(resolve("d")).toBeNull();
     expect(resolve("g")).toBeNull();
     expect(resolve("g")).toBe("top");
-  });
-
-  test("claimedKeys has printed keys and sequence starts only", () => {
-    expect([...claimedKeys({ a: ["gg", "j", "up", "ctrl+t", "escape"] })].sort()).toEqual(["g", "j"]);
   });
 });
