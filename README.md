@@ -28,11 +28,9 @@ See `PLAN.md` for the original behaviour spec.
 | `J`/`K` | scroll the preview |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
-| `0`-`9`, letters | jump to the session marked `(key)` |
 | `esc` | clear the search, or quit; `q` and `^c` quit |
 
-Every action can be rebound under `keys` in the config (see below), and jump keys skip whatever
-is bound there. Set `hotkeys.enabled` to `false` to turn jump keys off.
+Every action can be rebound under `keys` in the config (see below).
 
 ## Configuration
 
@@ -79,7 +77,7 @@ decides for itself. This opens in the list and flips between the list and the co
 With a single view, `ctrl+t` does nothing and its hint leaves the footer.
 
 To go straight to a view instead of cycling, bind `listView` or `contextsView` under
-`keys`. They are unbound by default, and a key bound to one is no longer handed out as a jump key:
+`keys`. They are unbound by default:
 
 ```json
 { "keys": { "listView": ["meta+1"], "contextsView": ["meta+2"] } }
@@ -412,8 +410,8 @@ A pane **needs you** when it is waiting or done and not yet seen. The sessions w
 are pinned on top of the picker, in the order of their most urgent pane: waiting before done, the
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
 and their agent state plays no part in it. In the contexts view the pinned
-sessions come first inside each group, and a group holding one goes before its sibling groups. Jump keys follow
-the same order. While you search, the best match comes first as usual. Selecting a pinned session
+sessions come first inside each group, and a group holding one goes before its sibling groups.
+While you search, the best match comes first as usual. Selecting a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
 off with:
 
