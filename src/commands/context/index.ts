@@ -68,7 +68,7 @@ export async function context(args: string[]): Promise<boolean> {
       const [, ...moveRest] = move.positional;
       if (moveRest.length !== 1 || move.values.session !== undefined || move.flags.json) return false;
       // Exactly one destination. An empty --under is not the top level, a second --under does not
-      // quietly replace the first, and `--under --json` is a slip, not a context named "--json".
+      // quietly replace the first, and `--under --json` is a slip, not a context with the context key "--json".
       const { under } = move.values;
       if ((under === undefined) === !move.flags.top) return false;
       if (under === undefined && hasEmpty(args, "under")) return false;
@@ -98,7 +98,7 @@ export async function context(args: string[]): Promise<boolean> {
       // Only clear takes --unused-days, and it reads it itself, as move does --under.
       const clear = parseArgs(args, ["session", "unused-days"], ["json"], { unknown: "keep" });
       const [, ...clearRest] = clear.positional;
-      // "archived" comes before the path, so that a context named "archived" is unambiguous.
+      // "archived" comes before the path, so that a context with the context key "archived" is unambiguous.
       if (clearRest.length < 1 || clearRest.length > 2 || clearRest[0] !== "archived") return false;
       if (clear.values.session !== undefined) return false;
       // A whole number of days, given once: an empty, negative or other value is a slip, not 0 days.
