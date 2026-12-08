@@ -5,7 +5,6 @@ import { App, type Data, type Result } from "./app";
 import { rebuildStatus, statusToWrite } from "./commands/agent/summary";
 import { getConfig, viewCycle, type Config } from "./config";
 import { contextPaths, withContexts, type ContextPaths } from "./contexts";
-import { resolveGroupPath } from "./group";
 import { storePath } from "./store/path";
 import * as tmux from "./tmux";
 
@@ -56,10 +55,7 @@ export async function read(
     sources.snapshot(config.agent.ignoreWhenPaneRuns),
     wanted ? sources.contextPaths() : { paths: NO_CONTEXTS, problem: null },
   ]);
-  const grouped = await Promise.all(
-    withContexts(sessions, paths.pathOf).map(async (s) => ({ ...s, group: await resolveGroupPath(s.path, config.tree) })),
-  );
-  return { data: { sessions: grouped, current, titles: paths.titles }, status, problem };
+  return { data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles }, status, problem };
 }
 
 // A reload reads the store again, but a problem with it was shown on opening and is not shown again.

@@ -23,11 +23,10 @@ describe("parseConfig", () => {
   test("no file: all defaults, ~ expanded", () => {
     const { config, warning } = parseConfig(null, "/cfg.json");
     expect(warning).toBeNull();
-    expect(config.tree.reposRoot).toBe(join(HOME, "repos"));
     expect(config.newSession.directory).toBe(HOME);
     expect(config.keys.down).toEqual(["j", "down", "ctrl+n"]);
     expect(config.list.sortOrder[0]).toBe("lastAttached");
-    expect(config.views).toEqual(["contexts", "list", "tree", "groups"]);
+    expect(config.views).toEqual(["contexts", "list", "groups"]);
     expect(config.agent.resolvers).toEqual({});
     expect(config.agent.states.waiting).toEqual({
       icon: "!",
@@ -105,15 +104,35 @@ describe("parseConfig", () => {
   });
 
   test("views: unknown names, duplicates and an empty list are errors", () => {
-    expect(parse({ views: ["list", "folders"] }).warning).toContain('/views/1: must be one of "list", "tree", "groups", "contexts"');
+    expect(parse({ views: ["list", "folders"] }).warning).toContain('/views/1: must be one of "list", "groups", "contexts"');
     expect(parse({ views: ["list", "list"] }).warning).toContain("/views: must NOT have duplicate items");
     expect(parse({ views: [] }).warning).toContain("/views: must NOT have fewer than 1 items");
+  });
+
+  test("views: a config that names the tree view gets the defaults, and the warning lists the views that exist", () => {
+    const { config, warning } = parse({ views: ["tree", "list"] });
+    expect(config).toEqual(parseConfig(null, "/cfg.json").config);
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "groups", "contexts"; using defaults');
+    expect(warning).not.toContain('"tree"');
+  });
+
+  test("the tree view's settings and binding are unknown keys, quoted from the file", () => {
+    const defaults = parseConfig(null, "/cfg.json").config;
+    const tree = parse({ tree: { reposRoot: "~/src", foldWorktrees: false } });
+    expect(tree.config).toEqual(defaults);
+    expect(tree.warning).toBe('config /cfg.json has errors: /: unknown key "tree"; using defaults');
+    const key = parse({ keys: { treeView: ["2"] } });
+    expect(key.config).toEqual(defaults);
+    expect(key.warning).toBe('config /cfg.json has errors: /keys: unknown key "treeView"; using defaults');
+    // The same form as any other unknown key.
+    expect(parse({ fleet: {} }).warning).toBe('config /cfg.json has errors: /: unknown key "fleet"; using defaults');
+    expect(parse({ keys: { warp: ["w"] } }).warning).toBe('config /cfg.json has errors: /keys: unknown key "warp"; using defaults');
   });
 
   test("views: groups listed without prefixes is an error, but the default isn't", () => {
     const { config, warning } = parse({ views: ["groups", "list"] });
     expect(warning).toContain('/views: "groups" needs autoGroups.prefixes');
-    expect(config.views).toEqual(["contexts", "list", "tree", "groups"]);
+    expect(config.views).toEqual(["contexts", "list", "groups"]);
     expect(parse({}).warning).toBeNull();
     expect(parse({ views: ["groups"], autoGroups: { prefixes: ["feat-"] } }).warning).toBeNull();
   });
@@ -204,12 +223,12 @@ describe("tms -C", () => {
   };
   const red = join(dir, "red-rising.json");
   const gold = join(dir, "gold.json");
-  writeFileSync(red, JSON.stringify({ views: ["tree", "list"] }));
+  writeFileSync(red, JSON.stringify({ views: ["list", "contexts"] }));
   writeFileSync(gold, JSON.stringify({ views: ["list"] }));
 
   test("reads the config from the flag", () => {
     expect(tms(["-C", red, "config", "path"]).out).toBe(red);
-    expect(JSON.parse(tms(["--configuration-path", red, "config", "show"]).out).views).toEqual(["tree", "list"]);
+    expect(JSON.parse(tms(["--configuration-path", red, "config", "show"]).out).views).toEqual(["list", "contexts"]);
   });
 
   test("$TMS_CONFIG_PATH wins over the flag", () => {
@@ -227,18 +246,17 @@ describe("tms -C", () => {
 });
 
 describe("viewCycle", () => {
-  test("by default contexts, list and tree, with groups once prefixes are listed", () => {
-    expect(viewCycle(parse({}).config)).toEqual(["contexts", "list", "tree"]);
+  test("by default contexts and list, with groups once prefixes are listed", () => {
+    expect(viewCycle(parse({}).config)).toEqual(["contexts", "list"]);
     expect(viewCycle(parse({ autoGroups: { prefixes: ["feat-", "review-"] } }).config)).toEqual([
       "contexts",
       "list",
-      "tree",
       "groups",
     ]);
   });
 
-  test("with no config file the cycle starts in the contexts view, then list and tree", () => {
-    expect(viewCycle(parseConfig(null, "/cfg.json").config)).toEqual(["contexts", "list", "tree"]);
+  test("with no config file the cycle starts in the contexts view, then the list", () => {
+    expect(viewCycle(parseConfig(null, "/cfg.json").config)).toEqual(["contexts", "list"]);
   });
 
   test("a config that puts the list first opens in the list", () => {
@@ -246,11 +264,11 @@ describe("viewCycle", () => {
   });
 
   test("an explicit list comes through in its order", () => {
-    expect(viewCycle(parse({ views: ["tree", "list"] }).config)).toEqual(["tree", "list"]);
-    expect(viewCycle(parse({ views: ["tree"] }).config)).toEqual(["tree"]);
-    expect(viewCycle(parse({ views: ["groups", "tree"], autoGroups: { prefixes: ["feat-"] } }).config)).toEqual([
+    expect(viewCycle(parse({ views: ["list", "contexts"] }).config)).toEqual(["list", "contexts"]);
+    expect(viewCycle(parse({ views: ["list"] }).config)).toEqual(["list"]);
+    expect(viewCycle(parse({ views: ["groups", "contexts"], autoGroups: { prefixes: ["feat-"] } }).config)).toEqual([
       "groups",
-      "tree",
+      "contexts",
     ]);
   });
 });
@@ -275,14 +293,14 @@ describe("viewForAction", () => {
   test("each view action leads to its view", () => {
     const { config } = parse({ autoGroups: { prefixes: ["feat-"] } });
     expect(viewForAction(config, "listView")).toBe("list");
-    expect(viewForAction(config, "treeView")).toBe("tree");
+    expect(viewForAction(config, "contextsView")).toBe("contexts");
     expect(viewForAction(config, "groupsView")).toBe("groups");
   });
 
   test("nowhere for views out of the cycle, or other actions", () => {
     expect(viewForAction(parse({}).config, "groupsView")).toBeNull();
-    expect(viewForAction(parse({ views: ["tree"] }).config, "listView")).toBeNull();
-    expect(viewForAction(parse({ views: ["list", "tree"] }).config, "contextsView")).toBeNull();
+    expect(viewForAction(parse({ views: ["contexts"] }).config, "listView")).toBeNull();
+    expect(viewForAction(parse({ views: ["list"] }).config, "contextsView")).toBeNull();
     expect(viewForAction(parse({}).config, "toggleView")).toBeNull();
   });
 });
@@ -302,8 +320,8 @@ describe("hotkeysFor", () => {
   });
 
   test("skips keys bound to view actions", () => {
-    const { config } = parse({ keys: { listView: ["1"], treeView: ["2"], groupsView: ["meta+3"] } });
-    expect(hotkeysFor(config).join("")).toBe("03456789wetyuiopadf");
+    const { config } = parse({ keys: { listView: ["1"], groupsView: ["meta+3"] } });
+    expect(hotkeysFor(config).join("")).toBe("023456789wetyuiopadf");
   });
 
   test("a newSession key from the pool stops being a jump key", () => {
@@ -349,16 +367,16 @@ describe("helpSections", () => {
 
   test("view actions are unbound by default and shown once bound to a view in the cycle", () => {
     const labels = (config: unknown) => find(config, "views")!.entries.map((e) => e.label);
-    expect(labels({})).not.toContain("tree view");
-    const keys = { listView: ["1"], treeView: ["meta+2"], groupsView: ["meta+3"] };
-    expect(labels({ keys })).toEqual(expect.arrayContaining(["list view", "tree view"]));
+    expect(labels({})).not.toContain("list view");
+    const keys = { listView: ["1"], contextsView: ["meta+2"], groupsView: ["meta+3"] };
+    expect(labels({ keys })).toEqual(expect.arrayContaining(["list view", "contexts view"]));
     expect(labels({ keys })).not.toContain("groups view");
     expect(labels({ keys, autoGroups: { prefixes: ["feat-"] } })).toContain("groups view");
   });
 
   test("while searching, only view keys that don't type a character are listed", () => {
-    const search = find({ keys: { listView: ["1"], treeView: ["meta+2", "2"] } }, "while searching")!;
-    expect(search.entries).toContainEqual({ keys: ["alt+2"], label: "leave the input for the tree view" });
+    const search = find({ keys: { listView: ["1"], contextsView: ["meta+2", "2"] } }, "while searching")!;
+    expect(search.entries).toContainEqual({ keys: ["alt+2"], label: "leave the input for the contexts view" });
     expect(search.entries.map((e) => e.label)).not.toContain("leave the input for the list view");
   });
 

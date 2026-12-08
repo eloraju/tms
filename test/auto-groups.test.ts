@@ -78,7 +78,7 @@ describe("auto-groups tree", () => {
     });
 
   test("one level of prefix groups, other among them, single-session groups kept", () => {
-    const tree = buildTree(sessions, "lastAttached", { inlineSingleSessionGroups: false });
+    const tree = buildTree(sessions, "lastAttached");
     const expanded = new Set(tree.children.map((c) => c.id));
     expect(render(visibleRows(tree, expanded), expanded)).toEqual([
       "▾ feat",

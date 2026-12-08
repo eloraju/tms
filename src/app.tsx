@@ -29,7 +29,6 @@ import {
   sessionAt,
   visibleRows,
   type GroupNode,
-  type GroupedSession,
   type Row,
 } from "./tree";
 import {
@@ -46,7 +45,7 @@ import {
 export type Result = { type: "switch"; name: string; pane?: string } | { type: "create"; name: string } | null;
 
 /** A session as the picker holds it: `context` is the path of the context it is a member of, empty for none. */
-export interface PickerSession extends GroupedSession {
+export interface PickerSession extends tmux.Session {
   context: readonly string[];
 }
 
@@ -69,11 +68,11 @@ interface Props {
 /** `autoGroups` groups sessions by name prefix; the config names it `groups`. */
 type View = "list" | TreeView;
 
-const VIEW_LABELS: Record<View, string> = { list: "list", tree: "tree", autoGroups: "groups", contexts: "contexts" };
-const VIEW_OF: Record<ViewName, View> = { list: "list", tree: "tree", groups: "autoGroups", contexts: "contexts" };
+const VIEW_LABELS: Record<View, string> = { list: "list", autoGroups: "groups", contexts: "contexts" };
+const VIEW_OF: Record<ViewName, View> = { list: "list", groups: "autoGroups", contexts: "contexts" };
 
-/** The tree state a view uses. The list has none of its own, so it gets the folder tree's. */
-const treeViewOf = (view: View): TreeView => (view === "list" ? "tree" : view);
+/** The tree state a view uses. The list has none of its own, so it gets the contexts view's. */
+const treeViewOf = (view: View): TreeView => (view === "list" ? "contexts" : view);
 
 /** The views that take a query: the list filters its rows, the contexts view its tree (see filterTree). */
 const searchable = (view: View) => view === "list" || view === "contexts";
@@ -110,16 +109,16 @@ interface Ui {
 }
 
 interface Derived {
-  matches: Match<GroupedSession>[];
+  matches: Match<PickerSession>[];
   listIndex: number;
   rows: Row[];
-  /** The tree view's whole tree, before any filter. */
+  /** The whole tree of the view on screen, before any filter. */
   tree: GroupNode;
   /** The headings unfolded on screen: the view's own folds, or every heading while filtering. */
   expanded: ReadonlySet<string>;
   treeIndex: number;
   treeRow: Row | undefined;
-  highlighted: GroupedSession | undefined;
+  highlighted: tmux.Session | undefined;
   /** Session name → jump key, for the sessions in the current view. */
   hotkeys: Map<string, string>;
 }
@@ -160,7 +159,7 @@ function createDerive(config: Config) {
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, query: string) => filterTree(root, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
-  const listHotkeys = memo((matches: Match<GroupedSession>[], current: string | null) =>
+  const listHotkeys = memo((matches: Match<PickerSession>[], current: string | null) =>
     assignHotkeys(
       matches.map((m) => m.session.name),
       current,
@@ -227,7 +226,7 @@ function needyFor(data: Data, config: Config): NeedyPane[] | null {
 /** Sessions in the auto-groups view: one level, a group per prefix plus `other`, always shown as groups. */
 function buildAutoGroupTree(data: Data, sortKey: SortKey, config: Config): GroupNode {
   const sessions = data.sessions.map((s) => autoGrouped(s, config.autoGroups.prefixes));
-  return buildTree(sessions, sortKey, { inlineSingleSessionGroups: false, pins: pinsFor(data, config) });
+  return buildTree(sessions, sortKey, { pins: pinsFor(data, config) });
 }
 
 /**
@@ -237,7 +236,6 @@ function buildAutoGroupTree(data: Data, sortKey: SortKey, config: Config): Group
 function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNode {
   const sessions = data.sessions.map((s) => ({ ...s, group: [...s.context] }));
   return buildTree(sessions, sortKey, {
-    inlineSingleSessionGroups: false,
     looseSessionsLast: true,
     titles: data.titles,
     pins: pinsFor(data, config),
@@ -247,8 +245,6 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
 /** The tree a tree view draws. The one place that tells the tree views apart by name. */
 function buildTreeView(view: TreeView, data: Data, sortKey: SortKey, config: Config): GroupNode {
   switch (view) {
-    case "tree":
-      return buildTree(data.sessions, sortKey, { ...config.tree, pins: pinsFor(data, config) });
     case "autoGroups":
       return buildAutoGroupTree(data, sortKey, config);
     case "contexts":
@@ -436,7 +432,6 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "toggleView":
         return showView(nextView(s.view));
       case "listView":
-      case "treeView":
       case "groupsView":
       case "contextsView": {
         const view = viewForAction(config, action);

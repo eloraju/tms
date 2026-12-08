@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
@@ -23,14 +23,11 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
   };
 
   beforeAll(async () => {
-    // The tree groups by folder under reposRoot: a real path, since the temp dir is a symlink on macOS.
-    const repos = join(realpathSync(server.dir), "repos");
-    for (const [name, repo] of [["arrakis", "dune"], ["caladan", "dune"], ["giedi", "harkonnen"]] as const) {
-      mkdirSync(join(repos, repo), { recursive: true });
-      server.tmux("new-session", "-d", "-s", name, "-c", join(repos, repo), "cat");
-    }
-    // These tests drive the list and the tree, so the config opens in the list.
-    await Bun.write(tms.configPath, JSON.stringify({ views: ["list", "tree"], tree: { reposRoot: repos } }));
+    for (const name of ["arrakis", "caladan", "giedi"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    // One adopted session, so the contexts view has a heading to fold.
+    expect((await tms("context", "adopt", "Dune", "--session", "arrakis")).exitCode).toBe(0);
+    // These tests drive the list and the contexts view, so the config opens in the list.
+    await Bun.write(tms.configPath, JSON.stringify({ views: ["list", "contexts"] }));
   });
 
   test("the picker's screen shows both sessions in the list view", async () => {
@@ -42,26 +39,64 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     expect(p.screen()).not.toContain("giedi");
   });
 
-  test("keys reach the picker: one cycles to the tree view and one folds a group", async () => {
+  test("keys reach the picker: one cycles to the contexts view and one folds a heading", async () => {
     const p = open();
     expect(await p.shows("sessions ·", 5000)).toBe(true);
     p.press("C-t");
-    expect(await p.shows("tree ·")).toBe(true);
+    expect(await p.shows("contexts ·")).toBe(true);
     expect(await p.shows("giedi (current)")).toBe(true);
-    // A group without the current session opens folded: unfold it first.
-    p.press("j");
-    expect(await p.shows("▌    ▸ dune")).toBe(true);
-    p.press("l");
-    expect(await p.shows("▾ dune")).toBe(true);
-    expect(await p.shows("arrakis")).toBe(true);
-    expect(p.screen()).toContain("caladan");
+    // The contexts view opens unfolded; the cursor starts on the current session, after the heading.
+    expect(await p.shows("▾ Dune")).toBe(true);
+    expect(p.screen()).toContain("arrakis");
+    p.press("Home");
+    expect(await p.shows("▌    ▾ Dune")).toBe(true);
 
     p.press("h");
-    expect(await p.shows("▸ dune")).toBe(true);
+    expect(await p.shows("▸ Dune (1)")).toBe(true);
     const folded = p.screen();
     expect(folded).not.toContain("arrakis");
-    expect(folded).not.toContain("caladan");
+    expect(folded).toContain("caladan");
     expect(folded).toContain("giedi");
+  });
+
+  test("Scenario: The view key never reaches a tree view", async () => {
+    // A runner of its own, with no configuration file.
+    const fresh = cli(server);
+    rmSync(fresh.configPath);
+    const p = open("giedi", fresh);
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    const first = title(p.screen());
+    const titles = [first];
+    for (let i = 0; i < 5; i++) {
+      const before = title(p.screen());
+      p.press("C-t");
+      expect(await until(() => title(p.screen()) !== before)).toBe(true);
+      const now = title(p.screen());
+      if (now === first) break;
+      titles.push(now);
+    }
+    expect(titles).toEqual(["contexts · last attached", "sessions · last attached"]);
+    for (const t of titles) expect(t).not.toContain("tree");
+  });
+
+  test("Scenario: A configuration that still names the tree view", async () => {
+    const fresh = cli(server);
+    await Bun.write(
+      fresh.configPath,
+      JSON.stringify({ views: ["tree", "list"], keys: { treeView: ["2"] }, tree: { reposRoot: "~/src" } }),
+    );
+    const p = picker(fresh, server, { session: "giedi", width: 320 });
+    opened.push(p);
+    // The defaults: the picker opens in the contexts view.
+    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("using defaults")).toBe(true);
+    const footer = p.screen().split("\n").find((line) => line.includes("using defaults"))!;
+    expect(footer).toContain(`config ${fresh.configPath} has errors:`);
+    // Each name is quoted as the schema quotes any other unknown name, and nothing more is said of a tree view.
+    expect(footer).toContain('/: unknown key "tree"');
+    expect(footer).toContain('/keys: unknown key "treeView"');
+    expect(footer).toContain('/views/0: must be one of "list", "groups", "contexts"');
+    expect(footer).not.toMatch(/tree view/i);
   });
 
   test("closing stops the picker's server and the picker, and leaves the test's own server", async () => {
@@ -133,6 +168,11 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
   });
 });
 
+/** The title of the session pane, from its top border: `contexts · last attached`. */
+function title(screen: string): string {
+  return /┌─ (.*?) ─/.exec(screen.split("\n")[0] ?? "")?.[1] ?? "";
+}
+
 /** Whether a process runs, by signal 0, which checks without sending anything. */
 function alive(pid: number): boolean {
   try {
@@ -142,3 +182,67 @@ function alive(pid: number): boolean {
     return false;
   }
 }
+
+/** The list's cursor after a rename, a kill and a create: a server of its own, since these change its sessions. */
+describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree view", () => {
+  const fleet = startServer("tms-picker-list-cursor");
+  const tms = cli(fleet);
+  const pickers: Picker[] = [];
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    fleet.kill();
+  });
+
+  beforeAll(async () => {
+    for (const name of ["geary", "dauntless", "invincible", "warspite", "black-jack"]) {
+      fleet.tmux("new-session", "-d", "-s", name, "cat");
+    }
+    // The list is the only view, sorted by name so that the rows keep their order.
+    await Bun.write(
+      tms.configPath,
+      JSON.stringify({ views: ["list"], list: { sortOrder: ["name"] }, newSession: { switch: false } }),
+    );
+  });
+
+  const open = () => {
+    const p = picker(tms, fleet, { session: "black-jack" });
+    pickers.push(p);
+    return p;
+  };
+  /** The session on the cursor's row. */
+  const cursor = (p: Picker) => /▌\s*(?:\(\w\)\s*)?(\S+)/.exec(p.screen().split("\n").find((l) => l.includes("▌")) ?? "")?.[1];
+
+  test("a renamed session keeps the cursor", async () => {
+    const p = open();
+    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("warspite")).toBe(true);
+    p.press("j");
+    expect(await until(() => cursor(p) === "geary")).toBe(true);
+    p.press("r", "C-u", "geary-flagship", "Enter");
+    expect(await p.shows("geary-flagship")).toBe(true);
+    expect(await until(() => cursor(p) === "geary-flagship")).toBe(true);
+  });
+
+  test("a kill leaves the cursor on the row that took the killed one's place", async () => {
+    const p = open();
+    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("warspite")).toBe(true);
+    p.press("j", "j");
+    expect(await until(() => cursor(p) === "invincible")).toBe(true);
+    p.press("x");
+    expect(await p.shows("invincible?")).toBe(true);
+    p.press("y");
+    expect(await until(() => !p.screen().includes("invincible"))).toBe(true);
+    expect(await until(() => cursor(p) === "warspite")).toBe(true);
+  });
+
+  test("a created session gets the cursor", async () => {
+    const p = open();
+    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("warspite")).toBe(true);
+    p.press("n", "courageous", "Enter");
+    expect(await p.shows("courageous")).toBe(true);
+    expect(await until(() => cursor(p) === "courageous")).toBe(true);
+  });
+});

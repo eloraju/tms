@@ -13,7 +13,7 @@ export const expandHome = (path: string) => path.replace(/^~(?=$|\/)/, HOME);
 export type SortKey = "lastAttached" | "activity" | "name";
 
 /** A view as named in the config: `groups` is the auto-groups view. */
-export type ViewName = "list" | "tree" | "groups" | "contexts";
+export type ViewName = "list" | "groups" | "contexts";
 
 export const SORT_LABELS: Record<SortKey, string> = {
   lastAttached: "last attached",
@@ -37,7 +37,6 @@ export type Action =
   | "sort"
   | "toggleView"
   | "listView"
-  | "treeView"
   | "groupsView"
   | "contextsView"
   | "collapse"
@@ -73,7 +72,6 @@ export interface Resolver {
 /** The config after defaults are filled in: every key present. Mirrors schema/config.schema.json. */
 export interface Config {
   views: ViewName[];
-  tree: { reposRoot: string; skipDirs: string[]; foldWorktrees: boolean; inlineSingleSessionGroups: boolean };
   list: { sortOrder: SortKey[]; excludeCurrentSession: boolean; pinNeedsMe: boolean };
   autoGroups: { prefixes: string[] };
   statusBar: { enabled: boolean; format: string };
@@ -208,7 +206,6 @@ const STATE_DEFAULTS = schema.properties.agent.properties.states.properties;
 
 /** What the schema's defaults can't do: expand `~`, and fill partly given state styles. */
 function finish(config: Config): Config {
-  config.tree.reposRoot = expandHome(config.tree.reposRoot);
   config.newSession.directory = expandHome(config.newSession.directory);
   for (const state of ["waiting", "done", "running", "idle"] as const) {
     config.agent.states[state] = { ...STATE_DEFAULTS[state].default, ...config.agent.states[state] };
@@ -247,7 +244,6 @@ export function viewCycle(config: Config): ViewName[] {
 /** The action that goes straight to each view. */
 export const VIEW_ACTIONS = {
   list: "listView",
-  tree: "treeView",
   groups: "groupsView",
   contexts: "contextsView",
 } as const satisfies Record<ViewName, Action>;

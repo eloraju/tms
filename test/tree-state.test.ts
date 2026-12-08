@@ -8,15 +8,8 @@ const grouped = (name: string, group: string[], lastAttached: number): GroupedSe
   group,
 });
 
-// Each tree view groups the same sessions its own way, as the folder tree and the groups view do.
+// Each tree view groups the same sessions its own way, as the contexts view and the groups view do.
 const LAYOUTS: Record<TreeView, GroupedSession[]> = {
-  tree: [
-    grouped("impl-quotas", ["atreides", "arrakis", "spice-quotas"], 500),
-    grouped("review-quotas", ["atreides", "arrakis", "spice-quotas"], 400),
-    grouped("caladan-docs", ["atreides", "caladan"], 300),
-    grouped("sun-eater-main", ["sun-eater"], 200),
-    grouped("scratch", ["scratchpad", "misc"], 100),
-  ],
   autoGroups: [
     grouped("impl-quotas", ["impl"], 500),
     grouped("review-quotas", ["review"], 400),
@@ -34,17 +27,12 @@ const LAYOUTS: Record<TreeView, GroupedSession[]> = {
 };
 
 const trees: Record<TreeView, GroupNode> = {
-  tree: buildTree(LAYOUTS.tree, "lastAttached", { inlineSingleSessionGroups: false }),
-  autoGroups: buildTree(LAYOUTS.autoGroups, "lastAttached", { inlineSingleSessionGroups: false }),
-  contexts: buildTree(LAYOUTS.contexts, "lastAttached", { inlineSingleSessionGroups: false, looseSessionsLast: true }),
+  autoGroups: buildTree(LAYOUTS.autoGroups, "lastAttached"),
+  contexts: buildTree(LAYOUTS.contexts, "lastAttached", { looseSessionsLast: true }),
 };
 const build = (view: TreeView) => trees[view];
 
 const ABOVE: Record<TreeView, Record<string, string[]>> = {
-  tree: {
-    "impl-quotas": [groupId(["atreides"]), groupId(["atreides", "arrakis"]), groupId(["atreides", "arrakis", "spice-quotas"])],
-    scratch: [groupId(["scratchpad"]), groupId(["scratchpad", "misc"])],
-  },
   autoGroups: {
     "impl-quotas": [groupId(["impl"])],
     scratch: [groupId(["other"])],
@@ -75,11 +63,11 @@ describe("tree state", () => {
     }
   });
 
-  test("the contexts view opens with every group unfolded, and the tree view does not", () => {
+  test("the contexts view opens with every group unfolded, and the groups view does not", () => {
     for (const current of ["impl-quotas", null]) {
       const state = initialTrees(build, current);
       expect([...state.contexts.expanded].sort()).toEqual([...CONTEXT_GROUPS].sort());
-      expect(state.tree.expanded.size).toBe(current ? 3 : 0);
+      expect(state.autoGroups.expanded.size).toBe(current ? 1 : 0);
     }
     expect(initialTrees(build, "scratch").contexts.cursorId).toBe(sessionId("scratch"));
     expect(initialTrees(build, null).contexts.cursorId).toBe(groupId(["Atreides"]));
@@ -95,7 +83,6 @@ describe("tree state", () => {
 
   test("focusing a session keeps the folds each tree view had", () => {
     const unrelated: Record<TreeView, string> = {
-      tree: groupId(["sun-eater"]),
       autoGroups: groupId(["review"]),
       contexts: groupId(["Atreides", "Caladan"]),
     };
@@ -116,8 +103,8 @@ describe("tree state", () => {
     state.autoGroups = { ...state.autoGroups, cursorId: groupId(["review"]) };
 
     const after = renameInTrees(state, "impl-quotas", "impl-quotas-v2");
-    expect(after.tree.cursorId).toBe(sessionId("impl-quotas-v2"));
-    expect(after.tree.expanded).toBe(state.tree.expanded);
+    expect(after.contexts.cursorId).toBe(sessionId("impl-quotas-v2"));
+    expect(after.contexts.expanded).toBe(state.contexts.expanded);
     expect(after.autoGroups).toBe(state.autoGroups);
   });
 });
