@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { MIGRATIONS, openStore } from "../src/store";
-import { type Cli, cli, hasTmux, type Server, startServer } from "./helpers/e2e";
+import { type Cli, cli, hasTmux, type Ran, type Server, startServer } from "./helpers/e2e";
 
 const QUOTAS_ID = "11111111-1111-4111-8111-111111111111";
 const CALADAN_ID = "22222222-2222-4222-8222-222222222222";
@@ -45,8 +45,14 @@ describe.skipIf(!hasTmux)("Scenario: A context keeps what it had before the rena
   });
   afterAll(() => server.kill());
 
-  test('listing the contexts shows "Spice quotas" with the title, and every session under the context it was in', async () => {
-    expect(await tms("context", "list")).toEqual({
+  // When I list the contexts.
+  let listed: Ran;
+  beforeAll(async () => {
+    listed = await tms("context", "list");
+  });
+
+  test('listing the contexts shows "Spice quotas" with the title, and every session under the context it was in', () => {
+    expect(listed).toEqual({
       exitCode: 0,
       stdout: [
         "Atreides",

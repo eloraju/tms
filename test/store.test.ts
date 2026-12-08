@@ -166,7 +166,7 @@ describe("Scenario: A new store has the new columns", () => {
 });
 
 describe("Scenario: A store written before the rename is carried over", () => {
-  test("a store at version 2 opens at version 3, its context key, title, member and context history as they were", () => {
+  test("a store at version 2 opens with migration 3 applied, its context key, title, member and context history as they were", () => {
     const path = join(scratch(), "state.db");
     const old = openStore({ TMS_STATE_PATH: path }, MIGRATIONS.slice(0, 2));
     old.run("INSERT INTO contexts (id, parent_id, name, description, recorded_at) VALUES (1, NULL, 'Atreides', NULL, 100)");
@@ -188,7 +188,7 @@ describe("Scenario: A store written before the rename is carried over", () => {
     expect(columns(old, "contexts")).toEqual(["id", "parent_id", "name", "description", "recorded_at"]);
     old.close();
 
-    const db = openStore({ TMS_STATE_PATH: path });
+    const db = openStore({ TMS_STATE_PATH: path }, MIGRATIONS.slice(0, 3));
     try {
       expect(pragma(db, "user_version")).toBe(3);
       expect(db.query("SELECT * FROM contexts ORDER BY id").all()).toEqual([
