@@ -26,7 +26,7 @@ function titles(db: Database): Record<string, string | null> {
   const rows = readContexts(db);
   const out: Record<string, string | null> = {};
   const walk = (node: ContextNode) => {
-    out[node.path.join("/")] = node.description;
+    out[node.path.join("/")] = node.title;
     node.contexts.forEach(walk);
   };
   contextTree(rows.contexts, rows.members, new Map()).forEach(walk);
@@ -125,8 +125,8 @@ describe.skipIf(!hasTmux)("tms context title", () => {
         ["Atreides", "  Arrakis", "    Spice quotas — Quota rules for the harvesters", "      - impl-quotas", ""].join("\n"),
       );
       const json = JSON.parse((await tms("context", "list", "--json")).stdout);
-      expect(json.contexts[0].description).toBeNull();
-      expect(json.contexts[0].contexts[0].contexts[0].description).toBe("Quota rules for the harvesters");
+      expect(json.contexts[0].title).toBeNull();
+      expect(json.contexts[0].contexts[0].contexts[0].title).toBe("Quota rules for the harvesters");
     });
   });
 

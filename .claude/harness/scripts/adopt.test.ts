@@ -37,13 +37,13 @@ function fakeGh(options: { fail?: boolean } = {}) {
   return { gh, calls };
 }
 
-type Context = { name: string; path: string[]; description: string | null; archived: boolean; members: { id: string; name: string }[]; contexts: Context[] };
+type Context = { contextKey: string; path: string[]; title: string | null; archived: boolean; members: { id: string; name: string }[]; contexts: Context[] };
 
 /** A context as `tms context list --json` gives it, with `inner` inside it. */
-const context = (path: string[], description: string | null, inner: Context[] = []): Context => ({
-  name: path.at(-1)!,
+const context = (path: string[], title: string | null, inner: Context[] = []): Context => ({
+  contextKey: path.at(-1)!,
   path,
-  description,
+  title,
   archived: false,
   members: [],
   contexts: inner,
@@ -193,7 +193,7 @@ describe("Scenario: The caller's session is adopted", () => {
 const stdout = () =>
   [...spies[0]!.mock.calls.map((call) => `${call.join(" ")}\n`), ...spies[3]!.mock.calls.map((call) => String(call[0]))].join("");
 
-describe("Scenario: Levels without a title are listed", () => {
+describe("Scenario: The harness script asks for a title where there is none", () => {
   test("one entry, for the chapter, with the issue's title and the contexts beside it", async () => {
     // Given the adopt succeeded and tms lists the arc with a title and the chapter without one
     const { gh } = fakeGh();
@@ -246,7 +246,7 @@ describe("Scenario: Levels without a title are listed", () => {
   test("a tms whose list has no titles prints nothing", async () => {
     const { gh } = fakeGh();
     const bare = arrakis(null, null);
-    const strip = (c: Context): Context => ({ ...c, description: undefined as never, contexts: c.contexts.map(strip) });
+    const strip = (c: Context): Context => ({ ...c, title: undefined as never, contexts: c.contexts.map(strip) });
     const { tms } = fakeTms(ok(), bare.map(strip));
     await run(gh, tms, IN_TMUX, ["34"]);
     expect(printed()).toEqual([]);
@@ -256,6 +256,35 @@ describe("Scenario: Levels without a title are listed", () => {
     const { gh } = fakeGh();
     const tms: Tms = async (args) => (args[1] === "list" ? ok("usage: tms") : ok());
     await expect(run(gh, tms, IN_TMUX, ["34"])).resolves.toBe(0);
+    expect(printed()).toEqual([]);
+  });
+});
+
+describe("Scenario: The harness script stays silent with an older tms", () => {
+  /** The same context as a tms from before the rename lists it: `name` and `description`. */
+  const older = (c: Context): unknown => {
+    const { contextKey, title, contexts, ...rest } = c;
+    return { name: contextKey, description: title, ...rest, contexts: contexts.map(older) };
+  };
+  /** A tms whose list gives name and description, with no title anywhere. */
+  const olderTms = () => fakeTms(ok(), arrakis(null, null).map(older) as Context[]);
+
+  test("the adopt prints nothing and exits 0", async () => {
+    const { gh } = fakeGh();
+    const { tms, calls } = olderTms();
+    await expect(run(gh, tms, IN_TMUX, ["34"])).resolves.toBe(0);
+    expect(calls).toEqual([
+      ["context", "adopt", "arrakis / #12 / #31"],
+      ["context", "list", "--json"],
+    ]);
+    expect(printed()).toEqual([]);
+  });
+
+  test("title finds no level, so it sets nothing, prints nothing and exits 0", async () => {
+    const { gh } = fakeGh();
+    const { tms, calls } = olderTms();
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "Harvester count"])).resolves.toBe(0);
+    expect(calls).toEqual([["context", "list", "--json"]]);
     expect(printed()).toEqual([]);
   });
 });

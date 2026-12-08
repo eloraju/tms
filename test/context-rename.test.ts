@@ -128,3 +128,47 @@ describe.skipIf(!hasTmux)("Scenario: The old words are no longer understood", ()
     );
   });
 });
+
+describe.skipIf(!hasTmux)("Scenario: I give a context a title", () => {
+  let server: Server;
+  let tms: Cli;
+  let set: Ran;
+
+  // Given a context with the context key "Spice quotas" inside "Atreides / Arrakis".
+  beforeAll(async () => {
+    server = startServer("context-rename-title");
+    server.tmux("new-session", "-d", "-s", "impl-quotas");
+    tms = cli(server);
+    expect(
+      (await tms("context", "adopt", "Atreides / Arrakis / Spice quotas", "--session", "impl-quotas")).exitCode,
+    ).toBe(0);
+    // When I set its title to "Quota rules for the harvesters" from the command line.
+    set = await tms("context", "title", "Atreides / Arrakis / Spice quotas", "Quota rules for the harvesters");
+  });
+  afterAll(() => server.kill());
+
+  test('the context list shows "Spice quotas" with the title "Quota rules for the harvesters"', async () => {
+    expect(set).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const listed = await tms("context", "list");
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout.split("\n")).toContain("    Spice quotas — Quota rules for the harvesters");
+  });
+
+  test("the machine-readable list calls the two values the context key and the title", async () => {
+    const listed = await tms("context", "list", "--json");
+    expect(listed.exitCode).toBe(0);
+    // As printed, and not only as parsed: these are the names a reader of the output sees.
+    expect(listed.stdout).toContain('"contextKey": "Spice quotas"');
+    expect(listed.stdout).toContain('"title": "Quota rules for the harvesters"');
+    expect(listed.stdout).not.toContain('"description"');
+    const quotas = JSON.parse(listed.stdout).contexts[0].contexts[0].contexts[0];
+    expect(quotas).toMatchObject({
+      contextKey: "Spice quotas",
+      path: ["Atreides", "Arrakis", "Spice quotas"],
+      title: "Quota rules for the harvesters",
+    });
+    // A member's name stays a name: it is a session's.
+    expect(quotas.members.map((member: { name: string }) => member.name)).toEqual(["impl-quotas"]);
+    expect(Object.keys(quotas)).not.toContain("name");
+  });
+});

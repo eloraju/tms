@@ -37,10 +37,10 @@ export const TITLE_LIMIT = 30;
 /** How the agent session runs `title`; the entries end with it. */
 const TITLE = "bun .claude/harness/scripts/adopt.ts title";
 
-/** A context as `tms context list --json` gives it: `description` is its title. */
+/** A context as `tms context list --json` gives it. */
 interface Context {
-  name: string;
-  description: string | null;
+  contextKey: string;
+  title: string | null;
   contexts: Context[];
 }
 
@@ -78,14 +78,15 @@ async function listContexts(tms: Tms): Promise<Context[] | null> {
 }
 
 /**
- * Each context along `names`, top down, with the contexts beside it (same parent, itself left out),
- * or null when one of them is not there.
+ * Each context along `contextKeys`, top down, with the contexts beside it (same parent, itself left
+ * out), or null when one of them is not there. A tms from before the list had `contextKey` has no
+ * context to find, so with it this is null.
  */
-function walk(top: Context[], names: readonly string[]): { node: Context; beside: Context[] }[] | null {
+function walk(top: Context[], contextKeys: readonly string[]): { node: Context; beside: Context[] }[] | null {
   const found: { node: Context; beside: Context[] }[] = [];
   let level = top;
-  for (const name of names) {
-    const node = level.find((context) => context.name === name);
+  for (const contextKey of contextKeys) {
+    const node = level.find((context) => context.contextKey === contextKey);
     if (!node) return null;
     found.push({ node, beside: level.filter((context) => context !== node) });
     level = node.contexts ?? [];
@@ -99,7 +100,7 @@ function renderEntries(entries: { issue: Issue; beside: Context[] }[]): string {
   for (const { issue, beside } of entries) {
     lines.push("", `#${issue.number} ${issue.title}`);
     lines.push(beside.length === 0 ? "  beside it: nothing" : "  beside it:");
-    for (const context of beside) lines.push(`    ${context.name} — ${context.description ?? "(none)"}`);
+    for (const context of beside) lines.push(`    ${context.contextKey} — ${context.title ?? "(none)"}`);
     lines.push(`  run: ${TITLE} ${issue.number} "<text>"`);
   }
   return lines.join("\n");
@@ -146,7 +147,7 @@ async function adopt(gh: Gh, tms: Tms | null, env: Record<string, string | undef
     const entries = issues
       .map((issue, i) => ({ issue, ...along[i + 1]! }))
       // null, not merely missing: a tms whose list has no titles cannot take one either.
-      .filter(({ node }) => node.description === null)
+      .filter(({ node }) => node.title === null)
       .map(({ issue, beside }) => ({ issue, beside }));
     if (entries.length > 0) console.log(renderEntries(entries));
   } catch {
@@ -175,8 +176,8 @@ async function title(gh: Gh, tms: Tms | null, env: Record<string, string | undef
     if (!along) return 0;
     const { node } = along.at(-1)!;
     // The first session to arrive names a heading.
-    if (node.description) {
-      console.log(`#${args[0]} keeps its title: ${node.description}`);
+    if (node.title) {
+      console.log(`#${args[0]} keeps its title: ${node.title}`);
       return 0;
     }
     await tms(["context", "title", names.join(" / "), text]);
