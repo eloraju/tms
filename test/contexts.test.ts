@@ -13,7 +13,9 @@ import {
   renderTree,
   withContexts,
 } from "../src/contexts";
+import { usage } from "../src/commands/context";
 import type { SessionRow } from "../src/session-id";
+import { oldWords } from "./helpers/old-words";
 
 const context = (id: number, parentId: number | null, contextKey: string, title: string | null = null): ContextRow => ({
   id,
@@ -516,5 +518,60 @@ describe("renderHistory", () => {
   test("an empty session name is shown as -, and unprintable characters are escaped", () => {
     const text = renderHistory([entry({ session: "", directory: "/tmp/x\n  fake", configDir: "/tmp/\u001b[2J" })], show);
     expect(text).toBe(["Atreides / Caladan", `  ${AGENT_A}  -  /tmp/x\\u{a}  fake  /tmp/\\u{1b}[2J  never`, ""].join("\n"));
+  });
+});
+
+/** The README's section under `heading`, up to the next heading of the same or a higher level. */
+async function readmeSection(heading: string): Promise<string> {
+  const lines = (await Bun.file(new URL("../README.md", import.meta.url)).text()).split("\n");
+  const start = lines.indexOf(heading);
+  if (start < 0) throw new Error(`the README has no "${heading}"`);
+  const level = heading.indexOf(" ");
+  const end = lines.findIndex((line, i) => i > start && /^#+ /.test(line) && line.indexOf(" ") <= level);
+  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+describe("the guard on the old words", () => {
+  test("it finds a name and a description, in any form and across a line break", () => {
+    expect(oldWords("A context is a named heading.")).toHaveLength(1);
+    expect(oldWords("A path is names separated by `/`.")).toHaveLength(1);
+    expect(oldWords("with its\ndescription after the\nname")).toHaveLength(1);
+    expect(oldWords("tms context describe")).toHaveLength(1);
+    expect(oldWords("the session's context name")).toHaveLength(1);
+  });
+
+  test("it lets a session keep its name, and a renamed session pass", () => {
+    expect(
+      oldWords(
+        "adopt [--session <name>]\n\nas `- <session name>`\n\nthe session's\nname, a session name, the session's current name, the session's id and name\n\na renamed session",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("Scenario: The help of the context commands uses the new words", () => {
+  test('it says "context key" and "title"', () => {
+    expect(usage).toContain("context key");
+    expect(usage).toContain("title");
+  });
+
+  test('it does not say "description", and says "name" only for a session', () => {
+    expect(usage).toContain("--session <name>");
+    expect(oldWords(usage)).toEqual([]);
+  });
+});
+
+describe("Scenario: The README uses the new words for a context", () => {
+  test("a context's handle is its context key and its one line its title", async () => {
+    for (const heading of ["## Contexts", "### Contexts view"]) {
+      const section = (await readmeSection(heading)).replace(/\s+/g, " ");
+      expect({ heading, says: section.includes("context key") }).toEqual({ heading, says: true });
+      expect({ heading, says: section.includes("title") }).toEqual({ heading, says: true });
+    }
+  });
+
+  test('"name" and "description" are not used for a context', async () => {
+    expect(oldWords(await readmeSection("## Contexts"))).toEqual([]);
+    expect(oldWords(await readmeSection("### Contexts view"))).toEqual([]);
   });
 });

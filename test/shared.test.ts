@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "../src/commands/shared";
 import { cli, ENTRY, hasTmux, isolatedEnv, startServer } from "./helpers/e2e";
+import { oldWords } from "./helpers/old-words";
 
 const server = startServer("tms-shared");
 
@@ -47,6 +49,36 @@ describe("parseArgs", () => {
       flags: { json: false },
       positional: ["set", "note", "--wip", "--base=dev", "--json=1"],
     });
+  });
+});
+
+describe("Scenario: tms speaks in the new words", () => {
+  test("the help calls a context's handle its context key and its one line its title, and uses neither old word", () => {
+    const ran = tms(["help"]);
+    expect({ code: ran.code, stderr: ran.stderr }).toEqual({ code: 0, stderr: "" });
+    // The context commands' part: from the first of them to the next group, which is config.
+    const from = ran.stdout.indexOf("  tms context ");
+    const to = ran.stdout.indexOf("  tms config");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const help = ran.stdout.slice(from, to);
+    expect(help).toContain("tms context adopt");
+    expect(help).toContain("tms context title");
+    expect(help).toContain("context key");
+    expect(help).toContain("title");
+    expect(help).toContain("--session <name>");
+    expect(oldWords(help)).toEqual([]);
+  });
+
+  test("adopting with a path that has an empty level is refused in terms of a context key, and creates no store", () => {
+    const stateHome = join(server.dir, "new-words-state");
+    const ran = tms(["context", "adopt", "Atreides / / Arrakis"], { XDG_STATE_HOME: stateHome });
+    expect(ran).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: 'tms: invalid path "Atreides / / Arrakis": context key 2 is empty\n',
+    });
+    expect(existsSync(join(stateHome, "tms", "tms.db"))).toBe(false);
   });
 });
 
