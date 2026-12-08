@@ -72,8 +72,11 @@ const VIEW_LABELS: Record<View, string> = { list: "list", autoGroups: "groups", 
 const VIEW_OF: Record<ViewName, View> = { list: "list", groups: "autoGroups", contexts: "contexts" };
 
 /**
- * The tree state a view uses. The list has none of its own, so it gets the contexts view's; nothing
- * in the list reads or writes it, and nothing may, or it would move the contexts view's cursor.
+ * The tree state a view uses. The list has none of its own, so it gets the contexts view's. Nothing
+ * the list shows comes from that state, and the list's own keys never move its cursor or folds
+ * (`updateTree` and `toggle` are not called from the list). A rename or a create from the list does
+ * change it, as it changes every tree view's: the cursor follows the session (see `renameInTrees`,
+ * `focusTrees`).
  */
 const treeViewOf = (view: View): TreeView => (view === "list" ? "contexts" : view);
 
