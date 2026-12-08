@@ -169,6 +169,8 @@ describe.skipIf(!hasTmux)("Scenario: I give a context a title", () => {
     });
     // A member's name stays a name: it is a session's.
     expect(quotas.members.map((member: { name: string }) => member.name)).toEqual(["impl-quotas"]);
+    // No context at any level has a field called name.
+    expect(listed.stdout.match(/^ *"name":/gm)).toHaveLength(1);
     expect(Object.keys(quotas)).not.toContain("name");
   });
 });
