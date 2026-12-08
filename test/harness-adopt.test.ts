@@ -67,7 +67,7 @@ function fakeBin(): { dir: string; calls: (tool: "gh" | "tms") => string[] } {
 
 /**
  * Spawns the adopt script as a skill does, from inside `session` unless `tmux` is false, with
- * `before` ahead of the issue number (`describe`) and `after` behind it (its text).
+ * `before` ahead of the issue number (`title`) and `after` behind it (its text).
  */
 async function adopt(
   tms: ReturnType<typeof cli>,
@@ -182,38 +182,51 @@ describe.skipIf(!hasTmux)("Scenario: The stages of one chapter land together", (
   });
 });
 
-describe.skipIf(!hasTmux)("the session describes the heading it was adopted under", () => {
+describe.skipIf(!hasTmux)("the session gives a title to the heading it was adopted under", () => {
   const tms = cli(server);
   const bin = fakeBin();
 
   beforeAll(() => {
-    for (const name of ["impl-describe", "harkonnen"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const name of ["impl-title", "harkonnen"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
-  test("after the adopt and a describe, the picker shows the chapter as `#31 — <the text>`", async () => {
-    // The adopt asks for the arc and the chapter, since neither has a description yet.
-    const adopted = await adopt(tms, bin.dir, 34, { session: "impl-describe" });
+  test("after the adopt and a title, the picker shows the chapter as `#31 — <the text>`", async () => {
+    // The adopt asks for the arc and the chapter, since neither has a title yet.
+    const adopted = await adopt(tms, bin.dir, 34, { session: "impl-title" });
     expect(adopted.exitCode).toBe(0);
     expect(adopted.stdout).toContain("#12 Spice quotas for Arrakis");
     expect(adopted.stdout).toContain("#31 Count the harvesters");
-    expect(adopted.stdout).toContain(`adopt.ts describe 31 "<text>"`);
+    expect(adopted.stdout).toContain(`adopt.ts title 31 "<text>"`);
 
-    const described = await adopt(tms, bin.dir, 31, {
-      session: "impl-describe",
-      before: ["describe"],
+    const titled = await adopt(tms, bin.dir, 31, {
+      session: "impl-title",
+      before: ["title"],
       after: ["Harvester count"],
     });
-    expect(described).toEqual({ stdout: "", stderr: "", exitCode: 0 });
-    expect(bin.calls("tms").at(-1)).toBe("context describe arrakis / #12 / #31 Harvester count");
+    expect(titled).toEqual({ stdout: "", stderr: "", exitCode: 0 });
+    expect(bin.calls("tms").at(-1)).toBe("context title arrakis / #12 / #31 Harvester count");
 
-    // The second session to arrive finds it described, and keeps it.
+    // A text longer than 30 characters is refused, and tms is not asked.
+    const asked = bin.calls("tms").length;
+    const long = await adopt(tms, bin.dir, 31, {
+      session: "impl-title",
+      before: ["title"],
+      after: ["Count every harvester on Arrakis"],
+    });
+    expect(long).toEqual({
+      stdout: "",
+      stderr: "adopt.ts title: a title is 1 to 30 characters; this one is 32.\n",
+      exitCode: 1,
+    });
+    expect(bin.calls("tms")).toHaveLength(asked);
+
+    // The second session to arrive finds it has a title, and keeps it.
     const again = await adopt(tms, bin.dir, 31, {
-      session: "impl-describe",
-      before: ["describe"],
+      session: "impl-title",
+      before: ["title"],
       after: ["Count the crawlers"],
     });
-    expect(again.exitCode).toBe(0);
-    expect(again.stdout).toContain("Harvester count");
+    expect(again).toEqual({ stdout: "#31 keeps its title: Harvester count\n", stderr: "", exitCode: 0 });
 
     const p = picker(tms, server, { session: "harkonnen", width: 160 });
     opened.push(p);

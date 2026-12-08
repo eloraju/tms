@@ -63,7 +63,7 @@ function fakeTms(answer: Awaited<ReturnType<Tms>> = ok(), contexts: Context[] = 
   return { tms, calls };
 }
 
-/** arrakis / #12 / #31, with the given descriptions, and #30 and #32 beside #31. */
+/** arrakis / #12 / #31, with the given titles, and #30 and #32 beside #31. */
 function arrakis(arc: string | null, chapter: string | null): Context[] {
   return [
     context(["arrakis"], null, [
@@ -119,7 +119,7 @@ describe("Scenario: An arc's session sits at the arc", () => {
     expect(pathOf("arrakis", [SAGA, ARC])).toBe("arrakis / #12");
   });
 
-  test("run with the arc's number adopts at the arc, and asks only for the arc's description", async () => {
+  test("run with the arc's number adopts at the arc, and asks only for the arc's title", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis(null, null));
     await expect(run(gh, tms, IN_TMUX, ["12"])).resolves.toBe(0);
@@ -130,11 +130,11 @@ describe("Scenario: An arc's session sits at the arc", () => {
     const out = printed().map((call) => String(call[0])).join("\n");
     expect(out).toContain("#12 Spice quotas for Arrakis");
     expect(out).toContain("    #9 — Water discipline");
-    expect(out).toContain(`adopt.ts describe 12 "<text>"`);
+    expect(out).toContain(`adopt.ts title 12 "<text>"`);
     expect(out).not.toContain("#31");
   });
 
-  test("an arc that has a description prints nothing", async () => {
+  test("an arc that has a title prints nothing", async () => {
     const { gh } = fakeGh();
     const { tms } = fakeTms(ok(), arrakis("Spice quotas", null));
     await run(gh, tms, IN_TMUX, ["12"]);
@@ -160,7 +160,7 @@ describe("Scenario: A saga's session sits at the repository", () => {
     expect(pathOf("arrakis", [SAGA])).toBe("arrakis");
   });
 
-  test("run with the saga's number adopts at the repository, and has nothing to describe", async () => {
+  test("run with the saga's number adopts at the repository, and has nothing to give a title", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", "Harvester count"));
     await expect(run(gh, tms, IN_TMUX, ["5"])).resolves.toBe(0);
@@ -193,29 +193,29 @@ describe("Scenario: The caller's session is adopted", () => {
 const stdout = () =>
   [...spies[0]!.mock.calls.map((call) => `${call.join(" ")}\n`), ...spies[3]!.mock.calls.map((call) => String(call[0]))].join("");
 
-describe("Scenario: Levels without a description are listed", () => {
-  test("one entry, for the chapter, with its title and the contexts beside it", async () => {
-    // Given the adopt succeeded and tms lists the arc with a description and the chapter without one
+describe("Scenario: Levels without a title are listed", () => {
+  test("one entry, for the chapter, with the issue's title and the contexts beside it", async () => {
+    // Given the adopt succeeded and tms lists the arc with a title and the chapter without one
     const { gh } = fakeGh();
     const { tms } = fakeTms(ok(), arrakis("Spice quotas", null));
     // When the script is run for a scene of that chapter
     await expect(run(gh, tms, IN_TMUX, ["34"])).resolves.toBe(0);
-    // Then it prints one entry, for the chapter, with the chapter's title and the contexts beside it
+    // Then it prints one entry, for the chapter, with the title of the chapter's issue and the contexts beside it
     const out = stdout();
     expect(out).toContain("#31 Count the harvesters");
     expect(out).toContain("#30 — Survey the dunes");
     expect(out).toContain("#32 — (none)");
-    expect(out).toContain("30 characters");
-    expect(out).toContain(`adopt.ts describe 31 "<text>"`);
+    expect(out).toStartWith("Give each heading below a title of at most 30 characters, in the style of the titles beside it.\n");
+    expect(out).toContain(`adopt.ts title 31 "<text>"`);
     // And it prints no entry for the arc or the repository
     expect(out).not.toContain("#12 Spice quotas for Arrakis");
-    expect(out).not.toContain("describe 12");
+    expect(out).not.toContain("title 12");
     expect(out).not.toContain("Water discipline");
-    expect(out.trimEnd().endsWith(`adopt.ts describe 31 "<text>"`)).toBe(true);
+    expect(out.trimEnd().endsWith(`adopt.ts title 31 "<text>"`)).toBe(true);
     expect(spies[1]!.mock.calls).toEqual([]);
   });
 
-  test("an arc and a chapter without a description give two entries, the arc's first", async () => {
+  test("an arc and a chapter without a title give two entries, the arc's first", async () => {
     const { gh } = fakeGh();
     const { tms } = fakeTms(ok(), arrakis(null, null));
     await run(gh, tms, IN_TMUX, ["34"]);
@@ -224,11 +224,11 @@ describe("Scenario: Levels without a description are listed", () => {
     expect(out.indexOf("#12 Spice quotas for Arrakis")).toBeLessThan(out.indexOf("#31 Count the harvesters"));
     // The arc's neighbours are the other contexts in the repository.
     expect(out).toContain("#9 — Water discipline");
-    expect(out).toContain(`adopt.ts describe 12 "<text>"`);
-    expect(out).toContain(`adopt.ts describe 31 "<text>"`);
+    expect(out).toContain(`adopt.ts title 12 "<text>"`);
+    expect(out).toContain(`adopt.ts title 31 "<text>"`);
   });
 
-  test("nothing to describe prints nothing", async () => {
+  test("nothing to give a title prints nothing", async () => {
     const { gh } = fakeGh();
     const { tms } = fakeTms(ok(), arrakis("Spice quotas", "Harvester count"));
     await run(gh, tms, IN_TMUX, ["34"]);
@@ -243,7 +243,7 @@ describe("Scenario: Levels without a description are listed", () => {
     expect(printed()).toEqual([]);
   });
 
-  test("a tms whose list has no descriptions prints nothing", async () => {
+  test("a tms whose list has no titles prints nothing", async () => {
     const { gh } = fakeGh();
     const bare = arrakis(null, null);
     const strip = (c: Context): Context => ({ ...c, description: undefined as never, contexts: c.contexts.map(strip) });
@@ -341,101 +341,110 @@ describe("Scenario: A tms that cannot adopt is passed over", () => {
   });
 });
 
-describe("Scenario: A description is set", () => {
-  test("tms is called with context describe, the chapter's path and the text", async () => {
-    // Given the chapter's context has no description
+describe("Scenario: A title is set", () => {
+  test("tms is called with context title, the chapter's path and the text", async () => {
+    // Given the chapter's context has no title
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", null));
-    // When "describe <chapter> 'Harvester count'" is run
-    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "Harvester count"])).resolves.toBe(0);
-    // Then tms is called with "context describe", the chapter's path and that text
+    // When "title <chapter> 'Harvester count'" is run
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "Harvester count"])).resolves.toBe(0);
+    // Then tms is called with "context title", the chapter's path and that text
     expect(calls).toEqual([
       ["context", "list", "--json"],
-      ["context", "describe", "arrakis / #12 / #31", "Harvester count"],
+      ["context", "title", "arrakis / #12 / #31", "Harvester count"],
     ]);
     expect(printed()).toEqual([]);
   });
 
-  test("an arc's level is described at the arc's path, and the text is trimmed", async () => {
+  test("an arc's level is given its title at the arc's path, and the text is trimmed", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis(null, null));
-    await run(gh, tms, IN_TMUX, ["describe", "12", "  Spice quotas  "]);
-    expect(calls.at(-1)).toEqual(["context", "describe", "arrakis / #12", "Spice quotas"]);
+    await run(gh, tms, IN_TMUX, ["title", "12", "  Spice quotas  "]);
+    expect(calls.at(-1)).toEqual(["context", "title", "arrakis / #12", "Spice quotas"]);
   });
 
   test("an unquoted text is taken whole", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", null));
-    await run(gh, tms, IN_TMUX, ["describe", "31", "Harvester", "count"]);
-    expect(calls.at(-1)).toEqual(["context", "describe", "arrakis / #12 / #31", "Harvester count"]);
+    await run(gh, tms, IN_TMUX, ["title", "31", "Harvester", "count"]);
+    expect(calls.at(-1)).toEqual(["context", "title", "arrakis / #12 / #31", "Harvester count"]);
   });
 
   test("a text of exactly 30 characters is taken", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", null));
-    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "x".repeat(30)])).resolves.toBe(0);
-    expect(calls.at(-1)).toEqual(["context", "describe", "arrakis / #12 / #31", "x".repeat(30)]);
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "x".repeat(30)])).resolves.toBe(0);
+    expect(calls.at(-1)).toEqual(["context", "title", "arrakis / #12 / #31", "x".repeat(30)]);
   });
 
-  test("a scene is not a level: nothing is described", async () => {
+  test("a scene is not a level: nothing is given a title", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", null));
-    await expect(run(gh, tms, IN_TMUX, ["describe", "34", "Weigh it"])).resolves.toBe(0);
+    await expect(run(gh, tms, IN_TMUX, ["title", "34", "Weigh it"])).resolves.toBe(0);
     expect(calls).toEqual([]);
   });
 
-  test("a level tms does not list: nothing is described, and nothing is said", async () => {
+  test("a level tms does not list: nothing is given a title, and nothing is said", async () => {
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), []);
-    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "Harvester count"])).resolves.toBe(0);
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "Harvester count"])).resolves.toBe(0);
     expect(calls).toEqual([["context", "list", "--json"]]);
     expect(printed()).toEqual([]);
   });
 
   test("outside tmux, without tms, or when gh fails: silent, exit 0", async () => {
     const { tms, calls } = fakeTms(ok(), arrakis(null, null));
-    await expect(run(fakeGh().gh, tms, {}, ["describe", "31", "Harvester count"])).resolves.toBe(0);
-    await expect(run(fakeGh().gh, null, IN_TMUX, ["describe", "31", "Harvester count"])).resolves.toBe(0);
-    await expect(run(fakeGh({ fail: true }).gh, tms, IN_TMUX, ["describe", "31", "Harvester count"])).resolves.toBe(0);
+    await expect(run(fakeGh().gh, tms, {}, ["title", "31", "Harvester count"])).resolves.toBe(0);
+    await expect(run(fakeGh().gh, null, IN_TMUX, ["title", "31", "Harvester count"])).resolves.toBe(0);
+    await expect(run(fakeGh({ fail: true }).gh, tms, IN_TMUX, ["title", "31", "Harvester count"])).resolves.toBe(0);
     expect(calls).toEqual([]);
     expect(printed()).toEqual([]);
   });
 });
 
-describe("Scenario: A long description is refused", () => {
+describe("the subcommand that used to set a description", () => {
+  test("is no subcommand: nothing is called or said, exit 0", async () => {
+    const { gh, calls: ghCalls } = fakeGh();
+    const { tms, calls } = fakeTms(ok(), arrakis(null, null));
+    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "Harvester count"])).resolves.toBe(0);
+    expect(calls).toEqual([]);
+    expect(ghCalls).toEqual([]);
+    expect(printed()).toEqual([]);
+  });
+});
+
+describe("Scenario: A long title is refused", () => {
   test("31 characters: tms is not called, stderr names 30 and 31, exit 1", async () => {
     const { gh, calls: ghCalls } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis(null, null));
-    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "x".repeat(31)])).resolves.toBe(1);
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "x".repeat(31)])).resolves.toBe(1);
     expect(calls).toEqual([]);
     expect(ghCalls).toEqual([]);
     const errors = spies[1]!.mock.calls.map((call) => call.join(" "));
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("30");
-    expect(errors[0]).toContain("31");
+    expect(errors[0]).toBe("adopt.ts title: a title is 1 to 30 characters; this one is 31.");
     expect(spies[0]!.mock.calls).toEqual([]);
   });
 
   for (const text of ["", "   "]) {
     test(`an empty text ${JSON.stringify(text)} is refused the same way`, async () => {
       const { tms, calls } = fakeTms(ok(), arrakis(null, null));
-      await expect(run(fakeGh().gh, tms, IN_TMUX, ["describe", "31", text])).resolves.toBe(1);
+      await expect(run(fakeGh().gh, tms, IN_TMUX, ["title", "31", text])).resolves.toBe(1);
       expect(calls).toEqual([]);
       expect(spies[1]!.mock.calls).toHaveLength(1);
     });
   }
 });
 
-describe("Scenario: An existing description is kept", () => {
-  test("context describe is not called, the kept description is printed, exit 0", async () => {
-    // Given the chapter's context has a description
+describe("Scenario: An existing title is kept", () => {
+  test("context title is not called, the kept title is printed, exit 0", async () => {
+    // Given the chapter's context has a title
     const { gh } = fakeGh();
     const { tms, calls } = fakeTms(ok(), arrakis("Spice quotas", "Harvester count"));
-    // When "describe" is run for it with another text
-    await expect(run(gh, tms, IN_TMUX, ["describe", "31", "Count the crawlers"])).resolves.toBe(0);
-    // Then "context describe" is not called, the kept description is printed
+    // When "title" is run for it with another text
+    await expect(run(gh, tms, IN_TMUX, ["title", "31", "Count the crawlers"])).resolves.toBe(0);
+    // Then "context title" is not called, the kept title is printed
     expect(calls).toEqual([["context", "list", "--json"]]);
-    expect(stdout()).toContain("Harvester count");
-    expect(stdout()).not.toContain("Count the crawlers");
+    expect(stdout()).toBe("#31 keeps its title: Harvester count\n");
   });
 });

@@ -5,18 +5,17 @@
 //
 // Usage:
 //   adopt.ts <issue>
-//   adopt.ts describe <issue> "<text>"
+//   adopt.ts title <issue> "<text>"
 //
 // After a successful adopt it prints one entry for each level of the path that
-// is an issue and has no description, for the calling agent session to word
-// one with `describe`; with nothing to describe it prints nothing. `describe`
-// sets the description of an arc's or a chapter's level, and keeps one that is
-// there.
+// is an issue and has no title, for the calling agent session to word one
+// with `title`; with every level titled it prints nothing. `title` sets the
+// title of an arc's or a chapter's level, and keeps one that is there.
 //
 // Otherwise it is silent and exits 0 whatever happens: outside tmux, without a
 // tms on PATH, with a tms that cannot adopt, or when gh fails. A stage skill
 // runs it at its start and must carry on either way. The one exception is a
-// description that is empty or too long: `describe` refuses it on stderr and
+// title that is empty or too long: `title` refuses it on stderr and
 // exits 1, so that the session shortens it and tries again.
 //
 // The path is built by a pure function, and `run` takes its gh runner, its
@@ -32,13 +31,13 @@ export type Tms = (
 /** The kinds of issue that are levels of the path, top down. */
 const LEVELS = ["arc", "chapter"];
 
-/** The longest description, in characters, that still fits the picker when nested deep. */
-export const DESCRIPTION_LIMIT = 30;
+/** The longest title, in characters, that still fits the picker when nested deep. */
+export const TITLE_LIMIT = 30;
 
-/** How the agent session runs `describe`; the entries end with it. */
-const DESCRIBE = "bun .claude/harness/scripts/adopt.ts describe";
+/** How the agent session runs `title`; the entries end with it. */
+const TITLE = "bun .claude/harness/scripts/adopt.ts title";
 
-/** A context as `tms context list --json` gives it. */
+/** A context as `tms context list --json` gives it: `description` is its title. */
 interface Context {
   name: string;
   description: string | null;
@@ -47,9 +46,9 @@ interface Context {
 
 /**
  * The context path for a chain, top down: the repository's short name, then
- * `#<number>` for each arc and chapter in it. Numbers, not titles, because a
- * context is found by its exact name and a retitled issue would open a second
- * one.
+ * `#<number>` for each arc and chapter in it. The context keys are issue numbers
+ * and not issue titles, because a context is found by its exact context key and
+ * a retitled issue would open a second one.
  */
 export function pathOf(repository: string, chain: readonly Issue[]): string {
   return levelsOf(repository, chain).names.join(" / ");
@@ -94,14 +93,14 @@ function walk(top: Context[], names: readonly string[]): { node: Context; beside
   return found;
 }
 
-/** The entries for the levels to describe, ending with the command to run. */
+/** The entries for the levels with no title, each ending with the command to run. */
 function renderEntries(entries: { issue: Issue; beside: Context[] }[]): string {
-  const lines = [`Describe each heading below in at most ${DESCRIPTION_LIMIT} characters, in the style of the headings beside it.`];
+  const lines = [`Give each heading below a title of at most ${TITLE_LIMIT} characters, in the style of the titles beside it.`];
   for (const { issue, beside } of entries) {
     lines.push("", `#${issue.number} ${issue.title}`);
     lines.push(beside.length === 0 ? "  beside it: nothing" : "  beside it:");
     for (const context of beside) lines.push(`    ${context.name} — ${context.description ?? "(none)"}`);
-    lines.push(`  run: ${DESCRIBE} ${issue.number} "<text>"`);
+    lines.push(`  run: ${TITLE} ${issue.number} "<text>"`);
   }
   return lines.join("\n");
 }
@@ -110,8 +109,8 @@ const ISSUE_NUMBER = /^[1-9]\d*$/;
 
 /**
  * Adopts the caller's session into the context of the issue in `args`, and prints the levels left
- * to describe; or, with `describe`, sets one level's description. `tms` is null when no tms is on
- * PATH. Never throws. Resolves to the exit code: 1 only for a refused description.
+ * with no title; or, with `title`, sets one level's title. `tms` is null when no tms is on
+ * PATH. Never throws. Resolves to the exit code: 1 only for a refused title.
  */
 export async function run(
   gh: Gh,
@@ -119,7 +118,7 @@ export async function run(
   env: Record<string, string | undefined>,
   args: string[],
 ): Promise<number> {
-  if (args[0] === "describe") return describe(gh, tms, env, args.slice(1));
+  if (args[0] === "title") return title(gh, tms, env, args.slice(1));
   await adopt(gh, tms, env, args);
   return 0;
 }
@@ -138,7 +137,7 @@ async function adopt(gh: Gh, tms: Tms | null, env: Record<string, string | undef
     if (issues.length === 0 && kind(found.chain.at(-1)!) !== "saga") return;
     // No --session: the caller's own session is adopted. A tms that cannot adopt is passed over.
     const adopted = await tms(["context", "adopt", names.join(" / ")]);
-    // A saga's session sits at the repository, which is no issue and so has nothing to describe.
+    // A saga's session sits at the repository, which is no issue and so gets no title.
     if (adopted.exitCode !== 0 || issues.length === 0) return;
     const top = await listContexts(tms);
     const along = top && walk(top, names);
@@ -146,7 +145,7 @@ async function adopt(gh: Gh, tms: Tms | null, env: Record<string, string | undef
     // The repository level is not an issue, so it never gets an entry.
     const entries = issues
       .map((issue, i) => ({ issue, ...along[i + 1]! }))
-      // null, not merely missing: a tms whose list has no descriptions cannot take one either.
+      // null, not merely missing: a tms whose list has no titles cannot take one either.
       .filter(({ node }) => node.description === null)
       .map(({ issue, beside }) => ({ issue, beside }));
     if (entries.length > 0) console.log(renderEntries(entries));
@@ -155,12 +154,12 @@ async function adopt(gh: Gh, tms: Tms | null, env: Record<string, string | undef
   }
 }
 
-async function describe(gh: Gh, tms: Tms | null, env: Record<string, string | undefined>, args: string[]): Promise<number> {
+async function title(gh: Gh, tms: Tms | null, env: Record<string, string | undefined>, args: string[]): Promise<number> {
   // The words after the issue are the text, so an unquoted text is still the whole text.
   const text = args.slice(1).join(" ").trim();
   const length = [...text].length;
-  if (length === 0 || length > DESCRIPTION_LIMIT) {
-    console.error(`adopt.ts describe: a description is 1 to ${DESCRIPTION_LIMIT} characters; this one is ${length}.`);
+  if (length === 0 || length > TITLE_LIMIT) {
+    console.error(`adopt.ts title: a title is 1 to ${TITLE_LIMIT} characters; this one is ${length}.`);
     return 1;
   }
   if (!env.TMUX || !env.TMUX_PANE || !tms) return 0;
@@ -177,10 +176,10 @@ async function describe(gh: Gh, tms: Tms | null, env: Record<string, string | un
     const { node } = along.at(-1)!;
     // The first session to arrive names a heading.
     if (node.description) {
-      console.log(`#${args[0]} keeps its description: ${node.description}`);
+      console.log(`#${args[0]} keeps its title: ${node.description}`);
       return 0;
     }
-    await tms(["context", "describe", names.join(" / "), text]);
+    await tms(["context", "title", names.join(" / "), text]);
   } catch {
     // Silent, as for adopt.
   }
