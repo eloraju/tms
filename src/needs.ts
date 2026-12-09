@@ -42,6 +42,22 @@ export function needsMe(sessions: readonly Pick<Session, "name" | "agents">[]): 
   );
 }
 
+/**
+ * How many sessions with a pane on the needs-me list are outside `scope`: their context is neither
+ * the scope nor inside it, and a session in no context is outside every scope. Sessions, not panes.
+ * 0 for the empty scope, which holds everything.
+ */
+export function needyOutside(
+  sessions: readonly { name: string; context: readonly string[] }[],
+  needy: readonly NeedyPane[],
+  scope: readonly string[],
+): number {
+  if (scope.length === 0) return 0;
+  const inside = (context: readonly string[]) => scope.every((key, i) => context[i] === key);
+  const outside = new Set(sessions.filter((s) => !inside(s.context)).map((s) => s.name));
+  return new Set(needy.map((p) => p.session).filter((name) => outside.has(name))).size;
+}
+
 /** Where each session with a needy pane is pinned: the position of its most urgent pane. */
 export function pinOrder(needy: readonly NeedyPane[]): Pins {
   const pins = new Map<string, number>();
