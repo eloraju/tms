@@ -135,7 +135,7 @@ function createDerive(config: Config) {
       query,
     ),
   );
-  const contextTree = memo((data: Data, sortKey: SortKey) => buildContextTree(data, sortKey, config));
+  const contextTree = memo((data: Data) => buildContextTree(data));
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, query: string) => filterTree(root, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
@@ -143,7 +143,7 @@ function createDerive(config: Config) {
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
     const sessionsIndex = Math.min(ui.sessionsCursor, Math.max(matches.length - 1, 0));
-    const built = contextTree(ui.data, ui.sortKey);
+    const built = contextTree(ui.data);
     const root = filtering(ui) ? filtered(built, ui.query) : built;
     const expanded = filtering(ui) ? unfolded(root) : ui.tree.expanded;
     const visible = rows(root, expanded);
@@ -186,15 +186,11 @@ function needyFor(data: Data, config: Config): NeedyPane[] | null {
 
 /**
  * Sessions under the contexts they are members of, each heading kept even with one member, and the
- * sessions in no context after the headings.
+ * sessions in no context after the headings. By name at every level, whatever the sort key.
  */
-function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNode {
+function buildContextTree(data: Data): GroupNode {
   const sessions = data.sessions.map((s) => ({ ...s, group: [...s.context] }));
-  return buildTree(sessions, sortKey, {
-    looseSessionsLast: true,
-    titles: data.titles,
-    pins: pinsFor(data, config),
-  });
+  return buildTree(sessions, { titles: data.titles });
 }
 
 function initialUi(data: Data, config: Config, warning: string | null, remembered: Remembered): Ui {
@@ -207,7 +203,7 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
     mode: { kind: "nav" },
     query: "",
     sessionsCursor: 0,
-    tree: initialTree(buildContextTree(data, sortKey, config), data.current),
+    tree: initialTree(buildContextTree(data), data.current),
     preview: remembered.preview,
     message: warning,
   };
@@ -261,7 +257,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   const focusSession = (name: string) => {
     const s = uiRef.current;
     const sessionsCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
-    const tree = focusTree(s.tree, buildContextTree(s.data, s.sortKey, config), name);
+    const tree = focusTree(s.tree, buildContextTree(s.data), name);
     update({ query: "", sessionsCursor, tree });
   };
 
