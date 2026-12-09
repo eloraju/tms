@@ -44,7 +44,7 @@ The picker's view that shows **Sessions** under the **Contexts** they are **Memb
 _Avoid_: context tree, work view
 
 **Scope**:
-What the **Contexts view** shows: one **Context**, as its own **Sessions** and the **Contexts** inside it with no heading for itself, or everything. Narrow, widen and reset move it. It is held as the path of **Context keys** from the top-level **Context** down, and a path that leads nowhere falls back to its longest leading part that is shown. The **Sessions view** has none.
+What the **Contexts view** shows: one **Context**, as its own **Sessions** and the **Contexts** inside it with no heading for itself, or everything. Narrow, widen and reset move it. It is held as the path of **Context keys** from the top-level **Context** down, and a path that leads nowhere falls back to its longest leading part that is shown. It is one of **What the picker remembers**: the picker opens in the **Scope** it was left in, and a fallback is not remembered. The **Sessions view** has none.
 _Avoid_: focus, selector, filter
 
 **Sessions view**:
@@ -72,7 +72,7 @@ The one local SQLite file where tms keeps what must outlive a tmux **Session**: 
 _Avoid_: database, db, state file
 
 **What the picker remembers**:
-The values the picker opens with as it was left, kept in the **Store** until they are changed, one of each for the picker as a whole: whether the preview is shown, and the scope of the **Contexts view**, which arrives with #22. Each is written when it changes (#43).
+The values the picker opens with as it was left, kept in the **Store** until they are changed, one of each for the picker as a whole: whether the preview is shown, and the **Scope** of the **Contexts view**, as its path of **Context keys**. Each is written when it changes (#43).
 _Avoid_: settings, preferences, picker state
 
 **Scene**:
