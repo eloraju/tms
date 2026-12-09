@@ -160,6 +160,12 @@ in no context, so it is not on screen until `0`. When the context of the scope g
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
 
+The title of the view says the scope. At everything it says nothing. Narrowed, it shows the path to
+the scope in context keys, written as on the command line, then ` · ` and the scope's title when it
+has one: `Atreides / Arrakis · Spice operations`. When the two do not fit, the scope's title is cut
+at its end first, and goes with its ` · ` when none of it is left; only then is the path cut, from
+its start, so the scope's own context key is the last to go.
+
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's title and its own context key, each on its own,
 and each session's name, the way the sessions view matches it. A context key the row has no room for
