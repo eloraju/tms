@@ -64,8 +64,12 @@ How long a **Context** has gone with nothing recorded in it: no adoption, releas
 _Avoid_: idle, stale, inactive
 
 **Store**:
-The one local SQLite file where tms keeps what must outlive a tmux **Session**: **Contexts**, their **Members** and **Context history**. tmux stays the truth for what exists now; the **Store** holds intent and history, never agent state (#73).
+The one local SQLite file where tms keeps what must outlive a tmux **Session**: **Contexts**, their **Members**, **Context history**, and what the picker remembers. tmux stays the truth for what exists now; the **Store** holds intent and history, never agent state (#73).
 _Avoid_: database, db, state file
+
+**What the picker remembers**:
+The values the picker opens with as it was left, kept in the **Store** until they are changed, one of each for the picker as a whole: whether the preview is shown, and the scope of the **Contexts view**, which arrives with #22. Each is written when it changes (#43).
+_Avoid_: settings, preferences, picker state
 
 **Scene**:
 A GitHub issue with the `scene` label: one pull request's worth of work. It is the lowest of the four levels the harness conventions describe (saga, arc, chapter, scene).
