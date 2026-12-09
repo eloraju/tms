@@ -144,14 +144,14 @@ heading is shown unfolded, and clearing it (`esc`) brings back the folds you had
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
 session from a query stays a feature of the sessions view.
 
-The view has one order, by name at every level, so that a row is where it was last time. Under a
-heading, its own sessions come first, by name, and then the headings inside it, each by the text it
-shows: its title, or its context key when it has none, in full and not as cut for the row. Two
-headings that show the same title go by their context keys. Upper and lower case are not told
-apart, and numbers are ordered as numbers, so `Planning 9` comes before `Planning 10`. At the top,
-the sessions in no context come after the headings. Nothing moves for a session's state: a session
-that needs you keeps its place, and so does the heading holding it; the colour and the mark of the
-state show it.
+The view has one order, alphabetical at every level, so that a row is where it was last time. Under
+a heading, its own sessions come first, in alphabetical order, and then the headings inside it,
+each by the text it shows: its title, or its context key when it has none, in full and not as cut
+for the row. Two headings that show the same title go by their context keys. Upper and lower case
+are not told apart, and numbers are ordered as numbers, so `Planning 9` comes before `Planning 10`.
+At the top, the sessions in no context come after the headings. Nothing moves for a session's
+state: a session that needs you keeps its place, and so does the heading holding it; the colour and
+the mark of the state show it.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
 session with no heading. The picker reads the store whenever it exists, for what it remembers, and
@@ -442,8 +442,8 @@ Coding agents report their state per tmux pane, and the picker marks sessions wi
 A pane **needs you** when it is waiting or done and not yet seen. The sessions with such a pane
 are pinned on top of the sessions view, in the order of their most urgent pane: waiting before done, the
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
-and their agent state plays no part in it. The contexts view pins nothing: its rows keep their order
-by name, and the colour and the mark of the state show a session that needs you, and the heading
+and their agent state plays no part in it. The contexts view pins nothing: its rows keep their
+alphabetical order, and the colour and the mark of the state show a session that needs you, and the heading
 holding it. While you search, the best match comes first as usual. Selecting a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
 off with:
