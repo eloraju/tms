@@ -39,7 +39,7 @@ export function fitHeading(heading: Heading, columns: number): FittedHeading {
 }
 
 /** Between the context keys of a path, as paths are written on the command line. */
-export const PATH_SEPARATOR = " / ";
+const PATH_SEPARATOR = " / ";
 
 export interface Scope {
   /** Context keys from the top-level context down; empty for everything. */
@@ -61,8 +61,10 @@ export function fitScopeTitle(scope: Scope, columns: number): string {
   const room = columns - Bun.stringWidth(suffix);
   const title = scope.title || null;
   if (title !== null && path !== "") {
-    const kept = cut(title, room - Bun.stringWidth(path + MARK));
-    if (kept !== "" && kept !== ELLIPSIS) return path + MARK + kept + suffix;
+    const titleRoom = room - Bun.stringWidth(path + MARK);
+    const kept = cut(title, titleRoom);
+    // Whole, or cut with at least one character before its ellipsis; else it goes.
+    if (Bun.stringWidth(title) <= titleRoom || (kept !== "" && kept !== ELLIPSIS)) return path + MARK + kept + suffix;
   }
   return cutStart(path, room) + suffix;
 }

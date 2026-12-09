@@ -92,6 +92,8 @@ describe("fitScopeTitle", () => {
     expect(fitScopeTitle(arrakis, 80)).toBe(whole);
     expect(fitScopeTitle(arrakis, Bun.stringWidth(whole))).toBe(whole);
     expect(fitScopeTitle({ path: ["Atreides", "Arrakis"] }, 80)).toBe("Atreides / Arrakis");
+    // A title that is only an ellipsis is still shown whole when it fits.
+    expect(fitScopeTitle({ path: ["Atreides"], title: "…" }, 80)).toBe("Atreides · …");
     // An empty title counts as none.
     expect(fitScopeTitle({ path: ["Atreides", "Arrakis"], title: "" }, 80)).toBe("Atreides / Arrakis");
   });
