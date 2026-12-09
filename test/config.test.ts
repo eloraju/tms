@@ -23,8 +23,8 @@ describe("parseConfig", () => {
     expect(warning).toBeNull();
     expect(config.newSession.directory).toBe(HOME);
     expect(config.keys.down).toEqual(["j", "down", "ctrl+n"]);
-    expect(config.list.sortOrder[0]).toBe("lastAttached");
-    expect(config.views).toEqual(["contexts", "list"]);
+    expect(config.sessions.sortOrder[0]).toBe("lastAttached");
+    expect(config.views).toEqual(["contexts", "sessions"]);
     expect(config.agent.resolvers).toEqual({});
     expect(config.agent.states.waiting).toEqual({
       icon: "!",
@@ -70,29 +70,29 @@ describe("parseConfig", () => {
     const { config, warning } = parse({
       keys: { jump: ["z"], kill: ["d"] },
       theme: { accent: "red" },
-      list: { sortOrder: ["recent"] },
+      sessions: { sortOrder: ["recent"] },
       agent: { resolvers: { done: [{ source: "x" }] } },
     });
     expect(config.keys.kill).toEqual(["x"]);
     expect(warning).toContain('/keys: unknown key "jump"');
-    expect(warning).toContain('/list/sortOrder/0: must be one of "lastAttached"');
+    expect(warning).toContain('/sessions/sortOrder/0: must be one of "lastAttached"');
     expect(warning).toContain('/agent/resolvers/done/0: missing "command"');
     // Three shown, the colour left out.
     expect(warning).toContain("(and 1 more)");
     expect(warning).toEndWith("; using defaults");
   });
 
-  test("list: pinned sessions on by default, sorts without attention", () => {
+  test("sessions: pinned sessions on by default, sorts without attention", () => {
     const { config } = parseConfig(null, "/cfg.json");
-    expect(config.list.pinNeedsMe).toBe(true);
-    expect(config.list.sortOrder).toEqual(["lastAttached", "activity", "name"]);
-    expect(parse({ list: { pinNeedsMe: false } }).config.list.pinNeedsMe).toBe(false);
+    expect(config.sessions.pinNeedsMe).toBe(true);
+    expect(config.sessions.sortOrder).toEqual(["lastAttached", "activity", "name"]);
+    expect(parse({ sessions: { pinNeedsMe: false } }).config.sessions.pinNeedsMe).toBe(false);
   });
 
-  test("list: the attention sort is gone, so listing it gives the defaults and a warning", () => {
-    const { config, warning } = parse({ list: { sortOrder: ["attention", "name"], pinNeedsMe: false } });
-    expect(warning).toContain('/list/sortOrder/0: must be one of "lastAttached", "activity", "name"');
-    expect(config.list.pinNeedsMe).toBe(true);
+  test("sessions: the attention sort is gone, so listing it gives the defaults and a warning", () => {
+    const { config, warning } = parse({ sessions: { sortOrder: ["attention", "name"], pinNeedsMe: false } });
+    expect(warning).toContain('/sessions/sortOrder/0: must be one of "lastAttached", "activity", "name"');
+    expect(config.sessions.pinNeedsMe).toBe(true);
   });
 
   test("statusBar: off by default, with the waiting and done counts", () => {
@@ -102,15 +102,15 @@ describe("parseConfig", () => {
   });
 
   test("views: unknown names, duplicates and an empty list are errors", () => {
-    expect(parse({ views: ["list", "folders"] }).warning).toContain('/views/1: must be one of "list", "contexts"');
-    expect(parse({ views: ["list", "list"] }).warning).toContain("/views: must NOT have duplicate items");
+    expect(parse({ views: ["sessions", "folders"] }).warning).toContain('/views/1: must be one of "sessions", "contexts"');
+    expect(parse({ views: ["sessions", "sessions"] }).warning).toContain("/views: must NOT have duplicate items");
     expect(parse({ views: [] }).warning).toContain("/views: must NOT have fewer than 1 items");
   });
 
   test("views: a config that names the tree view gets the defaults, and the warning lists the views that exist", () => {
-    const { config, warning } = parse({ views: ["tree", "list"] });
+    const { config, warning } = parse({ views: ["tree", "sessions"] });
     expect(config).toEqual(parseConfig(null, "/cfg.json").config);
-    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "contexts"; using defaults');
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "sessions", "contexts"; using defaults');
     expect(warning).not.toContain('"tree"');
   });
 
@@ -128,9 +128,9 @@ describe("parseConfig", () => {
   });
 
   test("views: a config that names the groups view gets the defaults, and the warning lists the views that exist", () => {
-    const { config, warning } = parse({ views: ["groups", "list"] });
+    const { config, warning } = parse({ views: ["groups", "sessions"] });
     expect(config).toEqual(parseConfig(null, "/cfg.json").config);
-    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "list", "contexts"; using defaults');
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "sessions", "contexts"; using defaults');
     expect(warning).not.toContain("prefixes");
   });
 
@@ -230,12 +230,12 @@ describe("tms -C", () => {
   };
   const red = join(dir, "red-rising.json");
   const gold = join(dir, "gold.json");
-  writeFileSync(red, JSON.stringify({ views: ["list", "contexts"] }));
-  writeFileSync(gold, JSON.stringify({ views: ["list"] }));
+  writeFileSync(red, JSON.stringify({ views: ["sessions", "contexts"] }));
+  writeFileSync(gold, JSON.stringify({ views: ["sessions"] }));
 
   test("reads the config from the flag", () => {
     expect(tms(["-C", red, "config", "path"]).out).toBe(red);
-    expect(JSON.parse(tms(["--configuration-path", red, "config", "show"]).out).views).toEqual(["list", "contexts"]);
+    expect(JSON.parse(tms(["--configuration-path", red, "config", "show"]).out).views).toEqual(["sessions", "contexts"]);
   });
 
   test("$TMS_CONFIG_PATH wins over the flag", () => {
@@ -253,21 +253,21 @@ describe("tms -C", () => {
 });
 
 describe("views", () => {
-  test("by default the contexts view, then the list", () => {
-    expect(parseConfig(null, "/cfg.json").config.views).toEqual(["contexts", "list"]);
+  test("by default the contexts view, then the sessions view", () => {
+    expect(parseConfig(null, "/cfg.json").config.views).toEqual(["contexts", "sessions"]);
   });
 
   test("every view listed is in the cycle, in its order", () => {
-    expect(parse({ views: ["list", "contexts"] }).config.views).toEqual(["list", "contexts"]);
-    expect(parse({ views: ["list"] }).config.views).toEqual(["list"]);
+    expect(parse({ views: ["sessions", "contexts"] }).config.views).toEqual(["sessions", "contexts"]);
+    expect(parse({ views: ["sessions"] }).config.views).toEqual(["sessions"]);
   });
 });
 
 describe("the contexts view", () => {
   test("a config naming it, with a key for it, is accepted", () => {
-    const { config, warning } = parse({ views: ["contexts", "list"], keys: { contextsView: ["4"] } });
+    const { config, warning } = parse({ views: ["contexts", "sessions"], keys: { contextsView: ["4"] } });
     expect(warning).toBeNull();
-    expect(config.views).toEqual(["contexts", "list"]);
+    expect(config.views).toEqual(["contexts", "sessions"]);
     expect(viewForAction(config, "contextsView")).toBe("contexts");
   });
 
@@ -282,14 +282,58 @@ describe("the contexts view", () => {
 describe("viewForAction", () => {
   test("each view action leads to its view", () => {
     const { config } = parse({});
-    expect(viewForAction(config, "listView")).toBe("list");
+    expect(viewForAction(config, "sessionsView")).toBe("sessions");
     expect(viewForAction(config, "contextsView")).toBe("contexts");
   });
 
   test("nowhere for views out of the cycle, or other actions", () => {
-    expect(viewForAction(parse({ views: ["contexts"] }).config, "listView")).toBeNull();
-    expect(viewForAction(parse({ views: ["list"] }).config, "contextsView")).toBeNull();
+    expect(viewForAction(parse({ views: ["contexts"] }).config, "sessionsView")).toBeNull();
+    expect(viewForAction(parse({ views: ["sessions"] }).config, "contextsView")).toBeNull();
     expect(viewForAction(parse({}).config, "toggleView")).toBeNull();
+  });
+});
+
+describe("the configuration calls the flat view the sessions view", () => {
+  const defaults = () => parseConfig(null, "/cfg.json").config;
+
+  test("Scenario: The configuration knows the sessions view", () => {
+    const { config, warning } = parse({
+      views: ["sessions", "contexts"],
+      keys: { sessionsView: ["meta+1"] },
+      sessions: { sortOrder: ["name"] },
+    });
+    expect(warning).toBeNull();
+    expect(config.views).toEqual(["sessions", "contexts"]);
+    expect(config.keys.sessionsView).toEqual(["meta+1"]);
+    expect(config.sessions.sortOrder).toEqual(["name"]);
+  });
+
+  test("Scenario: With no configuration file the views are the contexts view, then the sessions view", () => {
+    expect(defaults().views).toEqual(["contexts", "sessions"]);
+  });
+
+  test('Scenario: "list" is not a view', () => {
+    const { config, warning } = parse({ views: ["list", "contexts"] });
+    expect(config).toEqual(defaults());
+    expect(warning).toBe('config /cfg.json has errors: /views/0: must be one of "sessions", "contexts"; using defaults');
+  });
+
+  test("Scenario: The old binding and the old section are unknown keys", () => {
+    const key = parse({ keys: { listView: ["1"] } });
+    expect(key.config).toEqual(defaults());
+    expect(key.warning).toBe('config /cfg.json has errors: /keys: unknown key "listView"; using defaults');
+    const section = parse({ list: { sortOrder: ["name"] } });
+    expect(section.config).toEqual(defaults());
+    expect(section.warning).toBe('config /cfg.json has errors: /: unknown key "list"; using defaults');
+  });
+
+  test("Scenario: The direct binding leads nowhere while the view is not listed", () => {
+    const { config, warning } = parse({ views: ["contexts"], keys: { sessionsView: ["1"] } });
+    expect(warning).toBeNull();
+    expect(viewForAction(config, "sessionsView")).toBeNull();
+    const entries = helpSections(config).flatMap((s) => s.entries);
+    expect(entries.map((e) => e.label)).not.toContain("sessions view");
+    expect(entries.filter((e) => e.keys.includes("1"))).toEqual([]);
   });
 });
 
@@ -329,7 +373,7 @@ describe("helpSections", () => {
   });
 
   test("Scenario: The key overview hands out no jump keys", () => {
-    for (const config of [{}, { keys: { kill: ["d"], listView: ["1"] } }, { views: ["list", "contexts"] }]) {
+    for (const config of [{}, { keys: { kill: ["d"], sessionsView: ["1"] } }, { views: ["sessions", "contexts"] }]) {
       const entries = sections(config).flatMap((s) => s.entries);
       expect(entries.filter((e) => /jump|\(key\)/i.test(e.label))).toEqual([]);
       // Every entry's keys are bindings of an action or of the search input, none a pool of keys.
@@ -340,13 +384,13 @@ describe("helpSections", () => {
   test("view actions are unbound by default and shown once bound to a view in `views`", () => {
     const labels = (config: unknown) => find(config, "views")!.entries.map((e) => e.label);
     expect(labels({})).not.toContain("sessions view");
-    const keys = { listView: ["1"], contextsView: ["meta+2"] };
+    const keys = { sessionsView: ["1"], contextsView: ["meta+2"] };
     expect(labels({ keys })).toEqual(expect.arrayContaining(["sessions view", "contexts view"]));
-    expect(labels({ keys, views: ["list"] })).not.toContain("contexts view");
+    expect(labels({ keys, views: ["sessions"] })).not.toContain("contexts view");
   });
 
   test("Scenario: The key overview names the views in the new words", () => {
-    const keys = { listView: ["1"], contextsView: ["meta+2"] };
+    const keys = { sessionsView: ["1"], contextsView: ["meta+2"] };
     const labels = sections({ keys }).flatMap((s) => s.entries.map((e) => e.label));
     expect(labels).toEqual(expect.arrayContaining(["sessions view", "contexts view", "flip to the other view"]));
     expect(labels).toContain("leave the input and flip to the other view");
@@ -355,23 +399,23 @@ describe("helpSections", () => {
   });
 
   test("while searching, only view keys that don't type a character are listed", () => {
-    const search = find({ keys: { listView: ["1"], contextsView: ["meta+2", "2"] } }, "while searching")!;
+    const search = find({ keys: { sessionsView: ["1"], contextsView: ["meta+2", "2"] } }, "while searching")!;
     expect(search.entries).toContainEqual({ keys: ["alt+2"], label: "leave the input for the contexts view" });
     expect(search.entries.map((e) => e.label)).not.toContain("leave the input for the sessions view");
   });
 
   test("while searching, a view key that types no character leads to the sessions view", () => {
-    const search = find({ keys: { listView: ["meta+1"] } }, "while searching")!;
+    const search = find({ keys: { sessionsView: ["meta+1"] } }, "while searching")!;
     expect(search.entries).toContainEqual({ keys: ["alt+1"], label: "leave the input for the sessions view" });
   });
 
   test("with one view, the key overview offers no view key to flip with", () => {
-    const labels = sections({ views: ["list"] }).flatMap((s) => s.entries.map((e) => e.label));
+    const labels = sections({ views: ["sessions"] }).flatMap((s) => s.entries.map((e) => e.label));
     expect(labels.filter((l) => l.includes("flip"))).toEqual([]);
   });
 
   test("Scenario: The key overview offers search without naming a view", () => {
-    for (const config of [{}, { views: ["list"] }, { views: ["contexts", "list"], keys: { search: ["ctrl+f"] } }]) {
+    for (const config of [{}, { views: ["sessions"] }, { views: ["contexts", "sessions"], keys: { search: ["ctrl+f"] } }]) {
       const search = sections(config).flatMap((s) => s.entries).find((e) => e.label.startsWith("search"))!;
       expect(search.label).toBe("search");
     }
@@ -380,7 +424,7 @@ describe("helpSections", () => {
   });
 
   test("Scenario: The key overview calls a row that folds a heading", () => {
-    for (const config of [{}, { views: ["list"] }, { keys: { listView: ["1"], contextsView: ["2"] } }]) {
+    for (const config of [{}, { views: ["sessions"] }, { keys: { sessionsView: ["1"], contextsView: ["2"] } }]) {
       const labels = sections(config).flatMap((s) => s.entries.map((e) => e.label));
       expect(labels.filter((l) => /group/.test(l))).toEqual([]);
       expect(labels).toEqual(

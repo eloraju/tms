@@ -55,7 +55,7 @@ interface Props {
 }
 
 /** Each view by its short term, as the hint for the view key names the view it leads to. */
-const VIEW_LABELS: Record<ViewName, string> = { list: "sessions", contexts: "contexts" };
+const VIEW_LABELS: Record<ViewName, string> = { sessions: "sessions", contexts: "contexts" };
 
 /** The contexts view with a query: its tree is filtered, and every kept heading shown unfolded. */
 const filtering = (ui: Pick<Ui, "view" | "query">) => ui.view === "contexts" && ui.query !== "";
@@ -80,7 +80,7 @@ interface Ui {
   sortKey: SortKey;
   mode: Mode;
   query: string;
-  listCursor: number;
+  sessionsCursor: number;
   /**
    * Fold state and cursor of the contexts view, kept while switching views. The sessions view's own keys
    * never move them; a rename or a create from the sessions view does, as the cursor follows the session.
@@ -91,7 +91,7 @@ interface Ui {
 
 interface Derived {
   matches: Match<PickerSession>[];
-  listIndex: number;
+  sessionsIndex: number;
   rows: Row[];
   /** The whole tree of the view on screen, before any filter. */
   tree: GroupNode;
@@ -120,7 +120,7 @@ function createDerive(config: Config) {
   const listed = memo((data: Data, sortKey: SortKey, query: string) =>
     filterSessions(
       sortSessions(
-        config.list.excludeCurrentSession ? data.sessions.filter((s) => s.name !== data.current) : data.sessions,
+        config.sessions.excludeCurrentSession ? data.sessions.filter((s) => s.name !== data.current) : data.sessions,
         sortKey,
         pinsFor(data, config),
       ),
@@ -134,7 +134,7 @@ function createDerive(config: Config) {
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
-    const listIndex = Math.min(ui.listCursor, Math.max(matches.length - 1, 0));
+    const sessionsIndex = Math.min(ui.sessionsCursor, Math.max(matches.length - 1, 0));
     const built = contextTree(ui.data, ui.sortKey);
     const root = filtering(ui) ? filtered(built, ui.query) : built;
     const expanded = filtering(ui) ? unfolded(root) : ui.tree.expanded;
@@ -145,12 +145,12 @@ function createDerive(config: Config) {
     const treeIndex = Math.max(cursorAt >= 0 ? cursorAt : fallback, 0);
     const treeRow = visible[treeIndex];
     const highlighted =
-      ui.view === "list"
-        ? matches[listIndex]?.session
+      ui.view === "sessions"
+        ? matches[sessionsIndex]?.session
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    return { matches, listIndex, rows: visible, tree: built, expanded, treeIndex, treeRow, highlighted };
+    return { matches, sessionsIndex, rows: visible, tree: built, expanded, treeIndex, treeRow, highlighted };
   };
 }
 
@@ -166,14 +166,14 @@ function needsOf(data: Data): { needy: NeedyPane[]; pins: Pins } {
   return needs;
 }
 
-/** Where the sessions that need you are pinned. None when `list.pinNeedsMe` is off. */
+/** Where the sessions that need you are pinned. None when `sessions.pinNeedsMe` is off. */
 function pinsFor(data: Data, config: Config): Pins | undefined {
-  return config.list.pinNeedsMe ? needsOf(data).pins : undefined;
+  return config.sessions.pinNeedsMe ? needsOf(data).pins : undefined;
 }
 
-/** The needs-me list that picks where a switch lands. None when `list.pinNeedsMe` is off. */
+/** The needs-me list that picks where a switch lands. None when `sessions.pinNeedsMe` is off. */
 function needyFor(data: Data, config: Config): NeedyPane[] | null {
-  return config.list.pinNeedsMe ? needsOf(data).needy : null;
+  return config.sessions.pinNeedsMe ? needsOf(data).needy : null;
 }
 
 /**
@@ -190,7 +190,7 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
 }
 
 function initialUi(data: Data, config: Config, warning: string | null): Ui {
-  const sortKey = config.list.sortOrder[0]!;
+  const sortKey = config.sessions.sortOrder[0]!;
   return {
     data,
     // The first of the configured views is the one tms opens in.
@@ -198,7 +198,7 @@ function initialUi(data: Data, config: Config, warning: string | null): Ui {
     sortKey,
     mode: { kind: "nav" },
     query: "",
-    listCursor: 0,
+    sessionsCursor: 0,
     tree: initialTree(buildContextTree(data, sortKey, config), data.current),
     message: warning,
   };
@@ -251,18 +251,18 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   /** Puts both views' cursors on a session: the sessions view's query cleared, the session's branch in the tree unfolded. */
   const focusSession = (name: string) => {
     const s = uiRef.current;
-    const listCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
+    const sessionsCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
     const tree = focusTree(s.tree, buildContextTree(s.data, s.sortKey, config), name);
-    update({ query: "", listCursor, tree });
+    update({ query: "", sessionsCursor, tree });
   };
 
   const move = (delta: number | "top" | "bottom") => {
     const s = uiRef.current;
     const d = derive(s);
-    if (s.view === "list") {
+    if (s.view === "sessions") {
       const last = Math.max(d.matches.length - 1, 0);
-      const next = delta === "top" ? 0 : delta === "bottom" ? last : d.listIndex + delta;
-      update({ listCursor: Math.max(0, Math.min(last, next)) });
+      const next = delta === "top" ? 0 : delta === "bottom" ? last : d.sessionsIndex + delta;
+      update({ sessionsCursor: Math.max(0, Math.min(last, next)) });
     } else {
       const last = d.rows.length - 1;
       const next = delta === "top" ? 0 : delta === "bottom" ? last : d.treeIndex + delta;
@@ -283,10 +283,10 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   const switchTo = (name: string) =>
     onExit({ type: "switch", name, pane: landingPane(needyFor(uiRef.current.data, config), name) });
 
-  const selectInList = () => {
+  const selectInSessions = () => {
     const s = uiRef.current;
-    const { matches, listIndex } = derive(s);
-    const match = matches[listIndex];
+    const { matches, sessionsIndex } = derive(s);
+    const match = matches[sessionsIndex];
     if (match) switchTo(match.session.name);
     else if (s.query.trim()) onExit({ type: "create", name: tmux.sanitizeName(s.query) });
   };
@@ -294,13 +294,13 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   const typeQuery = (next: string | null) => {
     if (next === null) return;
     const changed = next !== uiRef.current.query;
-    update({ query: next, listCursor: 0 });
+    update({ query: next, sessionsCursor: 0 });
     if (changed) settleContextsCursor(true);
   };
 
   /** In the search input, select switches to the session under the cursor; in the sessions view, it creates one on no match. */
   const selectInSearch = () => {
-    if (uiRef.current.view === "list") return selectInList();
+    if (uiRef.current.view === "sessions") return selectInSessions();
     const { treeRow } = derive(uiRef.current);
     if (treeRow?.node.kind === "session") switchTo(treeRow.node.session.name);
   };
@@ -348,33 +348,33 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "bottom":
         return move("bottom");
       case "select":
-        if (s.view === "list") return selectInList();
+        if (s.view === "sessions") return selectInSessions();
         if (!treeRow) return;
         if (treeRow.node.kind === "group") return toggle(treeRow.node.id);
         return switchTo(treeRow.node.session.name);
       case "search":
         return update({ mode: { kind: "search" } });
       case "sort": {
-        const order = config.list.sortOrder;
+        const order = config.sessions.sortOrder;
         return update({ sortKey: order[(order.indexOf(s.sortKey) + 1) % order.length]! });
       }
       case "toggleView":
         return showView(nextView(s.view));
-      case "listView":
+      case "sessionsView":
       case "contextsView": {
         const view = viewForAction(config, action);
         if (view) showView(view);
         return;
       }
       case "collapse":
-        if (s.view === "list" || !treeRow) return;
+        if (s.view === "sessions" || !treeRow) return;
         if (treeRow.node.kind === "group" && expanded.has(treeRow.node.id) && !filtering(s)) {
           return toggle(treeRow.node.id);
         }
         if (treeRow.parent) updateTree({ cursorId: treeRow.parent });
         return;
       case "expand":
-        if (s.view !== "list" && treeRow?.node.kind === "group") toggle(treeRow.node.id);
+        if (s.view !== "sessions" && treeRow?.node.kind === "group") toggle(treeRow.node.id);
         return;
       case "previewDown":
         return previewRef.current?.scrollBy(config.preview.scrollLines);
@@ -382,7 +382,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
         return previewRef.current?.scrollBy(-config.preview.scrollLines);
       case "kill":
         if (!highlighted) return;
-        if (s.view !== "list") {
+        if (s.view !== "sessions") {
           // Land on a neighbour once the row is gone.
           const neighbour = rows[treeIndex + 1] ?? rows[treeIndex - 1];
           return update({ mode: { kind: "confirmKill", target: highlighted.name, then: neighbour?.node.id } });
@@ -392,9 +392,9 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
         if (highlighted) update({ mode: { kind: "rename", target: highlighted.name, value: highlighted.name } });
         return;
       case "newSession": {
-        const value = s.view === "list" ? s.query : "";
+        const value = s.view === "sessions" ? s.query : "";
         // On a heading, its first session.
-        const target = s.view === "list" ? highlighted : sessionAt(treeRow);
+        const target = s.view === "sessions" ? highlighted : sessionAt(treeRow);
         const directory = startDirectory(config.newSession, target);
         return update({ mode: { kind: "newSession", value, directory, error: null, busy: false } });
       }
@@ -508,18 +508,18 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, listIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
   const preview = usePreview(highlighted?.name ?? null, data, config.preview);
 
   // Borders take two rows, the footer one.
   const listHeight = Math.max(height - 3, 1);
   const leftWidth = Math.max(Math.min(Math.floor(width * 0.4), 60), 24);
-  const offset = useScrollOffset(view, view === "list" ? listIndex : treeIndex, listHeight);
+  const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
 
-  const others = data.sessions.length - (data.current && config.list.excludeCurrentSession ? 1 : 0);
+  const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
   // The sessions view says what it lists; the contexts view, the one the picker opens in, prints no name.
   const title =
-    view === "list"
+    view === "sessions"
       ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
       : ` ${SORT_LABELS[sortKey]} `;
 
@@ -537,15 +537,15 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
             flexDirection="column"
             overflow="hidden"
           >
-            {view === "list"
+            {view === "sessions"
               ? matches
                   .slice(offset, offset + listHeight)
                   .map((match, i) => (
-                    <ListRow
+                    <SessionsRow
                       key={match.session.name}
                       match={match}
                       sortKey={sortKey}
-                      selected={offset + i === listIndex}
+                      selected={offset + i === sessionsIndex}
                     />
                   ))
               : rows
@@ -559,7 +559,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
                       selected={offset + i === treeIndex}
                     />
                   ))}
-            {view === "list" && matches.length === 0 ? (
+            {view === "sessions" && matches.length === 0 ? (
               <text fg={theme.dim} wrapMode="none" truncate>{query ? `  no match · enter creates "${tmux.sanitizeName(query)}"` : "  no other sessions"}</text>
             ) : null}
           </box>
@@ -697,7 +697,7 @@ function useNameColor(agent: tmux.Agent | null, fallback?: string): string | und
   return agent && states[agent.state].colorName ? states[agent.state].color : fallback;
 }
 
-function ListRow({
+function SessionsRow({
   match,
   sortKey,
   selected,
@@ -921,7 +921,7 @@ function Footer({
           <span fg={theme.accent}> /</span>
           {query}
           <span bg={theme.accent}> </span>
-          <span fg={theme.dim}>{`   enter ${view === "list" ? "switch/create" : "switch"} · ^n/^p move · esc done`}</span>
+          <span fg={theme.dim}>{`   enter ${view === "sessions" ? "switch/create" : "switch"} · ^n/^p move · esc done`}</span>
         </text>
       );
     case "rename":
@@ -964,7 +964,7 @@ function Footer({
       const common = `${toggle}${k("sort")} sort · ${preview} · ${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
-      const fold = view === "list" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
+      const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
       const help = `${k("select")} switch · ${search}${fold}${common}`;
       return (
         <text height={1} wrapMode="none" truncate>

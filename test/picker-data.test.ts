@@ -28,7 +28,7 @@ const config = (views: string[]) => parseConfig(JSON.stringify({ views }), "").c
 describe("the picker's data", () => {
   test("Scenario: The store is left alone without the view", async () => {
     const s = store();
-    const { data, problem } = await read(config(["list"]), { snapshot, contextPaths: s.contextPaths });
+    const { data, problem } = await read(config(["sessions"]), { snapshot, contextPaths: s.contextPaths });
     expect(s.reads()).toBe(0);
     expect(problem).toBeNull();
     expect(data.sessions.map((x) => x.context)).toEqual([[], []]);
@@ -36,7 +36,7 @@ describe("the picker's data", () => {
 
   test("with the contexts view, the store gives each session its path", async () => {
     const s = store();
-    const { data } = await read(config(["contexts", "list"]), { snapshot, contextPaths: s.contextPaths });
+    const { data } = await read(config(["contexts", "sessions"]), { snapshot, contextPaths: s.contextPaths });
     expect(s.reads()).toBe(1);
     expect(data.sessions.map((x) => x.context)).toEqual([["Atreides", "Arrakis"], []]);
   });
@@ -53,7 +53,7 @@ describe("the picker's data", () => {
         current: null,
         status: "",
       });
-      const { data } = await read(config(["contexts", "list"]), { snapshot: inRepo, contextPaths: store().contextPaths });
+      const { data } = await read(config(["contexts", "sessions"]), { snapshot: inRepo, contextPaths: store().contextPaths });
       for (const spy of spawns) expect(spy).not.toHaveBeenCalled();
       expect(data.sessions[0]!.context).toEqual(["Atreides", "Arrakis"]);
       expect(data.sessions[0]).not.toHaveProperty("group");

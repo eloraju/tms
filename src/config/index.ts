@@ -12,7 +12,7 @@ export const expandHome = (path: string) => path.replace(/^~(?=$|\/)/, HOME);
 export type SortKey = "lastAttached" | "activity" | "name";
 
 /** A view as named in the config. */
-export type ViewName = "list" | "contexts";
+export type ViewName = "sessions" | "contexts";
 
 export const SORT_LABELS: Record<SortKey, string> = {
   lastAttached: "last attached",
@@ -35,7 +35,7 @@ export type Action =
   | "search"
   | "sort"
   | "toggleView"
-  | "listView"
+  | "sessionsView"
   | "contextsView"
   | "collapse"
   | "expand"
@@ -70,7 +70,7 @@ export interface Resolver {
 /** The config after defaults are filled in: every key present. Mirrors schema/config.schema.json. */
 export interface Config {
   views: ViewName[];
-  list: { sortOrder: SortKey[]; excludeCurrentSession: boolean; pinNeedsMe: boolean };
+  sessions: { sortOrder: SortKey[]; excludeCurrentSession: boolean; pinNeedsMe: boolean };
   statusBar: { enabled: boolean; format: string };
   newSession: { directory: string; startIn: "default" | "highlighted"; switch: boolean };
   preview: { debounceMs: number; historyLines: number; scrollLines: number };
@@ -222,7 +222,7 @@ function describeErrors(errors: SchemaError[]): string {
 
 /** The action that goes straight to each view. */
 export const VIEW_ACTIONS = {
-  list: "listView",
+  sessions: "sessionsView",
   contexts: "contextsView",
 } as const satisfies Record<ViewName, Action>;
 
