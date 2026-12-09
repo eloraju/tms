@@ -1630,5 +1630,7 @@ describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
     expect(await until(() => labels(p).join("|") === ["caladan-docs", ...SCOPE].join("|"))).toBe(true);
     expect(p.screen()).not.toContain("all contexts shown");
     expect(title(p)).toBe("Atreides");
+    // The cursor was on "Harkonnen", outside the scope: it is on the first row of the scope.
+    expect(await cursorOn(p, "caladan-docs")).toBe(true);
   }, 30_000);
 });

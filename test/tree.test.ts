@@ -518,6 +518,14 @@ describe("filterInScope", () => {
     expect(filterInScope(tree, ["Ix"], "giedi").outside).toBe(false);
   });
 
+  test("a query that matches the scope's own heading, or one above it, keeps all of the scope", () => {
+    for (const [scope, query] of [[["Atreides"], "Atreides"], [["Atreides", "Arrakis"], "Atreides"]] as const) {
+      const { tree: kept, outside } = filterInScope(tree, scope, query);
+      expect(outside).toBe(false);
+      expect(names(kept)).toEqual(names(scopeNode(tree, scope)));
+    }
+  });
+
   test("an empty query gives the scope's node as it is", () => {
     expect(filterInScope(tree, ["Atreides"], "")).toEqual({ tree: scopeNode(tree, ["Atreides"]), outside: false });
   });
