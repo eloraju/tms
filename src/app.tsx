@@ -26,6 +26,7 @@ import {
   findAncestorIds,
   groupId,
   groupIds,
+  leavesScope,
   scopeNode,
   sessionAt,
   sessionId,
@@ -35,8 +36,11 @@ import {
 } from "./tree";
 import { initialTree, renameInTree, type TreeState } from "./tree-state";
 
-/** `pane`: where a switch lands, when not the session's active pane (see landingPane). */
-export type Result = { type: "switch"; name: string; pane?: string } | { type: "create"; name: string } | null;
+/**
+ * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
+ * switch leaves the scope of the contexts view, which is to be remembered as everything before it is made.
+ */
+export type Result = { type: "switch"; name: string; pane?: string; resetScope?: true } | { type: "create"; name: string } | null;
 
 /** A session as the picker holds it: `context` is the path of the context it is a member of, empty for none. */
 export interface PickerSession extends tmux.Session {
@@ -322,9 +326,17 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     if (id !== undefined) updateTree({ cursorId: id });
   };
 
-  /** A pinned session lands on its most urgent pane; any other on its active pane. */
-  const switchTo = (name: string) =>
-    onExit({ type: "switch", name, pane: landingPane(needyFor(uiRef.current.data, config), name) });
+  /**
+   * A pinned session lands on its most urgent pane; any other on its active pane. A switch from the
+   * contexts view to a session outside the scope as it resolves, which only a query that found nothing
+   * inside puts on screen, resets the scope. A switch from the sessions view never does.
+   */
+  const switchTo = (name: string) => {
+    const s = uiRef.current;
+    const context = s.data.sessions.find((session) => session.name === name)?.context ?? [];
+    const leaves = s.view === "contexts" && leavesScope(derive(s).scope, context);
+    onExit({ type: "switch", name, pane: landingPane(needyFor(s.data, config), name), ...(leaves && { resetScope: true }) });
+  };
 
   const selectInSessions = () => {
     const s = uiRef.current;

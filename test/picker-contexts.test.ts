@@ -1633,4 +1633,89 @@ describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
     // The cursor was on "Harkonnen", outside the scope: it is on the first row of the scope.
     expect(await cursorOn(p, "caladan-docs")).toBe(true);
   }, 30_000);
+
+  /** The scope the store remembers. */
+  const rememberedScope = () => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return readRemembered(db).scope;
+    } finally {
+      db.close();
+    }
+  };
+  /**
+   * Waits for the picker to have closed on a switch. No client is attached, so the switch changes no
+   * session; tms is done with it when the pane is dead, which `remain-on-exit` leaves on screen.
+   */
+  const closed = (p: Picker) => p.shows("Pane is dead", 5000);
+  /** The picker opened again from "sietch", in whatever scope the store remembers. */
+  const reopen = async (row: string) => {
+    const p = picker(tms, searched, { session: "sietch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows(row, 5000)).toBe(true);
+    return p;
+  };
+
+  test("Scenario: Following a match out of the scope resets the scope", async () => {
+    const p = await open();
+    await search(p, "giedi");
+    expect(await until(() => labels(p)[0] === LINE)).toBe(true);
+    expect(await cursorOn(p, "giedi-prime")).toBe(true);
+    p.press("Enter");
+    expect(await closed(p)).toBe(true);
+    // Written before the switch, which fails here with no client: the store remembers everything.
+    expect(rememberedScope()).toEqual([]);
+    // Opened again: all contexts are shown, and the title names no scope.
+    const again = await reopen("▸ Harkonnen (2)");
+    expect(await until(() => title(again) === "")).toBe(true);
+    expect(labels(again)).toEqual(["▸ Atreides (2)", "▸ Harkonnen (2)", "giedi-notes", "sietch (current)"]);
+  }, 30_000);
+
+  test("Scenario: Following a match inside the scope keeps the scope", async () => {
+    const p = await open();
+    await search(p, "harvest");
+    expect(await until(() => labels(p).join("|") === "▾ Arrakis|harvest")).toBe(true);
+    expect(await cursorOn(p, "harvest")).toBe(true);
+    p.press("Enter");
+    expect(await closed(p)).toBe(true);
+    expect(rememberedScope()).toEqual(["Atreides"]);
+    const again = await reopen("▸ Arrakis (1)");
+    expect(title(again)).toBe("Atreides");
+    expect(labels(again)).toEqual(["caladan-docs", ...SCOPE]);
+  }, 30_000);
+
+  test("Scenario: Switching from the sessions view leaves the scope alone", async () => {
+    const p = await open();
+    p.press("C-t");
+    expect(await p.shows("┌─ all sessions ·")).toBe(true);
+    // A session inside "Harkonnen", outside the scope.
+    p.press("/", "giedi-prime");
+    expect(await p.shows("/giedi-prime")).toBe(true);
+    p.press("Enter");
+    expect(await closed(p)).toBe(true);
+    expect(rememberedScope()).toEqual(["Atreides"]);
+    const again = await reopen("▸ Arrakis (1)");
+    expect(title(again)).toBe("Atreides");
+    expect(labels(again)).toEqual(["caladan-docs", ...SCOPE]);
+  }, 30_000);
+
+  test("a match kept under a heading above the scope, but inside it, keeps the scope", async () => {
+    // Narrowed to "Atreides / Arrakis": "caladan-docs" is outside it, "harvest" inside. A query for
+    // "atreides" keeps nothing in the scope, and its fallback keeps "Atreides" with everything under it.
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      remember(db, { scope: ["Atreides", "Arrakis"] });
+    } finally {
+      db.close();
+    }
+    const p = await reopen("harvest");
+    expect(await until(() => title(p) === "Atreides / Arrakis")).toBe(true);
+    await search(p, "atreides");
+    expect(await until(() => labels(p)[0] === "no match in Arrakis · all contexts shown")).toBe(true);
+    await goTo(p, "harvest");
+    p.press("Enter");
+    expect(await closed(p)).toBe(true);
+    expect(rememberedScope()).toEqual(["Atreides", "Arrakis"]);
+  }, 30_000);
 });
