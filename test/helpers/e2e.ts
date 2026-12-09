@@ -249,8 +249,12 @@ function paneRows(screen: string): string[] {
 export async function unfoldAll(p: Picker): Promise<void> {
   const rows = () => paneRows(p.screen());
   const cursor = () => rows().findIndex((row) => row.startsWith("▌"));
-  /** A row without the cursor marker and the status column, which can change while the test runs. */
-  const label = (row: string) => row.slice(1).trim().replace(/\s{2,}.*$/, "");
+  /**
+   * A row without the cursor marker and the status column, which can change while the test runs, and
+   * without a heading's fold mark and count, which unfolding changes.
+   */
+  const label = (row: string) =>
+    row.slice(1).trim().replace(/\s{2,}.*$/, "").replace(/^[▾▸] /, "").replace(/ \(\d+\)$/, "");
   const moveTo = async (target: number) => {
     const delta = target - cursor();
     if (delta !== 0) p.press(...Array<string>(Math.abs(delta)).fill(delta > 0 ? "Down" : "Up"));
