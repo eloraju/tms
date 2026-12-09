@@ -155,7 +155,8 @@ cursor on the top-level heading that held the scope. None of the three folds or 
 They do nothing in the sessions view, which always lists every session, nor while there is a query,
 also one left in place after `esc` closed the input: in the input they are typed into the query.
 They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
-and `0` at everything. When the context of the scope goes while the picker is open, for example
+and `0` at everything. Nothing else moves the scope: a session created while the view is narrowed is
+in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
 
@@ -210,7 +211,9 @@ decide the rest:
   highlighted session's directory; on a heading, that of the first session under it; with nothing
   highlighted, `directory`. If that directory is gone, tmux falls back to its own default.
 - `switch`: `true` (the default) closes tms and switches to the new session. `false` keeps tms open
-  with the cursor on it, clearing the search so it shows.
+  with the cursor on it, clearing the search so it shows. A new session is in no context, so in a
+  contexts view narrowed to a context it is not on screen, and the cursor is on the first row; `0`
+  shows it.
 
 Enter on a query that matches nothing still creates a session from the query, as before: the name
 is sanitised, it starts in `directory` and tms always switches. `startIn` and `switch` don't apply.
