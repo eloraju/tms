@@ -244,7 +244,7 @@ describe("Scenario: An older store gains the tables", () => {
         .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
         .all()
         .map((row) => row.name);
-      expect(tables).toEqual(["agent_sessions", "context_history", "contexts", "members"]);
+      expect(tables).toEqual(["agent_sessions", "context_history", "contexts", "members", "picker"]);
     } finally {
       db.close();
     }

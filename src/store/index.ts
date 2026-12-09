@@ -51,6 +51,8 @@ export const MIGRATIONS: readonly string[] = [
   // contexts_path follows the renamed column.
   `ALTER TABLE contexts RENAME COLUMN name TO context_key;
    ALTER TABLE contexts RENAME COLUMN description TO title;`,
+  // 4: what the picker remembers (ADR #43), one JSON value per key for the picker as a whole.
+  `CREATE TABLE picker (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;`,
 ];
 
 export const BUSY_TIMEOUT_MS = 5000;
