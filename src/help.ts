@@ -33,6 +33,7 @@ const LABELS: Record<Action, string> = {
   contextsView: "contexts view",
   collapse: "fold a heading, or go to its parent",
   expand: "unfold a heading",
+  togglePreview: "show or hide the preview",
   previewDown: "scroll preview down",
   previewUp: "scroll preview up",
   kill: "kill session",
@@ -48,7 +49,7 @@ const LABELS: Record<Action, string> = {
 const GROUPS: [string, Action[]][] = [
   ["navigation", ["down", "up", "top", "bottom"]],
   ["views", ["toggleView", "sessionsView", "contextsView", "sort", "search", "collapse", "expand"]],
-  ["preview", ["previewDown", "previewUp"]],
+  ["preview", ["togglePreview", "previewDown", "previewUp"]],
   ["session", ["select", "newSession", "rename", "kill", "confirm"]],
   ["general", ["help", "back", "quit"]],
 ];

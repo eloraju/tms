@@ -143,6 +143,11 @@
         },
         "collapse": { "$ref": "#/$defs/keyList", "default": ["h", "left"] },
         "expand": { "$ref": "#/$defs/keyList", "default": ["l", "tab", "right"] },
+        "togglePreview": {
+          "$ref": "#/$defs/keyList",
+          "default": ["p"],
+          "description": "Shows and hides the preview, in both views."
+        },
         "previewDown": { "$ref": "#/$defs/keyList", "default": ["J"] },
         "previewUp": { "$ref": "#/$defs/keyList", "default": ["K"] },
         "kill": { "$ref": "#/$defs/keyList", "default": ["x"] },

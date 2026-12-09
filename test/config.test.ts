@@ -449,3 +449,12 @@ test("keyLabel", () => {
     "enter", "esc", "^t", "alt+x", "space", "gg", "?",
   ]);
 });
+
+describe("Scenario: The preview key is bound and in the key overview", () => {
+  test('no configuration file: "togglePreview" is bound to "p", first in the preview section', () => {
+    const { config } = parseConfig(null, "/cfg.json");
+    expect(config.keys.togglePreview).toEqual(["p"]);
+    const preview = helpSections(config).find((s) => s.title === "preview")!;
+    expect(preview.entries[0]).toEqual({ keys: ["p"], label: "show or hide the preview" });
+  });
+});
