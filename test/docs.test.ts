@@ -104,3 +104,84 @@ describe("Scenario: The README and the schema do not speak of jump keys", () => 
     expect(Object.keys(schema.properties)).not.toContain("hotkeys");
   });
 });
+
+const glossary = () => Bun.file(new URL("../GLOSSARY.md", import.meta.url)).text();
+
+/** A text's sentences: each table row and paragraph on its own, cut after `.`, `;`, `!` or `?`. */
+function sentences(text: string): string[] {
+  return text
+    .split(/\n(?=\|)|\n\s*\n/)
+    .flatMap((block) => block.replace(/\s+/g, " ").split(/(?<=[.;!?])\s+/))
+    .filter((sentence) => sentence.trim() !== "");
+}
+
+/** The README, the glossary and the schema's descriptions, by name. */
+async function documentation(): Promise<Record<string, string>> {
+  return { README: await readme(), GLOSSARY: await glossary(), schema: descriptions(schema).join("\n") };
+}
+
+describe("Scenario: The README and the schema do not use the old words", () => {
+  test('"listView", "the list view", "list" as a JSON value and `list` as a name are not found', async () => {
+    for (const [where, text] of Object.entries(await documentation())) {
+      for (const word of ["listView", "the list view", '"list"', "`list`"]) {
+        const found = text.replace(/\s+/g, " ").toLowerCase().includes(word.toLowerCase());
+        expect({ where, word, found }).toEqual({ where, word, found: false });
+      }
+    }
+  });
+
+  test('"list view" is found only on the glossary\'s Avoid line of the sessions view', async () => {
+    for (const [where, text] of Object.entries(await documentation())) {
+      const lines = text.split("\n").filter((line) => /list view/i.test(line));
+      const allowed = where === "GLOSSARY" ? ["_Avoid_: list view, list, flat list"] : [];
+      expect({ where, lines }).toEqual({ where, lines: allowed });
+    }
+  });
+
+  test("no sentence says that the view key cycles views", async () => {
+    for (const [where, text] of Object.entries(await documentation())) {
+      const cycling = sentences(text).filter((s) => /cycl/i.test(s) && /view/i.test(s));
+      expect({ where, cycling }).toEqual({ where, cycling: [] });
+    }
+  });
+
+  test("the README speaks of the sessions view and its binding", async () => {
+    const text = (await readme()).replace(/\s+/g, " ");
+    expect(text).toContain("sessionsView");
+    expect(text).toContain("sessions view");
+  });
+
+  test("the Views section says there are two views and the view key flips between them", async () => {
+    const text = (await section("### Views")).replace(/\s+/g, " ");
+    expect(text).toContain("The picker has two views");
+    expect(text).toContain("The default is `contexts`, then `sessions`");
+    expect(text).toContain("`ctrl+t` flips between the two");
+  });
+});
+
+describe("Scenario: The glossary has the term and the word to avoid", () => {
+  test('it has an entry "Sessions view" that lists "list view" as a word to avoid', async () => {
+    const lines = (await glossary()).split("\n");
+    const start = lines.indexOf("**Sessions view**:");
+    expect(start).toBeGreaterThan(-1);
+    const end = lines.findIndex((line, i) => i > start && line.trim() === "");
+    const avoid = lines.slice(start, end).find((line) => line.startsWith("_Avoid_:"));
+    expect(avoid?.split(/,\s*/).map((word) => word.replace("_Avoid_: ", ""))).toContain("list view");
+  });
+});
+
+describe("Scenario: The examples in the README are valid configurations", () => {
+  test('each JSON example that sets "views", "keys" or "sessions" parses with no warning', async () => {
+    const blocks = [...(await readme()).matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]!);
+    const examples = blocks.filter((block) => {
+      const raw = JSON.parse(block) as Record<string, unknown>;
+      return ["views", "keys", "sessions"].some((key) => key in raw);
+    });
+    const { parseConfig } = await import("../src/config");
+    const settings = new Set(examples.flatMap((example) => Object.keys(JSON.parse(example))));
+    expect([...settings].sort()).toEqual(expect.arrayContaining(["keys", "sessions", "views"]));
+    for (const example of examples) {
+      expect({ example, warning: parseConfig(example, "README.md").warning }).toEqual({ example, warning: null });
+    }
+  });
+});
