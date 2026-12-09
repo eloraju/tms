@@ -709,4 +709,30 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     expect(folded).toMatch(/^▸ Quota rules for .*… \(1\)$/);
     expect(folded).not.toContain("Spice quotas");
   });
+
+  test("Scenario: Search finds a heading by its title or by its context key", async () => {
+    const wide = await open(200);
+    expect(await wide.shows("impl-quotas")).toBe(true);
+    const sessionRow = paneRows(wide.screen()).find((row) => row.includes("impl-quotas")) ?? "";
+    const status = sessionRow.length - sessionRow.lastIndexOf("·") + 1;
+    // One column too narrow for the heading's context key: the row drops it (see the scenario above).
+    const short = await open(2 + 1 + 4 + 2 + Bun.stringWidth(`${TITLE} · Spice quotas`) + status - 1);
+    expect(heading(short.screen(), TITLE, status)).toBe(`▾ ${TITLE}`);
+    /** The rows on screen, without the cursor marker and the status column. */
+    const shown = () => paneRows(short.screen()).map((row) => row.slice(1, -status).trim());
+    const kept = ["▾ Atreides", "▾ Arrakis", `▾ ${TITLE}`, "impl-quotas"];
+
+    // By its title: the heading, the headings above it and its session; the session in no context is gone.
+    short.press("/", "harvesters");
+    expect(await short.shows("/harvesters")).toBe(true);
+    expect(await until(() => !shown().includes("giedi"))).toBe(true);
+    expect(shown()).toEqual(kept);
+
+    // By its context key, which the row does not show.
+    short.press("C-u", "spice");
+    expect(await short.shows("/spice")).toBe(true);
+    expect(await until(() => !shown().includes("giedi"))).toBe(true);
+    expect(shown()).toEqual(kept);
+    expect(paneRows(short.screen()).join("\n")).not.toContain("Spice quotas");
+  });
 });
