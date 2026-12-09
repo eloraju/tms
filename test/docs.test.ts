@@ -50,12 +50,12 @@ describe("Scenario: The README and the schema do not speak of the tree view", ()
 });
 
 describe("Scenario: The documentation explains the contexts view on its own", () => {
-  test("its section says how headings fold, with which keys, and how rows follow the sort", async () => {
+  test("its section says how headings fold, with which keys, and that rows have one order", async () => {
     const text = (await section("### Contexts view")).replace(/\s+/g, " ");
     expect(text).not.toContain("tree");
-    for (const key of ["`h`", "`l`", "`enter`", "`s`"]) expect({ key, said: text.includes(key) }).toEqual({ key, said: true });
+    for (const key of ["`h`", "`l`", "`enter`"]) expect({ key, said: text.includes(key) }).toEqual({ key, said: true });
     expect(text).toContain("Folding a heading hides the rows under it");
-    expect(text).toContain("Rows follow the sort order");
+    expect(text).toContain("The view has one order, alphabetical at every level");
   });
 });
 
