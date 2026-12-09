@@ -26,7 +26,8 @@ const segmenter = new Intl.Segmenter();
 /**
  * The title first, then the mark and the context key; the count after them. Short of columns, the
  * mark and the context key go first, whole; only then is the text cut at its end. The count is
- * never cut or dropped. A heading with no title shows its context key as its text.
+ * never cut or dropped here: on a row too narrow even for the count, the text is empty and the row's
+ * own cut takes what does not fit. A heading with no title shows its context key as its text.
  */
 export function fitHeading(heading: Heading, columns: number): FittedHeading {
   const { contextKey, count } = heading;

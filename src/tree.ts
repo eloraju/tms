@@ -20,7 +20,7 @@ export interface GroupNode {
   agent: Agent | null;
   /** Subagents still running anywhere below: each session's tasks that are not ready yet. */
   running: number;
-  /** Shown after the name, from `titles`. */
+  /** From `titles`. The heading shows it first, with the name after it (see heading.ts). */
   title?: string;
 }
 
