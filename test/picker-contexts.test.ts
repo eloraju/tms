@@ -902,3 +902,114 @@ describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
     }
   });
 });
+
+/** Folds on opening: a server of its own, so the contexts and states here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to the current session", () => {
+  const folded = startServer("tms-picker-open-folded");
+  const tms = cli(folded);
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  const open = async (session: string, runner: Cli = tms) => {
+    const p = picker(runner, folded, { session, width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows(session)).toBe(true);
+    return p;
+  };
+  /** The rows on screen: no cursor marker, no status column. */
+  const shown = (p: Picker) => rows(p.screen()).map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").replace(/^▌/, ""));
+  /** The heading rows on screen, trimmed: fold mark, text and count. */
+  const headings = (p: Picker) => shown(p).map((row) => row.trim()).filter((row) => /^[▾▸] /.test(row));
+  const pane = (name: string) => folded.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    folded.kill();
+  });
+
+  beforeAll(async () => {
+    const members = [
+      ["impl-quotas", "Atreides / Arrakis"],
+      ["caladan-docs", "Atreides / Caladan"],
+      ["feyd", "Harkonnen"],
+      ["rabban", "Harkonnen"],
+    ] as const;
+    for (const name of [...members.map(([name]) => name), "giedi"]) folded.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    for (const [name] of members) {
+      const state = name === "rabban" ? "waiting" : "idle";
+      expect((await tms("agent", "status", "--pane", pane(name), state)).exitCode).toBe(0);
+    }
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  test("Scenario: Only the way to my session is unfolded", async () => {
+    const p = await open("impl-quotas");
+    // The way to the session is open and the session is on screen, with the cursor on it.
+    expect(shown(p).slice(0, 3)).toEqual(["▾ Atreides", "  ▾ Arrakis", "      impl-quotas (current)"]);
+    expect(p.screen()).toMatch(/▌\s*impl-quotas \(current\)/);
+    // Every other context is folded, with its count, and none of its sessions is on screen.
+    expect(headings(p)).toEqual(["▾ Atreides", "▾ Arrakis", "▸ Caladan (1)", "▸ Harkonnen (2)"]);
+    for (const name of ["caladan-docs", "feyd", "rabban"]) expect(p.screen()).not.toContain(name);
+  });
+
+  test("Scenario: Folds are not remembered", async () => {
+    const first = await open("impl-quotas");
+    const onHarkonnen = () => /▌▸ Harkonnen/.test(first.screen());
+    for (let i = 0; i < 10 && !onHarkonnen(); i++) {
+      first.press("Down");
+      await until(onHarkonnen, 300);
+    }
+    expect(onHarkonnen()).toBe(true);
+    first.press("l");
+    expect(await first.shows("rabban")).toBe(true);
+    expect(headings(first)).toContain("▾ Harkonnen");
+    first.close();
+
+    const again = await open("impl-quotas");
+    expect(headings(again)).toContain("▸ Harkonnen (2)");
+    for (const name of ["feyd", "rabban"]) expect(again.screen()).not.toContain(name);
+  });
+
+  test("Scenario: From a session in no context, everything is folded", async () => {
+    const p = await open("giedi");
+    expect(headings(p)).toEqual(["▸ Atreides (2)", "▸ Harkonnen (2)"]);
+    for (const name of ["impl-quotas", "caladan-docs", "feyd", "rabban"]) expect(p.screen()).not.toContain(name);
+    // The cursor is on the current session.
+    expect(p.screen()).toMatch(/▌\s*giedi \(current\)/);
+  });
+
+  test("Scenario: A folded heading still shows that something under it needs me", async () => {
+    const p = await open("impl-quotas");
+    const WAITING = "247;118;142"; // #f7768e, the waiting state's default colour.
+    const row = rows(p.screen()).find((r) => r.includes("Harkonnen")) ?? "";
+    // Folded, with the waiting state's mark and its age.
+    expect(row).toMatch(/^\s*▸ Harkonnen \(2\)\s{2,}! \d+[smhd]\b/);
+    const styled = p.styled().split("\n").find((line) => line.includes("Harkonnen")) ?? "";
+    expect(foregroundAt(styled, styled.indexOf("Harkonnen"))).toBe(WAITING);
+  });
+
+  test("Scenario: Creating a session unfolds nothing", async () => {
+    // Stays in the picker after creating a session.
+    const runner = cli(folded, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(runner.configPath, JSON.stringify({ newSession: { switch: false } }));
+    const p = await open("giedi", runner);
+    // "Atreides" unfolded by key; "Arrakis", "Caladan" and "Harkonnen" stay folded.
+    p.press("Home");
+    expect(await p.shows("▌▸ Atreides")).toBe(true);
+    p.press("l");
+    expect(await p.shows("▸ Arrakis (1)")).toBe(true);
+    const before = headings(p);
+    expect(before).toEqual(["▾ Atreides", "▸ Arrakis (1)", "▸ Caladan (1)", "▸ Harkonnen (2)"]);
+
+    try {
+      p.press("n", "courageous", "Enter");
+      expect(await p.shows("courageous")).toBe(true);
+      // The cursor is on the new session, and the folds are as they were.
+      expect(await until(() => /▌\s*courageous/.test(p.screen()))).toBe(true);
+      expect(headings(p)).toEqual(before);
+    } finally {
+      folded.run("kill-session", "-t", "=courageous");
+    }
+  });
+});
