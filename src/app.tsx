@@ -82,8 +82,8 @@ interface Ui {
   query: string;
   listCursor: number;
   /**
-   * Fold state and cursor of the contexts view, kept while switching views. The list's own keys never
-   * move them; a rename or a create from the list does, as the cursor follows the session.
+   * Fold state and cursor of the contexts view, kept while switching views. The sessions view's own keys
+   * never move them; a rename or a create from the sessions view does, as the cursor follows the session.
    */
   tree: TreeState;
   message: string | null;
@@ -116,7 +116,7 @@ const memo = <A extends unknown[], R>(fn: (...args: A) => R) => {
 };
 
 function createDerive(config: Config) {
-  // List: by default everything but the current session, so Enter right away jumps back.
+  // The sessions view: by default everything but the current session, so Enter right away jumps back.
   const listed = memo((data: Data, sortKey: SortKey, query: string) =>
     filterSessions(
       sortSessions(
@@ -248,7 +248,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     await refresh();
   };
 
-  /** Puts both views' cursors on a session: the list's query cleared, the session's branch in the tree unfolded. */
+  /** Puts both views' cursors on a session: the sessions view's query cleared, the session's branch in the tree unfolded. */
   const focusSession = (name: string) => {
     const s = uiRef.current;
     const listCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
@@ -298,7 +298,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
     if (changed) settleContextsCursor(true);
   };
 
-  /** In the search input, select switches to the session under the cursor; in the list, it creates one on no match. */
+  /** In the search input, select switches to the session under the cursor; in the sessions view, it creates one on no match. */
   const selectInSearch = () => {
     if (uiRef.current.view === "list") return selectInList();
     const { treeRow } = derive(uiRef.current);
@@ -626,7 +626,7 @@ function usePreview(name: string | null, data: Data, options: Config["preview"])
 }
 
 /**
- * Fixed width of the list's time column, so the status column beside it lines up on every row:
+ * Fixed width of the sessions view's time column, so the status column beside it lines up on every row:
  * a gap, the longest usual `ago()` output ("59m", "23h", "999d") and a trailing space.
  */
 const TIME_WIDTH = 6;
