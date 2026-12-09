@@ -900,7 +900,7 @@ function Footer({
 }: {
   mode: Mode;
   view: ViewName;
-  /** Where `toggleView` goes; the view itself when there is nothing to cycle to. */
+  /** Where `toggleView` flips to; the view itself when it is the only one. */
   next: ViewName;
   query: string;
   message: string | null;
