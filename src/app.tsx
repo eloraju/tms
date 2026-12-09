@@ -214,9 +214,12 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
     mode: { kind: "nav" },
     query: "",
     sessionsCursor: 0,
-    tree: initialTree(buildContextTree(data), data.current),
+    // Folds and cursor are made in the scope as it resolves: a remembered context that is no longer shown
+    // falls back to the nearest one above it that is. The remembered path is kept as it is, so a context
+    // that comes back is the scope again.
+    tree: initialTree(scopeNode(buildContextTree(data), remembered.scope), data.current),
     preview: remembered.preview,
-    scope: [],
+    scope: remembered.scope,
     message: warning,
   };
 }
@@ -299,9 +302,10 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   };
 
   /**
-   * Moves the scope of the contexts view, with the cursor on `cursorId`. Folds are left as they are. Does
-   * nothing in the sessions view, while there is a query, also one left in place, and when the scope would
-   * not change.
+   * Moves the scope of the contexts view, with the cursor on `cursorId`, and remembers it. `scope` is worked
+   * out from the scope as it resolves, so a scope that fell back moves from what is on screen. Folds are
+   * left as they are. Does nothing in the sessions view, while there is a query, also one left in place,
+   * and when the scope would not change.
    */
   const moveScope = (scope: readonly string[] | null, cursorId: (d: Derived) => string | undefined) => {
     const s = uiRef.current;
@@ -309,6 +313,8 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     const current = derive(s).scope;
     if (scope.length === current.length && scope.every((key, i) => key === current[i])) return;
     update({ scope });
+    // Not awaited: the scope moves whether or not the store takes it.
+    void remember({ scope }).catch((e) => update({ message: e instanceof Error ? e.message : String(e) }));
     const id = cursorId(derive(uiRef.current));
     if (id !== undefined) updateTree({ cursorId: id });
   };
