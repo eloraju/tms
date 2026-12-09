@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
@@ -512,5 +513,64 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     expect(await until(() => panes(p) === 2)).toBe(true);
     for (const end = Date.now() + 3000; Date.now() < end && captures().length === 0; await Bun.sleep(50)) await read();
     expect(captures().length).toBeGreaterThan(0);
+  });
+});
+
+/** What the picker remembers outlives the picker and the tmux server it ran on. */
+describe.skipIf(!hasTmux)("the picker remembers whether the preview was shown", () => {
+  // The state and config live outside every server's directory, so that killing a server leaves them.
+  const kept = mkdtempSync(join(tmpdir(), "tms-picker-remember-"));
+  const env = { XDG_STATE_HOME: join(kept, "state"), TMS_CONFIG_PATH: join(kept, "config.json") };
+  const servers: ReturnType<typeof startServer>[] = [];
+  const pickers: Picker[] = [];
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    for (const s of servers) s.kill();
+    rmSync(kept, { recursive: true, force: true });
+  });
+
+  /** A tmux server of its own, with giedi in it, as after a restart of tmux. */
+  const restart = () => {
+    const s = startServer("tms-picker-remember");
+    servers.push(s);
+    s.tmux("new-session", "-d", "-s", "giedi", "printf '%s\\n' melange-harvest-report; cat");
+    s.tmux("new-session", "-d", "-s", "caladan", "cat");
+    return s;
+  };
+  /** The picker, opened from giedi on `s`, with the kept state and config. */
+  const open = async (s: ReturnType<typeof startServer>) => {
+    const p = picker(cli(s, { env }), s, { session: "giedi", width: 160 });
+    pickers.push(p);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await p.shows("caladan")).toBe(true);
+    return p;
+  };
+  const panes = (p: Picker) => (p.screen().split("\n")[0]!.match(/┌/g) ?? []).length;
+
+  test("Scenario: The picker remembers whether the preview was shown", async () => {
+    await Bun.write(env.TMS_CONFIG_PATH, "{}\n");
+    const first = restart();
+    const shown = await open(first);
+    expect(panes(shown)).toBe(1);
+    shown.press("p");
+    expect(await shown.shows("melange-harvest-report")).toBe(true);
+    // Closed from outside, without a key: the value was written when it changed.
+    shown.close();
+    first.kill();
+
+    const second = restart();
+    const again = await open(second);
+    expect(await again.shows("┌─ giedi ")).toBe(true);
+    expect(panes(again)).toBe(2);
+    again.press("p");
+    expect(await until(() => panes(again) === 1)).toBe(true);
+    again.close();
+
+    const hidden = await open(second);
+    // The preview loads after a short pause; it would have shown by now.
+    await Bun.sleep(500);
+    expect(panes(hidden)).toBe(1);
+    expect(hidden.screen()).not.toContain("┌─ giedi ");
   });
 });
