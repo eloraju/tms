@@ -156,6 +156,8 @@ export async function until(check: () => boolean, ms = 3000): Promise<boolean> {
 export interface Picker {
   /** The picker's screen as text, one line per row. */
   screen(): string;
+  /** The picker's screen with its colours and styles, as tmux's capture-pane -e gives them. */
+  styled(): string;
   /** Presses keys, by their tmux names: "C-t", "Enter", "j". */
   press(...keys: string[]): void;
   /** Polls until the screen contains `text`; false when it never did. */
@@ -210,6 +212,7 @@ export function picker(
   const read = () => screen.run("capture-pane", "-p", "-t", "=picker:").stdout;
   return {
     screen: read,
+    styled: () => screen.run("capture-pane", "-p", "-e", "-t", "=picker:").stdout,
     press: (...keys) => {
       for (const key of keys) screen.tmux("send-keys", "-t", "=picker:", key);
     },

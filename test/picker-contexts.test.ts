@@ -585,6 +585,29 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     expect(heading(p.screen(), TITLE)).toBe(`▾ ${TITLE} · Spice quotas`);
   });
 
+  test("Scenario: A heading leads with the title: the mark and the context key are dimmed, the title is not", async () => {
+    // A dim colour no other part of the theme uses, so its escape sequence names it alone.
+    const runner = cli(headed, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(runner.configPath, JSON.stringify({ theme: { dim: "#123456" } }));
+    const p = picker(runner, headed, { session: "giedi", width: 200 });
+    pickers.push(p);
+    expect(await p.shows(`${TITLE} · Spice quotas`, 5000)).toBe(true);
+    const DIM = "\x1b[38;2;18;52;86m";
+    const row = p.styled().split("\n").find((line) => line.includes("Spice quotas")) ?? "";
+    // The colour in force at each character: the last foreground set before it.
+    const colourAt = (index: number) => {
+      const before = row.slice(0, index);
+      const sets = [...before.matchAll(/\x1b\[([\d;]*)m/g)].map((m) => m[1]!);
+      const fg = sets.filter((codes) => codes === "" || codes === "0" || codes.includes("38;") || codes === "39");
+      return fg.at(-1) ?? "";
+    };
+    const dimmed = (index: number) => colourAt(index) === DIM.slice(2, -1);
+    expect(row).toContain(DIM);
+    expect(dimmed(row.indexOf(" · Spice quotas") + 1)).toBe(true);
+    expect(dimmed(row.indexOf("Spice quotas"))).toBe(true);
+    expect(dimmed(row.indexOf(TITLE))).toBe(false);
+  });
+
   test("Scenario: A context with no title is headed by its context key", async () => {
     const p = await open(200);
     expect(await p.shows("impl-quotas")).toBe(true);
