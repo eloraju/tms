@@ -625,8 +625,10 @@ function usePreview(name: string | null, data: Data, options: Config["preview"],
       } catch (e) {
         next = { name, status: "error", error: e instanceof Error ? e.message : String(e) };
       }
+      // A capture overtaken by a hide, a move or a new snapshot is dropped: cached, it could outlive the clear.
+      if (cancelled) return;
       cache.current.set(name, next);
-      if (!cancelled) setState(next);
+      setState(next);
     }, options.debounceMs);
     return () => {
       cancelled = true;
