@@ -155,12 +155,12 @@ cursor on the top-level heading that held the scope. None of the three folds or 
 They do nothing in the sessions view, which always lists every session, nor while there is a query,
 also one left in place after `esc` closed the input: in the input they are typed into the query.
 They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
-and `0` at everything. Nothing else moves the scope: a session created while the view is narrowed is
-in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
+and `0` at everything. Nothing else moves the scope, except following a match out of it (below): a
+session created while the view is narrowed is in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
 
-The scope is remembered, in the store, until a scope key moves it: the picker opens in
+The scope is remembered, in the store, until a scope key or a match followed out of it moves it: the picker opens in
 the scope it was left in, after closing it, restarting tmux or restarting the machine, whatever
 session it is opened from. It does not follow the session you are in. If the session you are in is
 inside the scope, the headings above it are unfolded and the cursor is on it; if it is outside the
@@ -196,7 +196,10 @@ nothing inside the scope matches, it shows the matches from all contexts, with t
 context after them, under a first line that reads `no match in Atreides · all contexts shown`. That
 line is not a row: the cursor never rests on it. The scope has not changed: the title still shows
 it, and clearing the query brings back the scope's rows, folded as they were. A query that matches
-nothing anywhere shows no rows and no line.
+nothing anywhere shows no rows and no line. Switching to a session outside the scope, which only such
+a query puts on screen, resets the scope to everything, so the picker next opens on all contexts.
+Switching to a session inside the scope leaves it as it is, and so does any switch made from the
+sessions view, wherever the session is: going there to answer an agent waiting elsewhere is a visit.
 
 The view has one order, alphabetical at every level, so that a row is where it was last time. Under
 a heading, its own sessions come first, in alphabetical order, and then the headings inside it,
