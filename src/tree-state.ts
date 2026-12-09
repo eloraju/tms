@@ -1,4 +1,4 @@
-import { ancestorIds, sessionId, type GroupNode } from "./tree";
+import { findAncestorIds, sessionId, type GroupNode } from "./tree";
 
 /** Fold state and cursor of the contexts view. */
 export interface TreeState {
@@ -15,9 +15,8 @@ export interface TreeState {
  */
 export function initialTree(scope: GroupNode, current: string | null): TreeState {
   const id = current === null ? null : sessionId(current);
-  const above = id === null ? [] : ancestorIds(scope, id);
-  const inside = id !== null && (above.length > 0 || scope.children.some((node) => node.id === id));
-  return inside
+  const above = id === null ? null : findAncestorIds(scope, id);
+  return id !== null && above !== null
     ? { expanded: new Set(above), cursorId: id }
     : { expanded: new Set(), cursorId: scope.children[0]?.id ?? "" };
 }
