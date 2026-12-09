@@ -257,3 +257,11 @@ export function filterInScope(root: GroupNode, scope: readonly string[], query: 
   const whole = filterTree(root, query);
   return whole.children.length > 0 ? { tree: whole, outside: true } : { tree: inside, outside: false };
 }
+
+/**
+ * Whether a switch from the contexts view to a session in `context` leaves the scope: the session's
+ * context is neither the scope nor inside it. False for the empty scope, which holds every session.
+ */
+export function leavesScope(scope: readonly string[], context: readonly string[]): boolean {
+  return scope.length > context.length || scope.some((key, i) => key !== context[i]);
+}
