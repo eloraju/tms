@@ -190,7 +190,7 @@ describe.skipIf(!hasTmux)("the session gives a title to the heading it was adopt
     for (const name of ["impl-title", "harkonnen"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
-  test("after the adopt and a title, the picker shows the chapter as `#31 — <the text>`", async () => {
+  test("after the adopt and a title, the picker shows the chapter as `<the text> · #31`", async () => {
     // The adopt asks for the arc and the chapter, since neither has a title yet.
     const adopted = await adopt(tms, bin.dir, 34, { session: "impl-title" });
     expect(adopted.exitCode).toBe(0);
@@ -231,7 +231,7 @@ describe.skipIf(!hasTmux)("the session gives a title to the heading it was adopt
     const p = picker(tms, server, { session: "harkonnen", width: 160 });
     opened.push(p);
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
-    expect(await p.shows("#31 — Harvester count")).toBe(true);
+    expect(await p.shows("Harvester count · #31")).toBe(true);
     expect(p.screen()).not.toContain("Count the crawlers");
   });
 });
