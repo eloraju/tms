@@ -14,7 +14,7 @@ afterAll(() => {
 
 describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
   const tms = cli(server);
-  // The list leaves out the current session, so the picker is opened from a third one.
+  // The sessions view leaves out the current session, so the picker is opened from a third one.
   // null opens it from no session, so tmux picks the current one itself.
   const open = (session: string | null = "giedi", runner: Cli = tms) => {
     const p = picker(runner, server, session === null ? {} : { session });
@@ -183,7 +183,7 @@ function alive(pid: number): boolean {
   }
 }
 
-/** The list's cursor after a rename, a kill and a create: a server of its own, since these change its sessions. */
+/** The sessions view's cursor after a rename, a kill and a create: a server of its own, since these change its sessions. */
 describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree view", () => {
   const fleet = startServer("tms-picker-list-cursor");
   const tms = cli(fleet);
@@ -198,7 +198,7 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
     for (const name of ["geary", "dauntless", "invincible", "warspite", "black-jack"]) {
       fleet.tmux("new-session", "-d", "-s", name, "cat");
     }
-    // The list is the only view, sorted by name so that the rows keep their order.
+    // The sessions view is the only view, sorted by name so that the rows keep their order.
     await Bun.write(
       tms.configPath,
       JSON.stringify({ views: ["list"], list: { sortOrder: ["name"] }, newSession: { switch: false } }),
