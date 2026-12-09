@@ -94,7 +94,7 @@ interface Derived {
   rows: Row[];
   /** The whole tree of the view on screen, before any filter. */
   tree: GroupNode;
-  /** The headings unfolded on screen: the view's own folds, or every heading while filtering. */
+  /** The headings unfolded on screen: the tree's folds, or every heading while filtering. */
   expanded: ReadonlySet<string>;
   treeIndex: number;
   treeRow: Row | undefined;
@@ -555,7 +555,6 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
                       expanded={expanded}
                       current={data.current}
                       selected={offset + i === treeIndex}
-                      headings={view === "contexts"}
                     />
                   ))}
             {view === "list" && matches.length === 0 ? (
@@ -642,7 +641,7 @@ function ago(seconds: number): string {
 /**
  * Fits the widest badge: a leading gap, the icon and, with showAge, an age like ` 59m`; then on a
  * session, with showTasks, a task count up to ` 99/99`, and on a context heading a count of running
- * subagents up to ` 99`. `headings` is set on every row of the contexts view, so its rows line up.
+ * subagents up to ` 99`. `headings` is set on every row of the tree, so its rows line up.
  */
 function statusWidth(states: Config["agent"]["states"], headings: boolean): number {
   return Math.max(
@@ -737,14 +736,11 @@ function TreeRow({
   expanded,
   current,
   selected,
-  headings = false,
 }: {
   row: Row;
   expanded: ReadonlySet<string>;
   current: string | null;
   selected: boolean;
-  /** Groups are context headings: they show their rolled-up state and running count, folded or not. */
-  headings?: boolean;
 }) {
   const { theme } = useConfig();
   const { node, depth } = row;
@@ -752,7 +748,8 @@ function TreeRow({
   const bg = selected ? theme.selectedBg : undefined;
   const marker = <span fg={selected ? theme.accent : undefined}>{selected ? "▌" : " "}</span>;
   const open = node.kind === "group" && expanded.has(node.id);
-  const agent = node.kind === "group" ? (open && !headings ? null : node.agent) : node.session.agent;
+  // A heading shows its rolled-up state and running count, folded or not.
+  const agent = node.kind === "group" ? node.agent : node.session.agent;
   const isCurrent = node.kind === "session" && node.session.name === current;
   const nameColor = useNameColor(agent, isCurrent ? theme.current : undefined);
 
@@ -769,7 +766,7 @@ function TreeRow({
           {open ? "" : <span fg={theme.dim}>{` (${node.count})`}</span>}
           {node.title ? <span fg={theme.dim}>{` — ${node.title}`}</span> : ""}
         </text>
-        <StatusColumn agent={agent} running={headings ? node.running : undefined} headings={headings} />
+        <StatusColumn agent={agent} running={node.running} headings />
       </box>
     );
   }
@@ -783,7 +780,7 @@ function TreeRow({
         <span fg={nameColor}>{node.session.name}</span>
         {isCurrent ? <span fg={theme.dim}> (current)</span> : ""}
       </text>
-      <StatusColumn agent={agent} headings={headings} />
+      <StatusColumn agent={agent} headings />
     </box>
   );
 }
