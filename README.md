@@ -136,9 +136,9 @@ The folds are kept while you switch to another view and back.
 
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's title and its own context key, each on its own,
-and each session's name, the way the sessions view matches it. A context key the row has no room
-for is still matched. A heading that matches stays with everything under it; a session that
-matches stays with the headings above it; nothing else is shown. Kept headings show their rolled-up
+and each session's name, the way the sessions view matches it. A context key the row has no room for
+is still matched. A heading that matches stays with everything under it; a session that matches
+stays with the headings above it; nothing else is shown. Kept headings show their rolled-up
 state and counts as before, and the rows stay in the view's order. While there is a query every kept
 heading is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
