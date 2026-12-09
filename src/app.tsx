@@ -16,7 +16,7 @@ import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
-import { landingPane, needsMe, pinOrder, type NeedyPane, type Pins } from "./needs";
+import { landingPane, needsMe, needyOutside, pinOrder, type NeedyPane, type Pins } from "./needs";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
 import type { Remembered } from "./store/picker";
 import * as tmux from "./tmux";
@@ -581,7 +581,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   const title =
     view === "sessions"
       ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
-      : scopeTitle(scope, data.titles, paneWidth - TITLE_MARGIN);
+      : scopeTitle(scope, data.titles, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
 
   const { theme } = config;
   return (
@@ -700,11 +700,13 @@ function usePreview(name: string | null, data: Data, options: Config["preview"],
 const TITLE_MARGIN = 4;
 
 /**
- * The title of the contexts view: the path to its scope and the scope's title, fitted to `columns` so
- * that the border never cuts it; empty at everything.
+ * The title of the contexts view: the path to its scope, the scope's title and how many sessions
+ * outside the scope need attention, fitted to `columns` so that the border never cuts it; empty at
+ * everything. The count is never cut: path and title give way to it.
  */
-function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, columns: number): string {
-  const text = fitScopeTitle({ path: scope, title: titles.get(scope.join("/")) }, columns);
+function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, outside: number, columns: number): string {
+  const suffix = outside > 0 ? ` · ${outside} outside need${outside === 1 ? "s" : ""} you` : undefined;
+  const text = fitScopeTitle({ path: scope, title: titles.get(scope.join("/")), suffix }, columns);
   return text ? ` ${text} ` : "";
 }
 

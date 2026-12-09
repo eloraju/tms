@@ -1266,3 +1266,102 @@ describe.skipIf(!hasTmux)("the title of a narrowed contexts view", () => {
     expect(Bun.stringWidth(narrow.border)).toBe(30);
   }, 30_000);
 });
+
+/** What needs me outside the scope: a server of its own, so the states here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", () => {
+  const outside = startServer("tms-picker-scope-count");
+  const tms = cli(outside);
+  const pickers: Picker[] = [];
+  const pane = (session: string) => outside.tmux("display-message", "-p", "-t", `=${session}:`, "#{pane_id}");
+  const status = async (session: string, state: string) =>
+    expect((await tms("agent", "status", "--pane", pane(session), state)).exitCode).toBe(0);
+  /** The session pane's top border, whose title is the view's. */
+  const top = (p: Picker) => p.screen().split("\n")[0] ?? "";
+  /** The title between the border's first dash and its last, without the spaces around it. */
+  const title = (p: Picker) => top(p).match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  /** A picker opened from giedi, in no context, and narrowed to "Atreides" with L on its heading, the first row. */
+  const open = async (width = 200) => {
+    const p = picker(tms, outside, { session: "giedi", width });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    p.press("Home");
+    expect(await until(() => /▌▸ Atreides/.test(p.screen()))).toBe(true);
+    p.press("L");
+    expect(await until(() => title(p) !== "")).toBe(true);
+    return p;
+  };
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    outside.kill();
+  });
+
+  beforeAll(async () => {
+    const members = [
+      ["impl-quotas", "Atreides / Arrakis"],
+      ["caladan-docs", "Atreides / Caladan"],
+      ["feyd", "Harkonnen"],
+    ] as const;
+    // Agent panes run something other than a shell, or their markers count as left over.
+    for (const name of [...members.map(([name]) => name), "giedi", "salusa"]) outside.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  test("Scenario: The title counts what needs me outside the scope", async () => {
+    // A waiting session inside "Harkonnen", one in no context, and one inside the scope, which is not counted.
+    await status("feyd", "waiting");
+    await status("salusa", "waiting");
+    await status("impl-quotas", "waiting");
+    const counted = await open();
+    expect(await until(() => title(counted) === "Atreides · 2 outside need you")).toBe(true);
+    counted.close();
+
+    // The same with a configuration that turns pinning off in the sessions view.
+    await Bun.write(tms.configPath, JSON.stringify({ sessions: { pinNeedsMe: false } }));
+    try {
+      const unpinned = await open();
+      expect(await until(() => title(unpinned) === "Atreides · 2 outside need you")).toBe(true);
+      unpinned.close();
+    } finally {
+      await Bun.write(tms.configPath, "{}\n");
+    }
+
+    // At a narrow width the count is still whole; the path gives way to it.
+    const narrow = await open(30);
+    expect(await until(() => title(narrow).endsWith(" · 2 outside need you"))).toBe(true);
+    expect(Bun.stringWidth(top(narrow))).toBe(30);
+    narrow.close();
+
+    // One alone is counted in the singular.
+    await status("salusa", "idle");
+    const one = await open();
+    expect(await until(() => title(one) === "Atreides · 1 outside needs you")).toBe(true);
+    one.close();
+
+    // With neither needing attention, the title is the path and nothing after it.
+    await status("feyd", "idle");
+    const none = await open();
+    expect(await until(() => title(none) === "Atreides")).toBe(true);
+    none.close();
+    await status("impl-quotas", "idle");
+  }, 30_000);
+
+  test("Scenario: The sessions view has no scope", async () => {
+    await status("feyd", "waiting");
+    try {
+      const p = await open();
+      expect(await until(() => title(p) === "Atreides · 1 outside needs you")).toBe(true);
+      p.press("C-t");
+      expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
+      // Every session, also those outside "Atreides", and a title with neither the scope nor a count.
+      for (const name of ["caladan-docs", "feyd", "impl-quotas", "salusa"]) expect(await p.shows(name)).toBe(true);
+      expect(title(p)).toMatch(/^all sessions · [^·]+$/);
+      expect(title(p)).not.toContain("Atreides");
+      expect(title(p)).not.toContain("outside");
+    } finally {
+      await status("feyd", "idle");
+    }
+  }, 30_000);
+});
