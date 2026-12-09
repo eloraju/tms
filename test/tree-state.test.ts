@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTree, groupId, sessionId, type GroupedSession } from "../src/tree";
-import { focusTree, initialTree, renameInTree } from "../src/tree-state";
+import { initialTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({
@@ -18,41 +18,27 @@ const tree = buildTree(
   ],
 );
 
-const HEADINGS = [
-  groupId(["Atreides"]),
-  groupId(["Atreides", "Arrakis"]),
-  groupId(["Atreides", "Arrakis", "Spice quotas"]),
-  groupId(["Atreides", "Caladan"]),
-  groupId(["Scratchpad"]),
-];
-
 describe("tree state", () => {
-  test("the tree opens with every heading unfolded and the cursor on the current session", () => {
-    const state = initialTree(tree, "scratch");
-    expect([...state.expanded].sort()).toEqual([...HEADINGS].sort());
-    expect(state.cursorId).toBe(sessionId("scratch"));
+  test("the tree opens with only the headings above the current session unfolded, and the cursor on it", () => {
+    const state = initialTree(tree, "impl-quotas");
+    expect([...state.expanded]).toEqual([
+      groupId(["Atreides"]),
+      groupId(["Atreides", "Arrakis"]),
+      groupId(["Atreides", "Arrakis", "Spice quotas"]),
+    ]);
+    expect(state.cursorId).toBe(sessionId("impl-quotas"));
   });
 
-  test("with no current session, the tree opens with every heading unfolded and the cursor on the first row", () => {
+  test("from a current session in no context, the tree opens with every heading folded and the cursor on it", () => {
+    const state = initialTree(tree, "sun-eater-main");
+    expect([...state.expanded]).toEqual([]);
+    expect(state.cursorId).toBe(sessionId("sun-eater-main"));
+  });
+
+  test("with no current session, the tree opens with every heading folded and the cursor on the first row", () => {
     const state = initialTree(tree, null);
-    expect([...state.expanded].sort()).toEqual([...HEADINGS].sort());
+    expect([...state.expanded]).toEqual([]);
     expect(state.cursorId).toBe(groupId(["Atreides"]));
-  });
-
-  test("focusing a session unfolds its branch and keeps the folds the tree had", () => {
-    const unrelated = groupId(["Atreides", "Caladan"]);
-    const before = { ...initialTree(tree, null), expanded: new Set([unrelated]) };
-
-    const after = focusTree(before, tree, "impl-quotas");
-    expect(after.cursorId).toBe(sessionId("impl-quotas"));
-    expect([...after.expanded].sort()).toEqual(
-      [
-        unrelated,
-        groupId(["Atreides"]),
-        groupId(["Atreides", "Arrakis"]),
-        groupId(["Atreides", "Arrakis", "Spice quotas"]),
-      ].sort(),
-    );
   });
 
   test("a cursor follows a renamed session, and a cursor elsewhere stays", () => {

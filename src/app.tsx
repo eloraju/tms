@@ -26,11 +26,12 @@ import {
   filterTree,
   groupIds,
   sessionAt,
+  sessionId,
   visibleRows,
   type GroupNode,
   type Row,
 } from "./tree";
-import { focusTree, initialTree, renameInTree, type TreeState } from "./tree-state";
+import { initialTree, renameInTree, type TreeState } from "./tree-state";
 
 /** `pane`: where a switch lands, when not the session's active pane (see landingPane). */
 export type Result = { type: "switch"; name: string; pane?: string } | { type: "create"; name: string } | null;
@@ -253,12 +254,14 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     await refresh();
   };
 
-  /** Puts both views' cursors on a session: the sessions view's query cleared, the session's branch in the tree unfolded. */
+  /**
+   * Puts both views' cursors on a session, with the query cleared. No heading is unfolded: a new
+   * session is in no context, and a cursor on a row that is not on screen falls to the first row.
+   */
   const focusSession = (name: string) => {
     const s = uiRef.current;
     const sessionsCursor = Math.max(derive({ ...s, query: "" }).matches.findIndex((m) => m.session.name === name), 0);
-    const tree = focusTree(s.tree, buildContextTree(s.data), name);
-    update({ query: "", sessionsCursor, tree });
+    update({ query: "", sessionsCursor, tree: { ...s.tree, cursorId: sessionId(name) } });
   };
 
   const move = (delta: number | "top" | "bottom") => {

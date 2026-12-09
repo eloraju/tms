@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Cli, type Picker } from "./helpers/e2e";
 
 const server = startServer("tms-picker-e2e");
 const opened: Picker[] = [];
@@ -46,7 +46,9 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     p.press("C-t");
     expect(await showsContextsView(p)).toBe(true);
     expect(await p.shows("giedi (current)")).toBe(true);
-    // The contexts view opens unfolded; the cursor starts on the current session, after the heading.
+    // The current session is in no context, so the contexts view opens folded; unfolded by key, the
+    // cursor is back on the current session, after the heading.
+    await unfoldAll(p);
     expect(await p.shows("▾ Dune")).toBe(true);
     expect(p.screen()).toContain("arrakis");
     p.press("Home");
@@ -253,8 +255,8 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   const fleet = startServer("tms-picker-view-words");
   const tms = cli(fleet);
   const pickers: Picker[] = [];
-  const open = (runner: Cli = tms) => {
-    const p = picker(runner, fleet, { session: "giedi", width: 200 });
+  const open = (runner: Cli = tms, session = "giedi") => {
+    const p = picker(runner, fleet, { session, width: 200 });
     pickers.push(p);
     return p;
   };
@@ -276,7 +278,8 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   });
 
   test("Scenario: The picker opens in the contexts view and one key flips", async () => {
-    const p = open();
+    // Opened from a session in "Dune", so that its heading is unfolded.
+    const p = open(tms, "arrakis");
     expect(await p.shows("▾ Dune", 5000)).toBe(true);
     expect(title(p.screen())).toBe("");
     expect(p.screen()).not.toContain("contexts ·");
@@ -304,7 +307,8 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   });
 
   test("Scenario: Searching the sessions view still counts the matches", async () => {
-    const p = open();
+    // Opened from a session in "Dune", so that its heading is unfolded.
+    const p = open(tms, "arrakis");
     expect(await p.shows("▾ Dune", 5000)).toBe(true);
     p.press("C-t");
     expect(await p.shows("┌─ all sessions · last attached ─")).toBe(true);

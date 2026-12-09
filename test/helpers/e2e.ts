@@ -231,3 +231,38 @@ export function showsContextsView(p: Picker, ms?: number): Promise<boolean> {
 }
 
 const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+/** The session pane's rows whole, the cursor marker first. */
+function paneRows(screen: string): string[] {
+  return screen
+    .split("\n")
+    .slice(1)
+    .map((line) => line.split("│")[1] ?? "")
+    .filter((line) => line.trim() !== "" && !line.includes("─"));
+}
+
+/**
+ * Unfolds every heading of the contexts view by key, the way the developer would, and puts the cursor
+ * back on the row it started on. The picker opens with headings folded, except those above the current
+ * session, so a test that reads rows under other headings unfolds them first.
+ */
+export async function unfoldAll(p: Picker): Promise<void> {
+  const rows = () => paneRows(p.screen());
+  const cursor = () => rows().findIndex((row) => row.startsWith("▌"));
+  /** A row without the cursor marker and the status column, which can change while the test runs. */
+  const label = (row: string) => row.slice(1).trim().replace(/\s{2,}.*$/, "");
+  const moveTo = async (target: number) => {
+    const delta = target - cursor();
+    if (delta !== 0) p.press(...Array<string>(Math.abs(delta)).fill(delta > 0 ? "Down" : "Up"));
+    if (!(await until(() => cursor() === target))) throw new Error(`the cursor did not reach row ${target}:\n${p.screen()}`);
+  };
+
+  if (!(await until(() => cursor() >= 0, 5000))) throw new Error(`the contexts view shows no cursor:\n${p.screen()}`);
+  const start = label(rows()[cursor()]!);
+  for (let folded = rows().findIndex((row) => /^.\s*▸ /.test(row)); folded >= 0; folded = rows().findIndex((row) => /^.\s*▸ /.test(row))) {
+    await moveTo(folded);
+    p.press("l");
+    if (!(await until(() => /^.\s*▾ /.test(rows()[folded] ?? "")))) throw new Error(`row ${folded} did not unfold:\n${p.screen()}`);
+  }
+  await moveTo(rows().findIndex((row) => label(row) === start));
+}
