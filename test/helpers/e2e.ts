@@ -221,4 +221,13 @@ export function picker(
   };
 }
 
-const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+/**
+ * Polls until `p` shows the contexts view. That view's title is empty, so the session pane's top
+ * border holds no text, which no other screen of the picker shows; the sessions view's always
+ * names the view.
+ */
+export function showsContextsView(p: Picker, ms?: number): Promise<boolean> {
+  return until(() => /^┌─{3}/.test(p.screen()), ms);
+}
+
+const shellQuote =(s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
