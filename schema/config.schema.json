@@ -17,7 +17,7 @@
       "minItems": 1,
       "uniqueItems": true,
       "default": ["contexts", "sessions"],
-      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `sessions`."
+      "description": "The views, out of `contexts`, which shows sessions under the contexts they are members of, and `sessions`, a flat view of all sessions. The first is the view tms opens in, and the `toggleView` key flips between the two; with one view the key does nothing. By default tms opens in `contexts`."
     },
 
     "sessions": {
@@ -42,7 +42,7 @@
         "excludeCurrentSession": {
           "type": "boolean",
           "default": true,
-          "description": "Leave the current session out of the list, so Enter right away jumps back."
+          "description": "Leave the current session out of the sessions view, so Enter right away jumps back."
         }
       }
     },
