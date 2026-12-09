@@ -59,10 +59,13 @@ const GROUPS: [string, Action[]][] = [
  * search-mode keys, which can't be rebound, make up the last section.
  */
 export function helpSections(config: Config): HelpSection[] {
-  // Keys going straight to a view not in `views` do nothing, so they aren't shown; nor is the view key with one view.
+  // Keys going straight to a view not in `views` do nothing, so they aren't shown; nor is the view key with one
+  // view, nor the sort key without the sessions view.
   const offCycle = (action: Action) =>
     ((Object.values(VIEW_ACTIONS) as Action[]).includes(action) && !viewForAction(config, action)) ||
-    (action === "toggleView" && config.views.length < 2);
+    (action === "toggleView" && config.views.length < 2) ||
+    // Sorting is the sessions view's alone.
+    (action === "sort" && !config.views.includes("sessions"));
   const entry = (action: Action, keys = config.keys[action]): HelpEntry[] =>
     keys.length && !offCycle(action) ? [{ keys: keys.map(keyLabel), label: LABELS[action] }] : [];
   const sections = GROUPS.map(([title, actions]) => ({ title, entries: actions.flatMap((a) => entry(a)) }));

@@ -382,6 +382,8 @@ describe("helpSections", () => {
       const sort = find(config, "views")!.entries.find((e) => /sort/.test(e.label))!;
       expect(sort.label).toBe("cycle the sort order of the sessions view");
     }
+    // Without the sessions view the key does nothing, so it is not listed.
+    expect(sections({ views: ["contexts"] }).flatMap((s) => s.entries).filter((e) => /sort/.test(e.label))).toEqual([]);
   });
 
   test("lists new session under session", () => {
