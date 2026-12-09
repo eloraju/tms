@@ -23,7 +23,7 @@ See `PLAN.md` for the original behaviour spec.
 | `enter` | switch to the session, or fold a heading |
 | `/` | search either view; in the sessions view, `enter` with no match creates a session named after the query |
 | `^t` | flip between the contexts view and the sessions view |
-| `s` | cycle the sort order |
+| `s` | the next sort order, in the sessions view only |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold headings |
 | `p` | show or hide the preview of the session under the cursor |
 | `J`/`K` | scroll the preview while it is shown |
@@ -151,7 +151,8 @@ for the row. Two headings that show the same title go by their context keys. Upp
 are not told apart, and numbers are ordered as numbers, so `Planning 9` comes before `Planning 10`.
 At the top, the sessions in no context come after the headings. Nothing moves for a session's
 state: a session that needs you keeps its place, and so does the heading holding it; the colour and
-the mark of the state show it.
+the mark of the state show it. The sort key (`s`) does nothing here and is not offered in the
+footer, and the view's title names no sort order; the sessions view keeps the order it had.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
 session with no heading. The picker reads the store whenever it exists, for what it remembers, and
