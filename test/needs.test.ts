@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseConfig } from "../src/config";
-import { landingPane, needsMe, nextPane, pinOrder, summary } from "../src/needs";
+import { landingPane, needsMe, needyOutside, nextPane, pinOrder, summary } from "../src/needs";
 import type { AgentState, PaneAgent } from "../src/tmux";
 import { session } from "./fixtures";
 
@@ -190,3 +190,41 @@ describe("summary", () => {
   });
 });
 
+
+describe("needyOutside", () => {
+  const needy = (...names: string[]) => needsMe(names.map((n) => withPanes(n, pane(`%${n.length}`, "waiting", 100))));
+  const sessions = [
+    { name: "giedi", context: ["Harkonnen"] },
+    { name: "salusa", context: [] },
+    { name: "arrakeen", context: ["Atreides", "Arrakis"] },
+    { name: "caladan", context: ["Atreides"] },
+  ];
+
+  test("Scenario: Sessions outside the scope are counted", () => {
+    const list = needsMe([
+      withPanes("giedi", pane("%1", "waiting", 100)),
+      withPanes("salusa", pane("%2", "done", 100)),
+      withPanes("arrakeen", pane("%3", "waiting", 100)),
+    ]);
+    expect(needyOutside(sessions, list, ["Atreides"])).toBe(2);
+  });
+
+  test("Scenario: Sessions are counted, not panes", () => {
+    const list = needsMe([withPanes("giedi", pane("%1", "waiting", 100), pane("%2", "done", 200))]);
+    expect(needyOutside(sessions, list, ["Atreides"])).toBe(1);
+  });
+
+  test("Scenario: Nothing to count: the empty scope", () => {
+    expect(needyOutside(sessions, needy("giedi", "salusa"), [])).toBe(0);
+  });
+
+  test("Scenario: Nothing to count: no needy session outside the scope", () => {
+    expect(needyOutside(sessions, needy("caladan", "arrakeen"), ["Atreides"])).toBe(0);
+  });
+
+  test("a context whose key only begins like the scope's is outside it", () => {
+    const list = needy("ix");
+    expect(needyOutside([{ name: "ix", context: ["Atreides Minor"] }], list, ["Atreides"])).toBe(1);
+    expect(needyOutside([{ name: "ix", context: ["Atreides"] }], list, ["Atreides", "Arrakis"])).toBe(1);
+  });
+});
