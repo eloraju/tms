@@ -250,7 +250,9 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   };
   /** The status column of the heading `name`: what its row shows after the title, context key and count. */
   const status = (screen: string, name: string) => {
-    const line = rows(screen).find((r) => /[▾▸] /.test(r) && r.includes(name)) ?? "";
+    // The heading whose context key is `name`, after its title and the mark when it has a title.
+    const heading = new RegExp(`[▾▸] (.* · )?${name}( \\(\\d+\\))?(\\s{2,}|$)`);
+    const line = rows(screen).find((r) => heading.test(r)) ?? "";
     return line
       .slice(line.indexOf(name) + name.length)
       .replace(/^ \(\d+\)/, "")
