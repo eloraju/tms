@@ -191,6 +191,13 @@ heading is shown unfolded, and clearing it (`esc`) brings back the folds you had
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
 session from a query stays a feature of the sessions view.
 
+Narrowed, the query looks inside the scope, and shows only that when it finds something there. When
+nothing inside the scope matches, it shows the matches from all contexts, with the sessions in no
+context after them, under a first line that reads `no match in Atreides · all contexts shown`. That
+line is not a row: the cursor never rests on it. The scope has not changed: the title still shows
+it, and clearing the query brings back the scope's rows, folded as they were. A query that matches
+nothing anywhere shows no rows and no line.
+
 The view has one order, alphabetical at every level, so that a row is where it was last time. Under
 a heading, its own sessions come first, in alphabetical order, and then the headings inside it,
 each by the text it shows: its title, or its context key when it has none, in full and not as cut
