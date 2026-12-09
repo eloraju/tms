@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
@@ -428,6 +428,18 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     expect(footer(p)).toContain("p preview");
   });
 
+  test("showing the preview again shows what the pane holds now", async () => {
+    const p = await open();
+    p.press("p");
+    expect(await p.shows(TEXT)).toBe(true);
+    p.press("p");
+    expect(await until(() => panes(p) === 1)).toBe(true);
+    // giedi runs cat, which prints back what is typed into it.
+    hidden.tmux("send-keys", "-t", "=giedi:", "spice-flow-resumed", "Enter");
+    p.press("p");
+    expect(await p.shows("spice-flow-resumed")).toBe(true);
+  });
+
   test("Scenario: The preview is the same in both views", async () => {
     const p = await open();
     p.press("p");
@@ -479,23 +491,26 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     const bin = join(hidden.dir, "shim");
     const log = join(hidden.dir, "tmux.log");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(log, "");
-    writeFileSync(join(bin, "tmux"), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${Bun.which("tmux")}' "$@"\n`);
+    await Bun.write(log, "");
+    await Bun.write(join(bin, "tmux"), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${Bun.which("tmux")}' "$@"\n`);
     chmodSync(join(bin, "tmux"), 0o755);
     const p = await open({}, { PATH: `${bin}:${process.env.PATH}` });
-    const captures = () => readFileSync(log, "utf8").split("\n").filter((line) => line.startsWith("capture-pane"));
+    let logged = "";
+    const read = async () => (logged = await Bun.file(log).text());
+    const captures = () => logged.split("\n").filter((line) => line.startsWith("capture-pane"));
 
     // From session to session, each time longer than the preview's pause before it loads.
     for (const key of ["j", "j", "k", "k"]) {
       p.press(key);
       await Bun.sleep(200);
     }
-    expect(readFileSync(log, "utf8")).not.toBe("");
+    expect(await read()).not.toBe("");
     expect(captures()).toEqual([]);
 
     // Shown, the same picker does capture: the log would see one.
     p.press("p");
     expect(await until(() => panes(p) === 2)).toBe(true);
-    expect(await until(() => captures().length > 0)).toBe(true);
+    for (const end = Date.now() + 3000; Date.now() < end && captures().length === 0; await Bun.sleep(50)) await read();
+    expect(captures().length).toBeGreaterThan(0);
   });
 });
