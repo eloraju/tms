@@ -37,7 +37,7 @@
         "pinNeedsMe": {
           "type": "boolean",
           "default": true,
-          "description": "Pin the sessions with a pane that needs you (waiting, or done and not yet seen) on top, the most urgent first, in every view and under every sort. While searching, the match order wins."
+          "description": "Pin the sessions with a pane that needs you (waiting, or done and not yet seen) on top of the sessions view, the most urgent first, under every sort. While searching, the match order wins. The contexts view pins nothing: its rows keep their alphabetical order."
         },
         "excludeCurrentSession": {
           "type": "boolean",
