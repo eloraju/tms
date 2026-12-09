@@ -365,6 +365,11 @@ describe("helpSections", () => {
     expect(search.entries).toContainEqual({ keys: ["alt+1"], label: "leave the input for the sessions view" });
   });
 
+  test("with one view, the key overview offers no view key to flip with", () => {
+    const labels = sections({ views: ["list"] }).flatMap((s) => s.entries.map((e) => e.label));
+    expect(labels.filter((l) => l.includes("flip"))).toEqual([]);
+  });
+
   test("Scenario: The key overview offers search without naming a view", () => {
     for (const config of [{}, { views: ["list"] }, { views: ["contexts", "list"], keys: { search: ["ctrl+f"] } }]) {
       const search = sections(config).flatMap((s) => s.entries).find((e) => e.label.startsWith("search"))!;
