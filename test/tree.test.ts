@@ -518,12 +518,24 @@ describe("filterInScope", () => {
     expect(filterInScope(tree, ["Ix"], "giedi").outside).toBe(false);
   });
 
-  test("a query that matches the scope's own heading, or one above it, keeps all of the scope", () => {
-    for (const [scope, query] of [[["Atreides"], "Atreides"], [["Atreides", "Arrakis"], "Atreides"]] as const) {
-      const { tree: kept, outside } = filterInScope(tree, scope, query);
-      expect(outside).toBe(false);
-      expect(names(kept)).toEqual(names(scopeNode(tree, scope)));
+  test("the scope's own heading and those above it take no part in the match", () => {
+    const spied = buildTree([
+      at("caladan-docs", ["Atreides"]),
+      at("spice-ledger", ["Atreides"]),
+      at("harvest", ["Atreides", "Arrakis"]),
+      at("giedi-prime", ["Harkonnen"]),
+      at("atreides-spies", ["Harkonnen"]),
+    ]);
+    // Matches inside the scope: only those, not the whole scope for a match on its key.
+    expect(names(filterInScope(spied, ["Atreides"], "ar").tree)).toEqual(["Arrakis", "  harvest"]);
+    // Nothing inside matches but the scope's own key: the matches from all contexts.
+    for (const query of ["atreides", "ts"]) {
+      const { tree: kept, outside } = filterInScope(spied, ["Atreides"], query);
+      expect(outside).toBe(true);
+      expect(names(kept)).toContain("  atreides-spies");
     }
+    // A heading above the scope does not match for it either.
+    expect(filterInScope(spied, ["Atreides", "Arrakis"], "atreides").outside).toBe(true);
   });
 
   test("an empty query gives the scope's node as it is", () => {
