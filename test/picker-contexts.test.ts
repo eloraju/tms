@@ -279,6 +279,8 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     const footer = () => p.screen().trimEnd().split("\n").at(-1) ?? "";
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("scratch")).toBe(true);
+    // Unfolded, so that sessions under a heading are among the rows that must not move.
+    await unfoldAll(p);
     // The pane's lines, the cursor's marker with them; the footer is left out.
     const pane = () => p.screen().trimEnd().split("\n").slice(0, -1).join("\n");
     const before = pane();
