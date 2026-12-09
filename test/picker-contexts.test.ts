@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Cli, type Picker } from "./helpers/e2e";
 
 const server = startServer("tms-picker-contexts");
 const opened: Picker[] = [];
@@ -81,6 +81,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     opened.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("scratch")).toBe(true);
+    await unfoldAll(p);
 
     const shown = rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""));
     const at = (row: string) => shown.indexOf(row);
@@ -123,6 +124,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     opened.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("scratch")).toBe(true);
+    await unfoldAll(p);
 
     // Every heading is unfolded, each indented under the one before; the cursor's marker is cut off.
     expect(rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""))).toEqual([
@@ -167,6 +169,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     opened.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("scratch")).toBe(true);
+    await unfoldAll(p);
     p.press("Home");
     expect(await p.shows("▌▾ Atreides")).toBe(true);
     p.press("h");
@@ -251,7 +254,8 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     // A runner of its own, so the view the others open in is left as it is; the store is shared.
     const keyed = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
     writeFileSync(keyed.configPath, JSON.stringify({ views: ["sessions", "contexts"], keys: { contextsView: ["4"] } }));
-    const p = picker(keyed, server, { session: "giedi", width: 200 });
+    // Opened from a session inside "Atreides", so that its heading is unfolded.
+    const p = picker(keyed, server, { session: "caladan-docs", width: 200 });
     opened.push(p);
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
     p.press("4");
@@ -361,6 +365,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   test("Scenario: A heading shows the most urgent state under it", async () => {
     const p = open();
     expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     expect(await p.shows("Caladan")).toBe(true);
     const screen = p.screen();
     // Unfolded, every heading still shows its rolled-up state: the waiting icon with its age.
@@ -371,6 +377,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   test("Scenario: A heading counts running subagents", async () => {
     const p = open();
     expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     expect(await p.shows("Caladan")).toBe(true);
     const screen = p.screen();
     expect(status(screen, "Atreides")).toMatch(/^! \d+[smhd] 5$/);
@@ -382,6 +390,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
   test("Scenario: Folding a heading", async () => {
     const p = open();
     expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     expect(await p.shows("Caladan")).toBe(true);
     p.press("Home");
     expect(await p.shows("▌▾ Atreides")).toBe(true);
@@ -404,6 +414,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     const NORMAL = "255;255;255";
     const p = open(runner);
     expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     expect(await p.shows("caladan-docs")).toBe(true);
     // The contexts here have no title, so a heading's bold text is its context key.
     /** The foreground in force where `text` starts, on the styled row that holds it unbroken by a style. */
@@ -418,7 +430,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     expect(colourOf("impl-quotas")).toBe(NORMAL);
     // A waiting session under "Spice quotas": the waiting colour, unfolded and folded.
     expect(colourOf("Spice quotas")).toBe(WAITING);
-    // The cursor starts on "giedi"; walk it up to the heading, past the indent between it and its marker.
+    // The cursor is back on "giedi"; walk it up to the heading, past the indent between it and its marker.
     const onSpice = () => /▌\s*▾ Spice quotas/.test(p.screen());
     for (let i = 0; i < 10 && !onSpice(); i++) {
       p.press("Up");
@@ -648,6 +660,7 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     return p;
   };
   /** The session pane's rows whole, the cursor marker first: each as wide as the pane's inside. */
@@ -692,7 +705,9 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     await Bun.write(runner.configPath, JSON.stringify({ theme: { dim: "#123456" } }));
     const p = picker(runner, headed, { session: "giedi", width: 200 });
     pickers.push(p);
-    expect(await p.shows(`${TITLE} · Spice quotas`, 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    await unfoldAll(p);
+    expect(await p.shows(`${TITLE} · Spice quotas`)).toBe(true);
     const DIM = "\x1b[38;2;18;52;86m";
     const row = p.styled().split("\n").find((line) => line.includes("Spice quotas")) ?? "";
     // The colour in force at each character: the last foreground set before it.
@@ -789,6 +804,7 @@ describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("giedi")).toBe(true);
+    await unfoldAll(p);
     return p;
   };
   /** The rows on screen: no cursor marker, no status column. */
@@ -832,7 +848,7 @@ describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
 
   test("Scenario: Everything is ordered by name", async () => {
     const p = await open();
-    // Unfolded already: the picker opens with every heading open.
+    // Unfolded by `open`, which unfolds every heading.
     expect(between(shown(p), "▾ Atreides", "▾ planning 9")).toEqual([
       "▾ Atreides",
       "    a-work",
