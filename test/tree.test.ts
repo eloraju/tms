@@ -393,4 +393,42 @@ describe("filterTree", () => {
     expect(names(filterTree(tree, "quotas")).slice(-2)).toEqual(["      impl-quotas", "      review-quotas"]);
     expect(names(filterTree(tree, "s"))).toEqual(names(tree));
   });
+
+  describe("a heading with a title", () => {
+    const titled = buildTree(
+      [
+        at("impl-quotas", ["Atreides", "Arrakis", "Spice quotas"], 900),
+        at("review-quotas", ["Atreides", "Arrakis", "Spice quotas"], 800),
+        at("sietch-survey", ["Atreides", "Arrakis"], 700),
+        at("caladan-ops", ["Atreides", "Caladan"], 500),
+      ],
+      "lastAttached",
+      { looseSessionsLast: true, titles: new Map([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]) },
+    );
+    const kept = ["Atreides", "  Arrakis", "    Spice quotas", "      impl-quotas", "      review-quotas"];
+
+    test("Scenario: A heading is kept by its title", () => {
+      expect(names(filterTree(titled, "harvesters"))).toEqual(kept);
+    });
+
+    test("Scenario: A heading is kept by its context key", () => {
+      expect(names(filterTree(titled, "spice"))).toEqual(kept);
+    });
+
+    test("Scenario: A query does not match across title and context key", () => {
+      // Found in "Quota rules for the harvesters Spice quotas", but in neither text alone.
+      expect(names(filterTree(titled, "harvestersSpice"))).toEqual([]);
+      expect(names(filterTree(titled, "Spice quotasQuota"))).toEqual([]);
+    });
+
+    test("a matched heading is kept once, as the node it is", () => {
+      // "quota" is in the title and in the context key; the heading is one row, not two.
+      const filtered = filterTree(titled, "quota");
+      expect(names(filtered)).toEqual(kept);
+      const spice = ((filtered.children[0] as GroupNode).children[0] as GroupNode).children.find(
+        (node) => node.kind === "group",
+      ) as GroupNode;
+      expect(spice.title).toBe("Quota rules for the harvesters");
+    });
+  });
 });

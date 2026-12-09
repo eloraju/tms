@@ -192,26 +192,31 @@ export function ancestorIds(root: GroupNode, target: string): string[] {
 /**
  * The tree with only what `query` keeps. An empty query gives the tree as it is.
  *
- * The query is matched, as the list matches it (fzf, smart case), against each heading's own name and
- * each session's name. A matching heading keeps everything under it, a matching session keeps itself,
+ * The query is matched, as the list matches it (fzf, smart case), against each heading's own name, its
+ * title on its own, and each session's name. It is matched against the node, not the row as drawn, so a
+ * name the row dropped for lack of width still matches. A matching heading keeps everything under it, a matching session keeps itself,
  * and either keeps the headings above it. Kept headings keep the counts and state they had, rows keep
  * the tree's order, and the given tree is not changed.
  */
 export function filterTree(root: GroupNode, query: string): GroupNode {
   if (query === "") return root;
-  const nodes: TreeNode[] = [];
+  // One entry per text: a heading with a title has two, so a query matches the one or the other, never
+  // the two read as one.
+  const entries: { node: TreeNode; text: string }[] = [];
   const collect = (group: GroupNode) => {
     for (const node of group.children) {
-      nodes.push(node);
-      if (node.kind === "group") collect(node);
+      if (node.kind === "session") {
+        entries.push({ node, text: node.session.name });
+        continue;
+      }
+      entries.push({ node, text: node.name });
+      if (node.title !== undefined) entries.push({ node, text: node.title });
+      collect(node);
     }
   };
   collect(root);
-  const fzf = new Fzf(nodes, {
-    selector: (node: TreeNode) => (node.kind === "group" ? node.name : node.session.name),
-    casing: "smart-case",
-  });
-  const matched = new Set(fzf.find(query).map((entry) => entry.item));
+  const fzf = new Fzf(entries, { selector: (entry) => entry.text, casing: "smart-case" });
+  const matched = new Set(fzf.find(query).map(({ item }) => item.node));
 
   const prune = (group: GroupNode): GroupNode | null => {
     const children = group.children.flatMap((node): TreeNode[] => {
