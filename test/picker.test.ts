@@ -312,6 +312,51 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
     expect(await p.shows("┌─ all sessions · last attached · 2/4 ─")).toBe(true);
   });
 
+  test("Scenario: The configuration calls the flat view the sessions view", async () => {
+    const configured = cli(fleet);
+    await Bun.write(
+      configured.configPath,
+      JSON.stringify({ views: ["sessions", "contexts"], keys: { sessionsView: ["meta+1"] }, sessions: { sortOrder: ["name"] } }),
+    );
+    const p = open(configured);
+    expect(await p.shows("┌─ all sessions · name ─", 5000)).toBe(true);
+    // The names in the left pane, top down.
+    const names = p.screen().split("\n").slice(1).flatMap((row) => /^│[▌ ](\S+)/.exec(row)?.[1] ?? []);
+    expect(names).toEqual(["arrakis", "caladan", "impl-quotas", "review-quotas"]);
+
+    p.press("C-t");
+    // The contexts view prints no name in its title, only the sort order.
+    expect(await until(() => title(p.screen()) === "name")).toBe(true);
+    p.press("M-1");
+    expect(await p.shows("┌─ all sessions · name ─")).toBe(true);
+  });
+
+  test("Scenario: The old word is unknown", async () => {
+    const opens = async (config: unknown) => {
+      const runner = cli(fleet);
+      await Bun.write(runner.configPath, JSON.stringify(config));
+      const p = picker(runner, fleet, { session: "giedi", width: 320 });
+      pickers.push(p);
+      // The defaults: the contexts view, whose title is only the first sort order.
+      expect(await until(() => title(p.screen()) === "last attached", 5000)).toBe(true);
+      expect(await p.shows("using defaults")).toBe(true);
+      return { runner, footer: footer(p) };
+    };
+    // The form of the warning for any unknown name.
+    const nonsense = await opens({ nonsense: 1 });
+    expect(nonsense.footer).toContain(`config ${nonsense.runner.configPath} has errors: /: unknown key "nonsense"; using defaults`);
+
+    const cases: [unknown, string][] = [
+      [{ views: ["list", "contexts"] }, '/views/0: must be one of "sessions", "contexts"'],
+      [{ keys: { listView: ["meta+1"] } }, '/keys: unknown key "listView"'],
+      [{ list: { pinNeedsMe: false } }, '/: unknown key "list"'],
+    ];
+    for (const [config, error] of cases) {
+      const { runner, footer } = await opens(config);
+      expect(footer).toContain(`config ${runner.configPath} has errors: ${error}; using defaults`);
+    }
+  }, 30_000);
+
   test("Scenario: The hint is left out with one view", async () => {
     const sessionsOnly = cli(fleet);
     await Bun.write(sessionsOnly.configPath, JSON.stringify({ views: ["sessions"] }));
