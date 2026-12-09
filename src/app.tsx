@@ -54,7 +54,8 @@ interface Props {
   onExit: (result: Result) => void;
 }
 
-const VIEW_LABELS: Record<ViewName, string> = { list: "list", contexts: "contexts" };
+/** Each view by its short term, as the hint for the view key names the view it leads to. */
+const VIEW_LABELS: Record<ViewName, string> = { list: "sessions", contexts: "contexts" };
 
 /** The contexts view with a query: its tree is filtered, and every kept heading shown unfolded. */
 const filtering = (ui: Pick<Ui, "view" | "query">) => ui.view === "contexts" && ui.query !== "";
@@ -392,7 +393,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
         return;
       case "newSession": {
         const value = s.view === "list" ? s.query : "";
-        // On a group row, the group's first session.
+        // On a heading, its first session.
         const target = s.view === "list" ? highlighted : sessionAt(treeRow);
         const directory = startDirectory(config.newSession, target);
         return update({ mode: { kind: "newSession", value, directory, error: null, busy: false } });
@@ -516,10 +517,11 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   const offset = useScrollOffset(view, view === "list" ? listIndex : treeIndex, listHeight);
 
   const others = data.sessions.length - (data.current && config.list.excludeCurrentSession ? 1 : 0);
+  // The sessions view says what it lists; the contexts view, the one the picker opens in, prints no name.
   const title =
     view === "list"
-      ? ` sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
-      : ` ${VIEW_LABELS[view]} · ${SORT_LABELS[sortKey]} `;
+      ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
+      : ` ${SORT_LABELS[sortKey]} `;
 
   const { theme } = config;
   return (
