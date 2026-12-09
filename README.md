@@ -166,8 +166,9 @@ has one: `Atreides / Arrakis · Spice operations`. When the two do not fit, the 
 at its end first, and goes with its ` · ` when none of it is left; only then is the path cut, from
 its start, so the scope's own context key is the last to go. Narrowed, the title also counts the
 sessions outside the scope that need attention, those in no context too, as in
-`Atreides · 2 outside need you`, whether or not `sessions.pinNeedsMe` is on; the count is never cut,
-and with none there is no count.
+`Atreides · 2 outside need you`, whether or not `sessions.pinNeedsMe` is on; with none there is no
+count. The path and the scope's title give way to the count, and with no room left for the path the
+count stands alone; only a pane too narrow even for that cuts the end of the count.
 
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's title and its own context key, each on its own,
