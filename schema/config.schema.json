@@ -242,7 +242,7 @@
       "additionalProperties": false,
       "properties": {
         "accent": { "$ref": "#/$defs/color", "default": "#7aa2f7", "description": "Titles, cursor marker, fold arrows." },
-        "dim": { "$ref": "#/$defs/color", "default": "#737aa2", "description": "Secondary text: timestamps, help." },
+        "dim": { "$ref": "#/$defs/color", "default": "#737aa2", "description": "Secondary text: timestamps, help, a heading's context key and count." },
         "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
         "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
         "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },
@@ -287,7 +287,7 @@
         "color": { "$ref": "#/$defs/color" },
         "bold": { "type": "boolean", "description": "Bold icon." },
         "showAge": { "type": "boolean", "description": "Show how long the state has lasted after the icon (`! 3m`)." },
-        "colorName": { "type": "boolean", "description": "Colour the session name (and a folded heading's name) with this state's colour." },
+        "colorName": { "type": "boolean", "description": "Colour a session's name, and a context heading's text in place of theme.heading, folded or not, with this state's colour." },
         "showTasks": { "type": "boolean", "description": "While child tasks (subagents) run, show how many of them are ready out of the round's total (`⋯ 2/5`)." }
       }
     },
