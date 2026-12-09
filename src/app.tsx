@@ -705,9 +705,11 @@ const TITLE_MARGIN = 4;
  * everything. The count is never cut: path and title give way to it.
  */
 function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, outside: number, columns: number): string {
-  const suffix = outside > 0 ? ` · ${outside} outside need${outside === 1 ? "s" : ""} you` : undefined;
+  const count = outside > 0 ? `${outside} outside need${outside === 1 ? "s" : ""} you` : null;
+  const suffix = count === null ? undefined : MARK + count;
   const text = fitScopeTitle({ path: scope, title: titles.get(scope.join("/")), suffix }, columns);
-  return text ? ` ${text} ` : "";
+  // With no room left for the path, the count stands alone, without a mark before it.
+  return text ? ` ${text === suffix ? count : text} ` : "";
 }
 
 /**

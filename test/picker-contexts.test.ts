@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Cli, type Picker } from "./helpers/e2e";
 
@@ -1284,9 +1284,10 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
     const p = picker(tms, outside, { session: "giedi", width });
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
-    expect(await p.shows("giedi")).toBe(true);
+    // The rows are loaded once the last one is on screen; it is short enough to fit at every width here.
+    expect(await p.shows("salusa")).toBe(true);
     p.press("Home");
-    expect(await until(() => /▌▸ Atreides/.test(p.screen()))).toBe(true);
+    expect(await until(() => /▌▸ Atr/.test(p.screen()))).toBe(true);
     p.press("L");
     expect(await until(() => title(p) !== "")).toBe(true);
     return p;
@@ -1306,6 +1307,12 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
     // Agent panes run something other than a shell, or their markers count as left over.
     for (const name of [...members.map(([name]) => name), "giedi", "salusa"]) outside.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  // States are put back after every test, so a failure in one leaves the next alone.
+  afterEach(async () => {
+    for (const name of ["feyd", "salusa", "impl-quotas"]) await status(name, "idle");
     await Bun.write(tms.configPath, "{}\n");
   });
 
@@ -1333,6 +1340,10 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
     expect(await until(() => title(narrow).endsWith(" · 2 outside need you"))).toBe(true);
     expect(Bun.stringWidth(top(narrow))).toBe(30);
     narrow.close();
+    // Narrower still, with no room for the path: the count stands alone, with no mark before it.
+    const narrowest = await open(24);
+    expect(await until(() => title(narrowest) === "2 outside need you")).toBe(true);
+    narrowest.close();
 
     // One alone is counted in the singular.
     await status("salusa", "idle");
@@ -1345,23 +1356,18 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
     const none = await open();
     expect(await until(() => title(none) === "Atreides")).toBe(true);
     none.close();
-    await status("impl-quotas", "idle");
   }, 30_000);
 
   test("Scenario: The sessions view has no scope", async () => {
     await status("feyd", "waiting");
-    try {
-      const p = await open();
-      expect(await until(() => title(p) === "Atreides · 1 outside needs you")).toBe(true);
-      p.press("C-t");
-      expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
-      // Every session, also those outside "Atreides", and a title with neither the scope nor a count.
-      for (const name of ["caladan-docs", "feyd", "impl-quotas", "salusa"]) expect(await p.shows(name)).toBe(true);
-      expect(title(p)).toMatch(/^all sessions · [^·]+$/);
-      expect(title(p)).not.toContain("Atreides");
-      expect(title(p)).not.toContain("outside");
-    } finally {
-      await status("feyd", "idle");
-    }
+    const p = await open();
+    expect(await until(() => title(p) === "Atreides · 1 outside needs you")).toBe(true);
+    p.press("C-t");
+    expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
+    // Every session, also those outside "Atreides", and a title with neither the scope nor a count.
+    for (const name of ["caladan-docs", "feyd", "impl-quotas", "salusa"]) expect(await p.shows(name)).toBe(true);
+    expect(title(p)).toMatch(/^all sessions · [^·]+$/);
+    expect(title(p)).not.toContain("Atreides");
+    expect(title(p)).not.toContain("outside");
   }, 30_000);
 });
