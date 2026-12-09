@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, leavesScope, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];
@@ -540,5 +540,23 @@ describe("filterInScope", () => {
 
   test("an empty query gives the scope's node as it is", () => {
     expect(filterInScope(tree, ["Atreides"], "")).toEqual({ tree: scopeNode(tree, ["Atreides"]), outside: false });
+  });
+});
+
+describe("leavesScope", () => {
+  test("Scenario: A session outside the scope leaves it", () => {
+    expect(leavesScope(["Atreides"], ["Harkonnen"])).toBe(true);
+    expect(leavesScope(["Atreides"], [])).toBe(true);
+    // A context above the scope, whose heading may match during the fallback, is outside it too.
+    expect(leavesScope(["Atreides", "Arrakis"], ["Atreides"])).toBe(true);
+    // A key that only starts like the scope's is another context.
+    expect(leavesScope(["Atreides"], ["Atreides-old"])).toBe(true);
+  });
+
+  test("Scenario: A session inside the scope does not", () => {
+    expect(leavesScope(["Atreides"], ["Atreides"])).toBe(false);
+    expect(leavesScope(["Atreides"], ["Atreides", "Arrakis"])).toBe(false);
+    // With the empty scope no session does.
+    for (const context of [[], ["Harkonnen"], ["Atreides", "Arrakis"]]) expect(leavesScope([], context)).toBe(false);
   });
 });
