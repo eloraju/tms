@@ -364,6 +364,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     const p = open(runner);
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("caladan-docs")).toBe(true);
+    // The contexts here have no title, so a heading's bold text is its context key.
     /** The foreground in force where `text` starts, on the styled row that holds it unbroken by a style. */
     const colourOf = (text: string) => {
       const row = p.styled().split("\n").find((line) => line.includes(text)) ?? "";
