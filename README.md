@@ -164,7 +164,10 @@ The title of the view says the scope. At everything it says nothing. Narrowed, i
 the scope in context keys, written as on the command line, then ` · ` and the scope's title when it
 has one: `Atreides / Arrakis · Spice operations`. When the two do not fit, the scope's title is cut
 at its end first, and goes with its ` · ` when none of it is left; only then is the path cut, from
-its start, so the scope's own context key is the last to go.
+its start, so the scope's own context key is the last to go. Narrowed, the title also counts the
+sessions outside the scope that need attention, those in no context too, as in
+`Atreides · 2 outside need you`, whether or not `sessions.pinNeedsMe` is on; the count is never cut,
+and with none there is no count.
 
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's title and its own context key, each on its own,
