@@ -1112,6 +1112,57 @@ describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
     expect(labels(p)).toEqual(["▸ Caladan (1)", "▸ Spice operations · Arrakis (3)"]);
   }, 30_000);
 
+  /** The session pane's top border, whose title is the contexts view's. */
+  const top = (p: Picker) => p.screen().split("\n")[0] ?? "";
+
+  test("Scenario: Narrow, widen and reset", async () => {
+    const p = await open();
+    // At everything, the title names no scope.
+    expect(top(p)).toMatch(/^┌─+┐$/);
+    // My cursor on "Arrakis" inside "Atreides", titled "Spice operations".
+    await goTo(p, "▸ Atreides (4)");
+    p.press("l");
+    expect(await p.shows("▸ Spice operations · Arrakis (3)")).toBe(true);
+    await goTo(p, "▸ Spice operations · Arrakis (3)");
+
+    // L: only the sessions of "Arrakis" and the contexts inside it, with no heading for "Arrakis" itself,
+    // and the title says the path, then the scope's title.
+    p.press("L");
+    expect(await until(() => labels(p)[0] === "harvest-ops")).toBe(true);
+    expect(labels(p)).toEqual(["harvest-ops", "impl-quotas", "▸ Spice quotas (1)"]);
+    expect(await until(() => /^┌─ Atreides \/ Arrakis · Spice operations ─+┐$/.test(top(p)))).toBe(true);
+
+    // H: only the sessions of "Atreides" and the contexts inside it, the cursor on the heading of "Arrakis";
+    // "Atreides" has no title, so the title is its path alone.
+    p.press("H");
+    expect(await until(() => labels(p)[0] === "▸ Caladan (1)")).toBe(true);
+    expect(labels(p)).toEqual(["▸ Caladan (1)", "▸ Spice operations · Arrakis (3)"]);
+    expect(await cursorOn(p, "▸ Spice operations · Arrakis (3)")).toBe(true);
+    expect(await until(() => /^┌─ Atreides ─+┐$/.test(top(p)))).toBe(true);
+
+    // L on a session of "Arrakis", then 0: all contexts, the sessions in no context after them, no scope named.
+    p.press("l");
+    expect(await p.shows("impl-quotas")).toBe(true);
+    await goTo(p, "impl-quotas");
+    p.press("L");
+    expect(await until(() => labels(p)[0] === "harvest-ops")).toBe(true);
+    expect(await until(() => top(p).includes("Atreides / Arrakis · Spice operations"))).toBe(true);
+    p.press("0");
+    expect(await until(() => labels(p)[0] === "▾ Atreides")).toBe(true);
+    // The folds as they were left: "Atreides" and "Arrakis" unfolded by hand.
+    expect(labels(p)).toEqual([
+      "▾ Atreides",
+      "▸ Caladan (1)",
+      "▾ Spice operations · Arrakis",
+      "harvest-ops",
+      "impl-quotas",
+      "▸ Spice quotas (1)",
+      "▸ Harkonnen (1)",
+      "giedi (current)",
+    ]);
+    expect(await until(() => /^┌─+┐$/.test(top(p)))).toBe(true);
+  }, 30_000);
+
   test("narrow, widen and reset move the scope, the cursor with it, and leave the folds", async () => {
     const p = await open();
     // Atreides unfolded by hand, Arrakis left folded.
@@ -1157,5 +1208,61 @@ describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
       "giedi (current)",
     ]);
     expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+  }, 30_000);
+});
+
+/** The title of a narrowed view that does not fit: a server of its own, for a context with a long title. */
+describe.skipIf(!hasTmux)("the title of a narrowed contexts view", () => {
+  const long = startServer("tms-picker-scope-title");
+  const tms = cli(long);
+  const pickers: Picker[] = [];
+  const PATH = "Atreides / Arrakis / Spice quotas";
+  const TITLE = "Quota rules for the harvesters of the deep desert";
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    long.kill();
+  });
+
+  beforeAll(async () => {
+    for (const name of ["quota-rules", "giedi"]) long.tmux("new-session", "-d", "-s", name, "cat");
+    expect((await tms("context", "adopt", PATH, "--session", "quota-rules")).exitCode).toBe(0);
+    expect((await tms("context", "title", PATH, TITLE)).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  /** Opens the picker at `width` from a session of "Spice quotas", and narrows to it with L on that session. */
+  const narrowed = async (width: number) => {
+    const p = picker(tms, long, { session: "quota-rules", width });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    // The cursor opens on my session, with the way to it unfolded; at 30 columns its name is cut.
+    expect(await until(() => /▌\s+[^\s▸▾]/.test(p.screen()))).toBe(true);
+    p.press("L");
+    expect(await until(() => !/^┌─+┐/.test(p.screen()))).toBe(true);
+    // The title between the border's first dash and its last, without the spaces around it.
+    const border = p.screen().split("\n")[0]!;
+    const title = border.match(/^┌─ (.*) ─+┐$/)?.[1];
+    expect(title).toBeDefined();
+    return { p, title: title!, border };
+  };
+
+  test("Scenario: A title too long for the view", async () => {
+    // 60 columns: the path fits, the scope's title does not, and is cut at its end.
+    const wide = await narrowed(60);
+    expect(wide.title.startsWith(`${PATH} · Quota rules`)).toBe(true);
+    expect(wide.title.endsWith("…")).toBe(true);
+    expect(TITLE.startsWith(wide.title.slice(`${PATH} · `.length, -1))).toBe(true);
+    // Fitted to the border: one dash is left on each side of the title, so the border cuts nothing.
+    expect(Bun.stringWidth(wide.border)).toBe(60);
+    expect(wide.border).toMatch(/ ─┐$/);
+
+    // 30 columns: not even the path fits. The scope's title is gone, and the path is cut from its start.
+    const narrow = await narrowed(30);
+    expect(narrow.title.startsWith("…")).toBe(true);
+    expect(narrow.title.endsWith("Spice quotas")).toBe(true);
+    expect(narrow.title).not.toContain("·");
+    expect(PATH.endsWith(narrow.title.slice(1))).toBe(true);
+    expect(Bun.stringWidth(narrow.border)).toBe(30);
   }, 30_000);
 });
