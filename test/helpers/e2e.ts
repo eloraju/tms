@@ -222,12 +222,15 @@ export function picker(
 }
 
 /**
- * Polls until `p` shows the contexts view: the session pane's top border, the screen's first line,
- * holds no text from corner to corner, since that view's title is empty, while the sessions view's
- * title always names the view.
+ * Polls until `p` shows the contexts view: the screen's first line is the session pane's top border,
+ * and its title is not the sessions view's, which always names the view. The contexts view's title is
+ * empty at everything and says the scope when narrowed.
  */
 export function showsContextsView(p: Picker, ms?: number): Promise<boolean> {
-  return until(() => /^┌─+┐/.test(p.screen()), ms);
+  return until(() => {
+    const top = p.screen().split("\n")[0] ?? "";
+    return top.startsWith("┌─") && !top.startsWith("┌─ all sessions ");
+  }, ms);
 }
 
 const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;

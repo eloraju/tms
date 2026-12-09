@@ -12,7 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
-import { fitHeading, MARK } from "./heading";
+import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
@@ -564,7 +564,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope } = derive(ui);
   // Hidden, the preview is given no name, so nothing is captured from tmux.
   const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview, ui.preview);
 
@@ -576,9 +576,12 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
-  // The sessions view says what it lists and its sort order; the contexts view has no sort order, and no title.
+  // The sessions view says what it lists and its sort order. The contexts view has no sort order: it
+  // says its scope, and nothing at everything.
   const title =
-    view === "sessions" ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} ` : "";
+    view === "sessions"
+      ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
+      : scopeTitle(scope, data.titles, paneWidth - TITLE_MARGIN);
 
   const { theme } = config;
   return (
@@ -687,6 +690,22 @@ function usePreview(name: string | null, data: Data, options: Config["preview"],
   }, [name, data, options]);
 
   return name && state?.name === name ? state : null;
+}
+
+/**
+ * The columns of the pane's inner width that its title's text cannot use. The border draws a title only
+ * when a border column is left on each side of it, and hides it whole, without cutting, when one is not;
+ * inside those, a space on each side of the text.
+ */
+const TITLE_MARGIN = 4;
+
+/**
+ * The title of the contexts view: the path to its scope and the scope's title, fitted to `columns` so
+ * that the border never cuts it; empty at everything.
+ */
+function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, columns: number): string {
+  const text = fitScopeTitle({ path: scope, title: titles.get(scope.join("/")) }, columns);
+  return text ? ` ${text} ` : "";
 }
 
 /**
