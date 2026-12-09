@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, compareNames, filterTree, firstSession, groupId, groupIds, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterTree, firstSession, groupId, groupIds, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];
@@ -188,6 +188,68 @@ describe("contexts tree options", () => {
     const arrakis = atreides.children[0] as GroupNode;
     expect(arrakis.title).toBe("Spice harvesting quotas");
     expect(atreides.title).toBeUndefined();
+  });
+});
+
+describe("scope", () => {
+  const ctx = (name: string, group: string[]): GroupedSession => ({ ...session(name, 100), group });
+  const tree = buildTree([
+    ctx("stillsuit", ["Atreides"]),
+    ctx("quotas", ["Atreides", "Arrakis"]),
+    ctx("harvesters", ["Atreides", "Arrakis"]),
+    ctx("quota-rules", ["Atreides", "Arrakis", "Spice quotas"]),
+    ctx("sardaukar", ["Atreides", "Caladan"]),
+    ctx("baron", ["Harkonnen"]),
+    ctx("scratch", []),
+  ]);
+  const ARRAKIS = ["Atreides", "Arrakis"];
+  const QUOTAS = groupId([...ARRAKIS, "Spice quotas"]);
+  const names = (rows: Row[]) => rows.map(({ node, depth }) => `${depth} ${node.kind === "session" ? node.session.name : node.name}`);
+
+  test("Scenario: The rows of a scope", () => {
+    const node = scopeNode(tree, ARRAKIS);
+    expect(names(visibleRows(node, new Set()))).toEqual(["0 harvesters", "0 quotas", "0 Spice quotas"]);
+    expect(names(visibleRows(node, new Set([QUOTAS])))).toEqual([
+      "0 harvesters",
+      "0 quotas",
+      "0 Spice quotas",
+      "1 quota-rules",
+    ]);
+    // Unfolding headings outside the scope adds nothing.
+    expect(names(visibleRows(node, new Set([groupId(["Atreides"]), groupId(["Harkonnen"]), QUOTAS])))).toEqual([
+      "0 harvesters",
+      "0 quotas",
+      "0 Spice quotas",
+      "1 quota-rules",
+    ]);
+  });
+
+  test("the rows of a scope have no parent at depth 0, and ids of the whole tree", () => {
+    const rows = visibleRows(scopeNode(tree, ARRAKIS), new Set([QUOTAS]));
+    expect(rows.map((r) => r.parent)).toEqual([null, null, null, QUOTAS]);
+    expect(rows.map((r) => r.node.id)).toEqual(["session:harvesters", "session:quotas", QUOTAS, "session:quota-rules"]);
+  });
+
+  test("the empty scope is the root", () => {
+    expect(scopeNode(tree, [])).toBe(tree);
+    expect(resolveScope(tree, [])).toEqual([]);
+  });
+
+  test("a group knows its path", () => {
+    expect(scopeNode(tree, [...ARRAKIS, "Spice quotas"]).path).toEqual([...ARRAKIS, "Spice quotas"]);
+    expect(tree.path).toEqual([]);
+  });
+
+  test("Scenario: A scope that is not in the tree resolves upwards", () => {
+    const noArrakis = buildTree([ctx("stillsuit", ["Atreides"]), ctx("baron", ["Harkonnen"])]);
+    expect(resolveScope(noArrakis, ["Atreides", "Arrakis", "Spice quotas"])).toEqual(["Atreides"]);
+    expect(scopeNode(noArrakis, ["Atreides", "Arrakis", "Spice quotas"]).id).toBe(groupId(["Atreides"]));
+    expect(resolveScope(noArrakis, ["Corrino", "Kaitain"])).toEqual([]);
+    expect(scopeNode(noArrakis, ["Corrino", "Kaitain"])).toBe(noArrakis);
+  });
+
+  test("a scope stops at its first missing part, though a later part is in the tree elsewhere", () => {
+    expect(resolveScope(tree, ["Atreides", "Giedi Prime", "Arrakis"])).toEqual(["Atreides"]);
   });
 });
 
