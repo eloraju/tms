@@ -155,7 +155,7 @@ cursor on the top-level heading that held the scope. None of the three folds or 
 They do nothing in the sessions view, which always lists every session, nor while there is a query,
 also one left in place after `esc` closed the input: in the input they are typed into the query.
 They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
-and `0` at everything. Nothing else moves the scope, except following a match out of it (below): a
+and `0` at everything. Nothing else moves the scope but following a match out of it (below). A
 session created while the view is narrowed is in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
