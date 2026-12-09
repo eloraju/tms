@@ -337,26 +337,55 @@ describe("helpSections", () => {
     }
   });
 
-  test("view actions are unbound by default and shown once bound to a view in the cycle", () => {
+  test("view actions are unbound by default and shown once bound to a view in `views`", () => {
     const labels = (config: unknown) => find(config, "views")!.entries.map((e) => e.label);
-    expect(labels({})).not.toContain("list view");
+    expect(labels({})).not.toContain("sessions view");
     const keys = { listView: ["1"], contextsView: ["meta+2"] };
-    expect(labels({ keys })).toEqual(expect.arrayContaining(["list view", "contexts view"]));
+    expect(labels({ keys })).toEqual(expect.arrayContaining(["sessions view", "contexts view"]));
     expect(labels({ keys, views: ["list"] })).not.toContain("contexts view");
+  });
+
+  test("Scenario: The key overview names the views in the new words", () => {
+    const keys = { listView: ["1"], contextsView: ["meta+2"] };
+    const labels = sections({ keys }).flatMap((s) => s.entries.map((e) => e.label));
+    expect(labels).toEqual(expect.arrayContaining(["sessions view", "contexts view", "flip to the other view"]));
+    expect(labels).toContain("leave the input and flip to the other view");
+    expect(labels).toContain("leave the input for the contexts view");
+    expect(labels.filter((l) => /list|cycle views/.test(l))).toEqual([]);
   });
 
   test("while searching, only view keys that don't type a character are listed", () => {
     const search = find({ keys: { listView: ["1"], contextsView: ["meta+2", "2"] } }, "while searching")!;
     expect(search.entries).toContainEqual({ keys: ["alt+2"], label: "leave the input for the contexts view" });
-    expect(search.entries.map((e) => e.label)).not.toContain("leave the input for the list view");
+    expect(search.entries.map((e) => e.label)).not.toContain("leave the input for the sessions view");
   });
 
-  test("search is offered in the list and the contexts view", () => {
-    const search = find({}, "views")!.entries.find((e) => e.keys.includes("/"))!;
-    expect(search.label).toBe("search (list and contexts views)");
-    expect(search.label).not.toContain("list only");
+  test("while searching, a view key that types no character leads to the sessions view", () => {
+    const search = find({ keys: { listView: ["meta+1"] } }, "while searching")!;
+    expect(search.entries).toContainEqual({ keys: ["alt+1"], label: "leave the input for the sessions view" });
+  });
+
+  test("Scenario: The key overview offers search without naming a view", () => {
+    for (const config of [{}, { views: ["list"] }, { views: ["contexts", "list"], keys: { search: ["ctrl+f"] } }]) {
+      const search = sections(config).flatMap((s) => s.entries).find((e) => e.label.startsWith("search"))!;
+      expect(search.label).toBe("search");
+    }
     const enter = find({}, "while searching")!.entries.find((e) => e.keys.includes("enter"))!;
-    expect(enter.label).toContain("in the list, create");
+    expect(enter.label).toBe("switch to the match; in the sessions view, create a session named after a query with none");
+  });
+
+  test("Scenario: The key overview calls a row that folds a heading", () => {
+    for (const config of [{}, { views: ["list"] }, { keys: { listView: ["1"], contextsView: ["2"] } }]) {
+      const labels = sections(config).flatMap((s) => s.entries.map((e) => e.label));
+      expect(labels.filter((l) => /group/.test(l))).toEqual([]);
+      expect(labels).toEqual(
+        expect.arrayContaining([
+          "switch to session, or fold a heading",
+          "fold a heading, or go to its parent",
+          "unfold a heading",
+        ]),
+      );
+    }
   });
 
   test("the search section follows the view key", () => {

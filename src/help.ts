@@ -25,14 +25,14 @@ const LABELS: Record<Action, string> = {
   up: "move up",
   top: "first row",
   bottom: "last row",
-  select: "switch to session, or fold a group",
-  search: "search (list and contexts views)",
+  select: "switch to session, or fold a heading",
+  search: "search",
   sort: "cycle sort order",
-  toggleView: "cycle views",
-  listView: "list view",
+  toggleView: "flip to the other view",
+  listView: "sessions view",
   contextsView: "contexts view",
-  collapse: "fold a group, or go to its parent",
-  expand: "unfold a group",
+  collapse: "fold a heading, or go to its parent",
+  expand: "unfold a heading",
   previewDown: "scroll preview down",
   previewUp: "scroll preview up",
   kill: "kill session",
@@ -58,7 +58,7 @@ const GROUPS: [string, Action[]][] = [
  * search-mode keys, which can't be rebound, make up the last section.
  */
 export function helpSections(config: Config): HelpSection[] {
-  // Keys going straight to a view out of the cycle do nothing, so they aren't shown.
+  // Keys going straight to a view not in `views` do nothing, so they aren't shown.
   const offCycle = (action: Action) =>
     (Object.values(VIEW_ACTIONS) as Action[]).includes(action) && !viewForAction(config, action);
   const entry = (action: Action, keys = config.keys[action]): HelpEntry[] =>
@@ -68,10 +68,10 @@ export function helpSections(config: Config): HelpSection[] {
   sections.push({
     title: "while searching",
     entries: [
-      { keys: ["enter"], label: "switch to the match; in the list, create a session named after a query with none" },
+      { keys: ["enter"], label: "switch to the match; in the sessions view, create a session named after a query with none" },
       { keys: SEARCH_KEYS.down.map(keyLabel), label: "move down" },
       { keys: SEARCH_KEYS.up.map(keyLabel), label: "move up" },
-      ...entry("toggleView").map((e) => ({ ...e, label: "leave the input and cycle views" })),
+      ...entry("toggleView").map((e) => ({ ...e, label: "leave the input and flip to the other view" })),
       // Printed characters type into the query instead.
       ...Object.values(VIEW_ACTIONS).flatMap((action) =>
         entry(action, config.keys[action].filter((k) => !isPrintable(k))).map((e) => ({
