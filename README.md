@@ -1,7 +1,7 @@
 # tms
 
-tmux session picker: sessions under the contexts they belong to and a filterable MRU list, both
-marked with the state of the coding agents in each session.
+tmux session picker: sessions under the contexts they belong to, and a flat view of all sessions
+that can be filtered, both marked with the state of the coding agents in each session.
 TypeScript + OpenTUI (React) on Bun, compiled to a single binary.
 
 ```sh
@@ -20,11 +20,11 @@ See `PLAN.md` for the original behaviour spec.
 | keys | action |
 | --- | --- |
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
-| `enter` | switch to the session, or fold a group |
-| `/` | search the list or the contexts view; in the list, `enter` with no match creates a session named after the query |
-| `^t` | cycle contexts → list |
+| `enter` | switch to the session, or fold a heading |
+| `/` | search either view; in the sessions view, `enter` with no match creates a session named after the query |
+| `^t` | flip between the contexts view and the sessions view |
 | `s` | cycle the sort order |
-| `h`/`l` (`left`/`right`, `tab`) | fold and unfold groups |
+| `h`/`l` (`left`/`right`, `tab`) | fold and unfold headings |
 | `J`/`K` | scroll the preview |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
@@ -65,25 +65,26 @@ After changing the schema, `bun run generate` rebuilds the validator (`bun run b
 
 ### Views
 
-`views` picks the views `ctrl+t` cycles through, in order, out of `list` and `contexts`. The first
-is the view tms opens in. The default is `contexts` and `list`, so tms opens in the
-[contexts view](#contexts-view) and `ctrl+t` flips to the list and back. A config that sets `views`
-decides for itself. This opens in the list and flips between the list and the contexts view:
+The picker has two views: the [contexts view](#contexts-view), `contexts`, and the sessions view,
+`sessions`, a flat view of all sessions. `views` is an ordered list of the two names, and the first
+is the view tms opens in. The default is `contexts`, then `sessions`, so tms opens in the contexts
+view, and `ctrl+t` flips between the two. A config that sets `views` decides for itself. This
+opens in the sessions view, and `ctrl+t` flips to the contexts view and back:
 
 ```json
-{ "views": ["list", "contexts"] }
+{ "views": ["sessions", "contexts"] }
 ```
 
 With a single view, `ctrl+t` does nothing and its hint leaves the footer.
 
-To go straight to a view instead of cycling, bind `listView` or `contextsView` under
-`keys`. They are unbound by default:
+To go straight to a view instead, bind `sessionsView` or `contextsView` under `keys`. They are
+unbound by default:
 
 ```json
-{ "keys": { "listView": ["meta+1"], "contextsView": ["meta+2"] } }
+{ "keys": { "sessionsView": ["meta+1"], "contextsView": ["meta+2"] } }
 ```
 
-A key for a view that isn't in the cycle does nothing. In the search input, keys that type a
+A key for a view that isn't in `views` does nothing. In the search input, keys that type a
 character go into the query, so only bindings like `meta+2` switch from there.
 
 ### Contexts view
@@ -105,17 +106,17 @@ cursor up to the heading that holds it. Folding a heading hides the rows under i
 number of sessions under it after its context key (`▸ Arrakis (3)`); its state stays on the row.
 The folds are kept while you switch to another view and back.
 
-`/` filters the view, with the same query as the list, so it carries over when you switch between
+`/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's own context key and each session's name, the
-way the list matches it. A heading that matches stays with everything under it; a session that
+way the sessions view matches it. A heading that matches stays with everything under it; a session that
 matches stays with the headings above it; nothing else is shown. Kept headings show their rolled-up
 state and counts as before, and the rows stay in the view's order. While there is a query every kept
 heading is shown unfolded, and clearing it (`esc`) brings back the folds you had. In the search
 input, `enter` switches to the session under the cursor and does nothing on a heading; creating a
-session from a query stays a feature of the list.
+session from a query stays a feature of the sessions view.
 
-Rows follow the sort order that `s` cycles through, as the list does. Under a heading, its own
-sessions come first, sorted as in the list, and then the headings inside it. Sorted by last attached
+Rows follow the sort order chosen with `s`, as in the sessions view. Under a heading, its own
+sessions come first, sorted as in the sessions view, and then the headings inside it. Sorted by last attached
 or by last activity, sibling headings go by the session under each, at any depth, that comes first
 in that order; in alphabetical order, they go by their context keys. Sessions that need you come
 first in their context, and a heading holding one goes before its sibling headings; a session that
@@ -123,17 +124,17 @@ needs you and is in no context still comes after the headings.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
 session with no heading. The picker reads the store only when `contexts` is among `views`, so a
-config without it never touches the store. This opens in the list and keeps the contexts view one
-`ctrl+t` away:
+config without it never touches the store. This opens in the sessions view and keeps the contexts
+view one `ctrl+t` away:
 
 ```json
-{ "views": ["list", "contexts"] }
+{ "views": ["sessions", "contexts"] }
 ```
 
 ### New sessions
 
-`n` (`keys.newSession`) opens a name prompt in the footer, in any view. In the list it starts with
-the search query when one is set. The prompt shows where the session will start:
+`n` (`keys.newSession`) opens a name prompt in the footer, in any view. In the sessions view it
+starts with the search query when one is set. The prompt shows where the session will start:
 
 ```
  new session in ~/repos/dune/arrakis → caladan▌   enter create · esc cancel
@@ -148,7 +149,7 @@ decide the rest:
 ```
 
 - `startIn`: `"default"` (the default) starts in `directory`. `"highlighted"` starts in the
-  highlighted session's directory; on a group row, the group's first session's; with nothing
+  highlighted session's directory; on a heading, that of the first session under it; with nothing
   highlighted, `directory`. If that directory is gone, tmux falls back to its own default.
 - `switch`: `true` (the default) closes tms and switches to the new session. `false` keeps tms open
   with the cursor on it, clearing the search so it shows.
@@ -288,8 +289,8 @@ memberships of sessions that are gone. Inside tmux, with no tmux server running,
 gone, so a tmux server restart archives every context. Outside tmux, a missing server on the default
 socket forgets nothing, since the sessions may be on another socket; neither does a missing tmux.
 Contexts themselves are kept, and a session adopted into the same path makes one active again. A
-command that fails or is refused forgets nothing either, and `list` writes to the store only when a
-session is gone. If two live sessions carry the same session id, every `tms context` command stops,
+command that fails or is refused forgets nothing either, and `tms context list` writes to the store
+only when a session is gone. If two live sessions carry the same session id, every `tms context` command stops,
 naming them, before the store is changed.
 
 ### Context history
@@ -410,13 +411,13 @@ A pane **needs you** when it is waiting or done and not yet seen. The sessions w
 are pinned on top of the picker, in the order of their most urgent pane: waiting before done, the
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
 and their agent state plays no part in it. In the contexts view the pinned
-sessions come first inside each group, and a group holding one goes before its sibling groups.
+sessions come first under each heading, and a heading holding one goes before its sibling headings.
 While you search, the best match comes first as usual. Selecting a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
 off with:
 
 ```json
-{ "list": { "pinNeedsMe": false } }
+{ "sessions": { "pinNeedsMe": false } }
 ```
 
 `tms next` goes straight to the pane that needs you most, without opening the picker: the session,
