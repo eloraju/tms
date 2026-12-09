@@ -70,6 +70,20 @@ tms config path
 
 After changing the schema, `bun run generate` rebuilds the validator (`bun run build` does it too).
 
+The picker's colours are under `theme`, each a `#rrggbb` colour; [agent state](#agent-state)
+colours are under `agent.states`:
+
+| Key | Default | Colours |
+|---|---|---|
+| `accent` | `#7aa2f7` | titles, the cursor marker, fold marks |
+| `dim` | `#737aa2` | secondary text: timestamps, help, a heading's context key and count |
+| `border` | `#3b4261` | borders |
+| `selectedBg` | `#283457` | the background of the highlighted row |
+| `match` | `#ff9e64` | characters matched by the search |
+| `heading` | `#9aa5ce` | the text of a context heading that no agent state colours |
+| `current` | `#9ece6a` | the current session's name in the contexts view |
+| `error` | `#f7768e` | error and kill-confirm messages |
+
 ### Views
 
 The picker has two views: the [contexts view](#contexts-view), `contexts`, and the sessions view,
@@ -101,7 +115,10 @@ members of. Each context is a heading, indented under the one it sits in. A head
 context's title first, then ` · ` and its context key, dimmed (`Quota rules for the harvesters ·
 Spice quotas`); a context with no title shows its context key alone. When a heading does not fit,
 the context key and the ` · ` before it go first, whole, and only then is the title cut at its end,
-with `…`. Sessions in no context come after all the headings, with no heading of their own.
+with `…`. A heading's text is bold and has a colour of its own, `theme.heading`, so headings are
+told from sessions before either is read; where the rolled-up state is one whose colour is set on the text of
+its rows, as `waiting`'s is, the heading has that state's colour instead, folded or not. Sessions in no context come after all the
+headings, with no heading of their own.
 Only contexts with a member in them or in a context inside them get a heading, so archived ones are
 never shown. Every heading opens unfolded, and a heading keeps its row even with one member.
 
