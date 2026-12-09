@@ -34,7 +34,8 @@ See `PLAN.md` for the original behaviour spec.
 The picker opens with the preview hidden and its rows across the full width. `p`
 (`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
 changing view leaves it as it is. While it is hidden, nothing is read from the sessions' panes
-for it.
+for it. The picker remembers whether the preview was shown, in its store, and opens the same way
+next time, after tmux or the machine restarts too.
 
 Every action can be rebound under `keys` in the config (see below).
 
@@ -129,8 +130,9 @@ first in their context, and a heading holding one goes before its sibling headin
 needs you and is in no context still comes after the headings.
 
 It is the view tms opens in by default. With no store, or no session in any context, it lists every
-session with no heading. The picker reads the store only when `contexts` is among `views`, so a
-config without it never touches the store. This opens in the sessions view and keeps the contexts
+session with no heading. The picker reads the store whenever it exists, for what it remembers, and
+reads contexts from it only when `contexts` is among `views`. Opening the picker never creates the
+store; changing something it remembers, such as showing the preview, does. This opens in the sessions view and keeps the contexts
 view one `ctrl+t` away:
 
 ```json
