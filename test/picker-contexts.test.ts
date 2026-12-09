@@ -1015,3 +1015,147 @@ describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to t
     }
   });
 });
+
+/** The scope of the contexts view: a server of its own, so the contexts here leave the tests above alone. */
+describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
+  const scoped = startServer("tms-picker-scope");
+  const tms = cli(scoped);
+  const pickers: Picker[] = [];
+  const open = async () => {
+    const p = picker(tms, scoped, { session: "giedi", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    return p;
+  };
+  /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
+  const shown = (p: Picker) =>
+    p
+      .screen()
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split("│")[1] ?? "")
+      .filter((line) => line.trim() !== "" && !line.includes("─"))
+      .map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
+  /** The rows on screen, trimmed, with no cursor marker. */
+  const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
+  const cursorOn = (p: Picker, label: string, ms?: number) =>
+    until(() => shown(p).some((row) => row.startsWith("▌") && row.slice(1).trim() === label), ms);
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Opens and closes the key overview: once it has closed, every key pressed before it has been read. */
+  const settle = async (p: Picker) => {
+    p.press("?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    p.press("?");
+    expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
+  };
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    scoped.kill();
+  });
+
+  beforeAll(async () => {
+    const members = [
+      ["impl-quotas", "Atreides / Arrakis"],
+      ["harvest-ops", "Atreides / Arrakis"],
+      ["quota-rules", "Atreides / Arrakis / Spice quotas"],
+      ["caladan-docs", "Atreides / Caladan"],
+      ["feyd", "Harkonnen"],
+    ] as const;
+    for (const name of [...members.map(([name]) => name), "giedi"]) scoped.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    expect((await tms("context", "title", "Atreides / Arrakis", "Spice operations")).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  test("Scenario: The scope keys do nothing where they would change nothing", async () => {
+    const p = await open();
+    const before = shown(p);
+    expect(before).toEqual([" ▸ Atreides (4)", " ▸ Harkonnen (1)", "▌  giedi (current)"]);
+
+    // At everything: L on a session in no context, H and 0 each leave the screen as it was.
+    for (const key of ["L", "H", "0"]) {
+      p.press(key);
+      await settle(p);
+      expect(shown(p)).toEqual(before);
+    }
+
+    // In the search input, they are typed into the query.
+    p.press("/", "L", "H", "0");
+    expect(await p.shows("/LH0")).toBe(true);
+    p.press("C-u", "e");
+    expect(await p.shows("/e")).toBe(true);
+    // Leaving the input keeps the query in place; with it, none of the three changes the rows.
+    p.press("Escape");
+    expect(await p.shows("/e · esc clears")).toBe(true);
+    await goTo(p, "▾ Atreides");
+    const filtered = shown(p);
+    expect(filtered).toContain("▌▾ Atreides");
+    for (const key of ["L", "H", "0"]) {
+      p.press(key);
+      await settle(p);
+      expect(shown(p)).toEqual(filtered);
+    }
+
+    // Once the query is cleared, L on a heading narrows.
+    p.press("Escape");
+    expect(await until(() => !p.screen().includes("esc clears"))).toBe(true);
+    expect(await cursorOn(p, "▸ Atreides (4)")).toBe(true);
+    p.press("L");
+    expect(await until(() => labels(p)[0] === "▸ Caladan (1)")).toBe(true);
+    expect(labels(p)).toEqual(["▸ Caladan (1)", "▸ Spice operations · Arrakis (3)"]);
+  }, 30_000);
+
+  test("narrow, widen and reset move the scope, the cursor with it, and leave the folds", async () => {
+    const p = await open();
+    // Atreides unfolded by hand, Arrakis left folded.
+    await goTo(p, "▸ Atreides (4)");
+    p.press("l");
+    expect(await p.shows("▸ Spice operations · Arrakis (3)")).toBe(true);
+    await goTo(p, "▸ Spice operations · Arrakis (3)");
+
+    // Narrowed to Arrakis: its sessions and the contexts inside it, at the left edge, with no row for
+    // Arrakis, and the cursor on the first row.
+    p.press("L");
+    expect(await until(() => labels(p)[0] === "harvest-ops")).toBe(true);
+    expect(shown(p)).toEqual(["▌  harvest-ops", "   impl-quotas", " ▸ Spice quotas (1)"]);
+
+    // Widened to Atreides: the cursor on the heading just left, still folded.
+    p.press("H");
+    expect(await until(() => labels(p)[0] === "▸ Caladan (1)")).toBe(true);
+    expect(shown(p)).toEqual([" ▸ Caladan (1)", "▌▸ Spice operations · Arrakis (3)"]);
+
+    // L on a session narrows to its context; L again there changes nothing.
+    p.press("l");
+    expect(await p.shows("impl-quotas")).toBe(true);
+    await goTo(p, "impl-quotas");
+    p.press("L");
+    expect(await until(() => labels(p)[0] === "harvest-ops")).toBe(true);
+    expect(labels(p)).toEqual(["harvest-ops", "impl-quotas", "▸ Spice quotas (1)"]);
+    await goTo(p, "impl-quotas");
+    p.press("L");
+    await settle(p);
+    expect(labels(p)).toEqual(["harvest-ops", "impl-quotas", "▸ Spice quotas (1)"]);
+
+    // Reset: every top-level heading is back, the cursor on the one that held the scope, the folds as left.
+    p.press("0");
+    expect(await until(() => labels(p)[0] === "▾ Atreides")).toBe(true);
+    expect(labels(p)).toEqual([
+      "▾ Atreides",
+      "▸ Caladan (1)",
+      "▾ Spice operations · Arrakis",
+      "harvest-ops",
+      "impl-quotas",
+      "▸ Spice quotas (1)",
+      "▸ Harkonnen (1)",
+      "giedi (current)",
+    ]);
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+  }, 30_000);
+});
