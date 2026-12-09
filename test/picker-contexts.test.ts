@@ -736,3 +736,112 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     expect(paneRows(short.screen()).join("\n")).not.toContain("Spice quotas");
   });
 });
+
+/** One order, by name: a server of its own, so the contexts here leave the tests above alone. */
+describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
+  const named = startServer("tms-picker-by-name");
+  const tms = cli(named);
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  const open = async () => {
+    const p = picker(tms, named, { session: "giedi", width: 200 });
+    pickers.push(p);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    return p;
+  };
+  /** The rows on screen: no cursor marker, no status column. */
+  const shown = (p: Picker) => rows(p.screen()).map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").replace(/^▌/, ""));
+  const pane = (name: string) => named.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    named.kill();
+  });
+
+  beforeAll(async () => {
+    const members = [
+      ["b-work", "Atreides"],
+      ["a-work", "Atreides"],
+      ["sietch-survey", "Atreides / Fremen"],
+      ["water-count", "Atreides / Fremen"],
+      ["arrakeen-docs", "Atreides / Palace"],
+      ["plan-ten", "Planning 10"],
+      ["plan-nine", "planning 9"],
+      ["plan-hundred", "Planning 100"],
+      ["wanderers", "Aaa"],
+      ["zzz-notes", "Zzz"],
+    ] as const;
+    for (const name of [...members.map(([name]) => name), "giedi"]) named.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    for (const [path, title] of [
+      ["Atreides / Fremen", "Zensunni"],
+      ["Atreides / Palace", "Arrakeen"],
+      ["Aaa", "Zensunni wanderers"],
+    ] as const) {
+      expect((await tms("context", "title", path, title)).exitCode).toBe(0);
+    }
+    for (const [name] of members) expect((await tms("agent", "status", "--pane", pane(name), "idle")).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  /** The rows from the heading `start` to the row before `end`. */
+  const between = (rowsShown: string[], start: string, end: string) =>
+    rowsShown.slice(rowsShown.indexOf(start), rowsShown.indexOf(end));
+
+  test("Scenario: Everything is ordered by name", async () => {
+    const p = await open();
+    // Unfolded already: the picker opens with every heading open.
+    expect(between(shown(p), "▾ Atreides", "▾ planning 9")).toEqual([
+      "▾ Atreides",
+      "    a-work",
+      "    b-work",
+      "  ▾ Arrakeen · Palace",
+      "      arrakeen-docs",
+      "  ▾ Zensunni · Fremen",
+      "      sietch-survey",
+      "      water-count",
+    ]);
+  });
+
+  test("Scenario: Case is ignored and numbers are ordered as numbers", async () => {
+    const p = await open();
+    const headings = shown(p).filter((row) => /^▾ planning/i.test(row));
+    expect(headings).toEqual(["▾ planning 9", "▾ Planning 10", "▾ Planning 100"]);
+  });
+
+  test("Scenario: A heading is ordered by the text it shows", async () => {
+    const p = await open();
+    const top = shown(p).filter((row) => row.startsWith("▾ ") || /^ {2}[^\s▾▸]/.test(row));
+    expect(top).toEqual([
+      "▾ Atreides",
+      "▾ planning 9",
+      "▾ Planning 10",
+      "▾ Planning 100",
+      "▾ Zensunni wanderers · Aaa",
+      "▾ Zzz",
+      "  giedi (current)",
+    ]);
+  });
+
+  test("Scenario: A session that needs attention does not move", async () => {
+    const before = await open();
+    const order = shown(before);
+    expect(order.indexOf("  ▾ Zensunni · Fremen")).toBeGreaterThan(order.indexOf("  ▾ Arrakeen · Palace"));
+    before.close();
+
+    // The picker does not reload on its own: closed, the state set, and opened again.
+    expect((await tms("agent", "status", "--pane", pane("water-count"), "waiting")).exitCode).toBe(0);
+    try {
+      const after = await open();
+      expect(await after.shows("!")).toBe(true);
+      // Every row is where it was: "Zensunni" still below "Arrakeen", "water-count" still after "sietch-survey".
+      expect(shown(after)).toEqual(order);
+      const WAITING = "247;118;142"; // #f7768e, the waiting state's default colour.
+      const row = after.styled().split("\n").find((line) => line.includes("Fremen")) ?? "";
+      expect(foregroundAt(row, row.indexOf("Zensunni"))).toBe(WAITING);
+    } finally {
+      expect((await tms("agent", "status", "--pane", pane("water-count"), "idle")).exitCode).toBe(0);
+    }
+  });
+});
