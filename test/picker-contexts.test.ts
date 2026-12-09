@@ -86,9 +86,9 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(list).not.toContain("▾");
 
     // A runner of its own whose config opens in the sessions view; the store is shared.
-    const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
-    await Bun.write(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
-    const q = picker(listFirst, server, { session: "giedi", width: 200 });
+    const sessionsFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(sessionsFirst.configPath, JSON.stringify({ views: ["sessions", "contexts"] }));
+    const q = picker(sessionsFirst, server, { session: "giedi", width: 200 });
     opened.push(q);
     expect(await q.shows("┌─ all sessions ·", 5000)).toBe(true);
     expect(q.screen()).not.toContain("Atreides");
@@ -207,9 +207,9 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
   });
 
   test("in the sessions view's search input, an edit that leaves the query empty puts the cursor on the first row", async () => {
-    const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
-    writeFileSync(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
-    const p = picker(listFirst, server, { session: "giedi", width: 200 });
+    const sessionsFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
+    writeFileSync(sessionsFirst.configPath, JSON.stringify({ views: ["sessions", "contexts"] }));
+    const p = picker(sessionsFirst, server, { session: "giedi", width: 200 });
     opened.push(p);
     expect(await p.shows("┌─ all sessions ·", 5000)).toBe(true);
     // The first row of the session pane, under the top border.
@@ -226,7 +226,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
   test("a key bound to contextsView goes straight to the view", async () => {
     // A runner of its own, so the view the others open in is left as it is; the store is shared.
     const keyed = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
-    writeFileSync(keyed.configPath, JSON.stringify({ views: ["list", "contexts"], keys: { contextsView: ["4"] } }));
+    writeFileSync(keyed.configPath, JSON.stringify({ views: ["sessions", "contexts"], keys: { contextsView: ["4"] } }));
     const p = picker(keyed, server, { session: "giedi", width: 200 });
     opened.push(p);
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
@@ -289,7 +289,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     ] as const) {
       for (const id of ids) expect((await tms("agent", "task", "start", "--pane", pane(name), "--id", id)).exitCode).toBe(0);
     }
-    await Bun.write(tms.configPath, JSON.stringify({ views: ["contexts", "list"] }));
+    await Bun.write(tms.configPath, JSON.stringify({ views: ["contexts", "sessions"] }));
   });
 
   test("Scenario: A heading shows the most urgent state under it", async () => {
@@ -404,12 +404,12 @@ describe.skipIf(!hasTmux)("the picker has no auto-groups view", () => {
   });
 
   test("Scenario: A configuration that still names the groups view", async () => {
-    const listed = await open({ views: ["groups", "list"] });
+    const listed = await open({ views: ["groups", "sessions"] });
     expect(await listed.p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await listed.p.shows("using defaults")).toBe(true);
     // The warning for any unknown name in `views`: it lists the views that exist.
     expect(footer(listed.p)).toContain(
-      `config ${listed.configPath} has errors: /views/0: must be one of "list", "contexts"; using defaults`,
+      `config ${listed.configPath} has errors: /views/0: must be one of "sessions", "contexts"; using defaults`,
     );
 
     const bound = await open({ keys: { groupsView: ["3"] } });

@@ -27,7 +27,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     // One adopted session, so the contexts view has a heading to fold.
     expect((await tms("context", "adopt", "Dune", "--session", "arrakis")).exitCode).toBe(0);
     // These tests drive the sessions view and the contexts view, so the config opens in the sessions view.
-    await Bun.write(tms.configPath, JSON.stringify({ views: ["list", "contexts"] }));
+    await Bun.write(tms.configPath, JSON.stringify({ views: ["sessions", "contexts"] }));
   });
 
   test("the picker's screen shows both sessions in the sessions view", async () => {
@@ -83,7 +83,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const fresh = cli(server);
     await Bun.write(
       fresh.configPath,
-      JSON.stringify({ views: ["tree", "list"], keys: { treeView: ["2"] }, tree: { reposRoot: "~/src" } }),
+      JSON.stringify({ views: ["tree", "sessions"], keys: { treeView: ["2"] }, tree: { reposRoot: "~/src" } }),
     );
     const p = picker(fresh, server, { session: "giedi", width: 320 });
     opened.push(p);
@@ -95,7 +95,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     // Each name is quoted as the schema quotes any other unknown name, and nothing more is said of a tree view.
     expect(footer).toContain('/: unknown key "tree"');
     expect(footer).toContain('/keys: unknown key "treeView"');
-    expect(footer).toContain('/views/0: must be one of "list", "contexts"');
+    expect(footer).toContain('/views/0: must be one of "sessions", "contexts"');
     expect(footer).not.toMatch(/tree view/i);
   });
 
@@ -158,7 +158,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     db.run("PRAGMA user_version = 999");
     db.close();
     // The store is read only for the contexts view.
-    await Bun.write(fresh.configPath, JSON.stringify({ views: ["list", "contexts"] }));
+    await Bun.write(fresh.configPath, JSON.stringify({ views: ["sessions", "contexts"] }));
 
     const p = open("giedi", fresh);
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
@@ -201,7 +201,7 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
     // The sessions view is the only view, sorted by name so that the rows keep their order.
     await Bun.write(
       tms.configPath,
-      JSON.stringify({ views: ["list"], list: { sortOrder: ["name"] }, newSession: { switch: false } }),
+      JSON.stringify({ views: ["sessions"], sessions: { sortOrder: ["name"] }, newSession: { switch: false } }),
     );
   });
 
@@ -313,9 +313,9 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   });
 
   test("Scenario: The hint is left out with one view", async () => {
-    const listOnly = cli(fleet);
-    await Bun.write(listOnly.configPath, JSON.stringify({ views: ["list"] }));
-    const p = open(listOnly);
+    const sessionsOnly = cli(fleet);
+    await Bun.write(sessionsOnly.configPath, JSON.stringify({ views: ["sessions"] }));
+    const p = open(sessionsOnly);
     expect(await p.shows("┌─ all sessions · last attached ─", 5000)).toBe(true);
     expect(await until(() => footer(p).includes("sort"))).toBe(true);
     expect(footer(p)).not.toContain("^t");

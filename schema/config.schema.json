@@ -16,14 +16,14 @@
       "items": { "$ref": "#/$defs/viewName" },
       "minItems": 1,
       "uniqueItems": true,
-      "default": ["contexts", "list"],
-      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `list`."
+      "default": ["contexts", "sessions"],
+      "description": "Views the `toggleView` key cycles through, in order. The first is the view tms opens in; with one view the key does nothing. By default tms opens in `contexts`, which shows sessions under the contexts they are members of, then cycles to `sessions`."
     },
 
-    "list": {
+    "sessions": {
       "type": "object",
       "default": {},
-      "description": "The list view.",
+      "description": "The sessions view.",
       "additionalProperties": false,
       "properties": {
         "sortOrder": {
@@ -131,10 +131,10 @@
         "search": { "$ref": "#/$defs/keyList", "default": ["/"] },
         "sort": { "$ref": "#/$defs/keyList", "default": ["s"] },
         "toggleView": { "$ref": "#/$defs/keyList", "default": ["ctrl+t"] },
-        "listView": {
+        "sessionsView": {
           "$ref": "#/$defs/keyList",
           "default": [],
-          "description": "Goes straight to the list view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
+          "description": "Goes straight to the sessions view. Does nothing while the view is out of `views`. Outside the search input only, unless the key isn't a printed character."
         },
         "contextsView": {
           "$ref": "#/$defs/keyList",
@@ -262,7 +262,7 @@
       "enum": ["lastAttached", "activity", "name"]
     },
     "viewName": {
-      "enum": ["list", "contexts"]
+      "enum": ["sessions", "contexts"]
     },
     "keyList": {
       "type": "array",
