@@ -477,8 +477,8 @@ describe.skipIf(!hasTmux)("the picker has no jump keys", () => {
   });
 
   test("Scenario: Rows carry no jump key and names get the width", async () => {
-    // 100 columns give the session pane 40, too few for LONG.
-    const { p } = await open({}, 100);
+    // With the preview hidden the session pane takes the whole width: 40 columns, too few for LONG.
+    const { p } = await open({}, 40);
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows(LONG.slice(-6))).toBe(true);
     expect(marked(p.screen())).toEqual([]);

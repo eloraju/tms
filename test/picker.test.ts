@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
@@ -365,5 +365,137 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
     expect(await until(() => footer(p).includes("sort"))).toBe(true);
     expect(footer(p)).not.toContain("^t");
     expect(footer(p)).not.toMatch(/\b(sessions|contexts) ·/);
+  });
+});
+
+/** The preview, hidden until its key shows it: a server of its own, so its sessions leave the tests above alone. */
+describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => {
+  const hidden = startServer("tms-picker-preview");
+  // Longer than the 60 columns the session pane had beside the preview, shorter than the 160 of the picker.
+  const LONG = "flagship-dauntless-geary-brings-the-alliance-fleet-home-through-syndic-space";
+  // What giedi's pane holds, and so what its preview shows.
+  const TEXT = "melange-harvest-report";
+  const pickers: Picker[] = [];
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    hidden.kill();
+  });
+
+  beforeAll(() => {
+    hidden.tmux("new-session", "-d", "-s", "giedi", `printf '%s\\n' ${TEXT}; cat`);
+    for (const name of [LONG, "caladan"]) hidden.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  /** A picker opened from giedi with a fresh state directory and `config`. */
+  const open = async (config: unknown = {}, env: Record<string, string> = {}) => {
+    const runner = cli(hidden);
+    await Bun.write(runner.configPath, JSON.stringify(config));
+    const p = picker(runner, hidden, { session: "giedi", width: 160, env });
+    pickers.push(p);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await p.shows(LONG.slice(-6))).toBe(true);
+    return p;
+  };
+  /** How many panes are side by side: the corners on the top line. */
+  const panes = (p: Picker) => (p.screen().split("\n")[0]!.match(/┌/g) ?? []).length;
+  const footer = (p: Picker) => p.screen().trimEnd().split("\n").at(-1) ?? "";
+
+  test("Scenario: The preview is hidden and rows use the full width", async () => {
+    const p = await open();
+    expect(panes(p)).toBe(1);
+    expect(p.screen()).not.toContain("┌─ giedi ");
+    expect(p.screen()).not.toContain("─ preview ");
+    // The whole name, which the old pane of 60 columns cut.
+    expect(p.screen()).toContain(LONG);
+    expect(footer(p)).toContain("p preview");
+  });
+
+  test("Scenario: One key shows and hides the preview", async () => {
+    const p = await open();
+    // The cursor is on giedi, the session the picker was opened from.
+    p.press("p");
+    expect(await p.shows("┌─ giedi ")).toBe(true);
+    expect(await p.shows(TEXT)).toBe(true);
+    expect(panes(p)).toBe(2);
+    expect(p.screen()).not.toContain(LONG);
+    expect(footer(p)).toContain("p hide · J/K scroll");
+
+    p.press("p");
+    expect(await until(() => panes(p) === 1)).toBe(true);
+    expect(p.screen()).not.toContain(TEXT);
+    expect(p.screen()).toContain(LONG);
+    expect(footer(p)).toContain("p preview");
+  });
+
+  test("Scenario: The preview is the same in both views", async () => {
+    const p = await open();
+    p.press("p");
+    expect(await until(() => panes(p) === 2)).toBe(true);
+    p.press("C-t");
+    expect(await p.shows("┌─ all sessions ·")).toBe(true);
+    expect(panes(p)).toBe(2);
+
+    p.press("p");
+    expect(await until(() => panes(p) === 1)).toBe(true);
+    p.press("C-t");
+    expect(await until(() => !p.screen().includes("┌─ all sessions ·"))).toBe(true);
+    expect(p.screen()).toContain("┌─ last attached");
+    expect(panes(p)).toBe(1);
+  });
+
+  test("Scenario: The scroll keys do nothing without a preview", async () => {
+    const p = await open();
+    const before = p.screen();
+    p.press("J", "K", "J");
+    await Bun.sleep(300);
+    expect(p.screen()).toBe(before);
+  });
+
+  test("Scenario: The preview key can be rebound or unbound", async () => {
+    const rebound = await open({ keys: { togglePreview: ["v"] } });
+    expect(footer(rebound)).toContain("v preview");
+    rebound.press("p");
+    await Bun.sleep(300);
+    expect(panes(rebound)).toBe(1);
+    rebound.press("v");
+    expect(await rebound.shows(TEXT)).toBe(true);
+    expect(panes(rebound)).toBe(2);
+    expect(footer(rebound)).toContain("v hide · J/K scroll");
+    rebound.press("v");
+    expect(await until(() => panes(rebound) === 1)).toBe(true);
+
+    const unbound = await open({ keys: { togglePreview: [] } });
+    expect(await until(() => footer(unbound).includes("sort"))).toBe(true);
+    expect(footer(unbound)).not.toContain("preview");
+    expect(footer(unbound)).not.toContain("scroll");
+    unbound.press("p");
+    await Bun.sleep(300);
+    expect(panes(unbound)).toBe(1);
+  });
+
+  test("Scenario: Nothing is captured while the preview is hidden", async () => {
+    // A tmux in front of the real one, logging every call the picker makes.
+    const bin = join(hidden.dir, "shim");
+    const log = join(hidden.dir, "tmux.log");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(log, "");
+    writeFileSync(join(bin, "tmux"), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${Bun.which("tmux")}' "$@"\n`);
+    chmodSync(join(bin, "tmux"), 0o755);
+    const p = await open({}, { PATH: `${bin}:${process.env.PATH}` });
+    const captures = () => readFileSync(log, "utf8").split("\n").filter((line) => line.startsWith("capture-pane"));
+
+    // From session to session, each time longer than the preview's pause before it loads.
+    for (const key of ["j", "j", "k", "k"]) {
+      p.press(key);
+      await Bun.sleep(200);
+    }
+    expect(readFileSync(log, "utf8")).not.toBe("");
+    expect(captures()).toEqual([]);
+
+    // Shown, the same picker does capture: the log would see one.
+    p.press("p");
+    expect(await until(() => panes(p) === 2)).toBe(true);
+    expect(await until(() => captures().length > 0)).toBe(true);
   });
 });

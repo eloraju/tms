@@ -168,12 +168,13 @@ export interface Picker {
  * The real picker of this checkout, open on `server` with the state and config of `tms`. It runs in
  * a detached session of a second server, whose pane is the picker's terminal: `screen` reads that
  * pane and `press` types into it. `session` makes that session of `server` the picker's current
- * one. No client is attached to `server`, so selecting a session cannot switch to it.
+ * one. No client is attached to `server`, so selecting a session cannot switch to it. `env` adds
+ * variables to the picker's own.
  */
 export function picker(
   tms: Cli,
   server: Server,
-  options: { session?: string; width?: number; height?: number } = {},
+  options: { session?: string; width?: number; height?: number; env?: Record<string, string> } = {},
 ): Picker {
   const pane = options.session
     ? server.tmux("display-message", "-p", "-t", `=${options.session}:`, "#{pane_id}")
@@ -184,6 +185,7 @@ export function picker(
     TMUX_PANE: pane,
     XDG_STATE_HOME: tms.stateHome,
     TMS_CONFIG_PATH: tms.configPath,
+    ...options.env,
   };
   const screen = startServer("tms-picker");
   const command = [
