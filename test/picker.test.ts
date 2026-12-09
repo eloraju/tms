@@ -326,7 +326,7 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
     expect(names).toEqual(["arrakis", "caladan", "impl-quotas", "review-quotas"]);
 
     p.press("C-t");
-    // The contexts view prints no name in its title, only the sort order.
+    // The contexts view has an empty title: no name and no sort order.
     expect(await showsContextsView(p)).toBe(true);
     p.press("M-1");
     expect(await p.shows("┌─ all sessions · name ─")).toBe(true);
@@ -352,7 +352,7 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
       await Bun.write(runner.configPath, JSON.stringify(config));
       const p = picker(runner, fleet, { session: "giedi", width: 320 });
       pickers.push(p);
-      // The defaults: the contexts view, whose title is only the first sort order.
+      // The defaults: the contexts view, whose title is empty.
       expect(await showsContextsView(p, 5000)).toBe(true);
       expect(await p.shows("using defaults")).toBe(true);
       return { runner, footer: footer(p) };
