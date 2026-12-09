@@ -132,9 +132,9 @@ describe("Scenario: The README and the schema do not use the old words", () => {
 
   test('"list view" is found only on the glossary\'s Avoid line of the sessions view', async () => {
     for (const [where, text] of Object.entries(await documentation())) {
-      const lines = text.split("\n").filter((line) => /list view/i.test(line));
+      const found = sentences(text).filter((sentence) => /list\s+view/i.test(sentence));
       const allowed = where === "GLOSSARY" ? ["_Avoid_: list view, list, flat list"] : [];
-      expect({ where, lines }).toEqual({ where, lines: allowed });
+      expect({ where, found }).toEqual({ where, found: allowed });
     }
   });
 
