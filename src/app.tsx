@@ -24,7 +24,9 @@ import {
   ancestorIds,
   buildTree,
   filterTree,
+  groupId,
   groupIds,
+  scopeNode,
   sessionAt,
   sessionId,
   visibleRows,
@@ -95,6 +97,11 @@ interface Ui {
   tree: TreeState;
   /** Whether the preview is shown. It belongs to the picker, not to a view, so changing view leaves it. */
   preview: boolean;
+  /**
+   * The scope of the contexts view: the path of context keys of the context it is narrowed to, from the
+   * top-level one down; empty for everything. Resolved against the tree on every derive (see `Derived.scope`).
+   */
+  scope: readonly string[];
   message: string | null;
 }
 
@@ -102,8 +109,10 @@ interface Derived {
   matches: Match<PickerSession>[];
   sessionsIndex: number;
   rows: Row[];
-  /** The whole tree of the view on screen, before any filter. */
+  /** The node of the scope in the tree, before any filter: its children are the rows at depth 0. */
   tree: GroupNode;
+  /** `Ui.scope` cut to its longest leading part that is a heading in the tree; empty for everything. */
+  scope: readonly string[];
   /** The headings unfolded on screen: the tree's folds, or every heading while filtering. */
   expanded: ReadonlySet<string>;
   treeIndex: number;
@@ -144,7 +153,8 @@ function createDerive(config: Config) {
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
     const sessionsIndex = Math.min(ui.sessionsCursor, Math.max(matches.length - 1, 0));
-    const built = contextTree(ui.data);
+    // The scope is resolved on every derive, so the view moves up when its context goes while the picker is open.
+    const built = scopeNode(contextTree(ui.data), ui.scope);
     const root = filtering(ui) ? filtered(built, ui.query) : built;
     const expanded = filtering(ui) ? unfolded(root) : ui.tree.expanded;
     const visible = rows(root, expanded);
@@ -159,7 +169,7 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    return { matches, sessionsIndex, rows: visible, tree: built, expanded, treeIndex, treeRow, highlighted };
+    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, expanded, treeIndex, treeRow, highlighted };
   };
 }
 
@@ -206,6 +216,7 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
     sessionsCursor: 0,
     tree: initialTree(buildContextTree(data), data.current),
     preview: remembered.preview,
+    scope: [],
     message: warning,
   };
 }
@@ -287,6 +298,21 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     updateTree({ expanded });
   };
 
+  /**
+   * Moves the scope of the contexts view, with the cursor on `cursorId`. Folds are left as they are. Does
+   * nothing in the sessions view, while there is a query, also one left in place, and when the scope would
+   * not change.
+   */
+  const moveScope = (scope: readonly string[] | null, cursorId: (d: Derived) => string | undefined) => {
+    const s = uiRef.current;
+    if (s.view !== "contexts" || s.query !== "" || !scope) return;
+    const current = derive(s).scope;
+    if (scope.length === current.length && scope.every((key, i) => key === current[i])) return;
+    update({ scope });
+    const id = cursorId(derive(uiRef.current));
+    if (id !== undefined) updateTree({ cursorId: id });
+  };
+
   /** A pinned session lands on its most urgent pane; any other on its active pane. */
   const switchTo = (name: string) =>
     onExit({ type: "switch", name, pane: landingPane(needyFor(uiRef.current.data, config), name) });
@@ -344,7 +370,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     // Nothing to do: the key is bound to no action, or starts a sequence still pending.
     if (!action) return;
     const s = uiRef.current;
-    const { treeRow, highlighted, rows, treeIndex, expanded } = derive(s);
+    const { treeRow, highlighted, rows, treeIndex, expanded, scope } = derive(s);
     if (s.message) update({ message: null });
     switch (action) {
       case "down":
@@ -386,6 +412,17 @@ export function App({ config, warning, initial, remembered, reload, remember, on
       case "expand":
         if (s.view !== "sessions" && treeRow?.node.kind === "group") toggle(treeRow.node.id);
         return;
+      case "narrow": {
+        // A heading's own context, or the one a session is a member of; nothing for a session in none.
+        const path = treeRow?.node.kind === "group" ? treeRow.node.path : treeRow?.node.session.group;
+        return moveScope(path?.length ? path : null, (d) => d.rows[0]?.node.id);
+      }
+      case "widen":
+        // To the heading of the context just left.
+        return moveScope(scope.length ? scope.slice(0, -1) : null, () => groupId([...scope]));
+      case "resetScope":
+        // To the top-level heading that held the scope.
+        return moveScope(scope.length ? [] : null, () => groupId([scope[0]!]));
       case "togglePreview": {
         const preview = !s.preview;
         update({ preview });
