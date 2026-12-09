@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildTree, groupId, sessionId, type GroupedSession } from "../src/tree";
+import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
 import { initialTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
@@ -13,6 +13,8 @@ const tree = buildTree(
     grouped("impl-quotas", ["Atreides", "Arrakis", "Spice quotas"], 500),
     grouped("review-quotas", ["Atreides", "Arrakis", "Spice quotas"], 400),
     grouped("caladan-docs", ["Atreides", "Caladan"], 300),
+    grouped("atreides-main", ["Atreides"], 250),
+    grouped("feyd-plans", ["Harkonnen", "Giedi Prime"], 150),
     grouped("sun-eater-main", [], 200),
     grouped("scratch", ["Scratchpad"], 100),
   ],
@@ -39,6 +41,37 @@ describe("tree state", () => {
     const state = initialTree(tree, null);
     expect([...state.expanded]).toEqual([]);
     expect(state.cursorId).toBe(groupId(["Atreides"]));
+  });
+
+  test("Scenario: Folds on opening inside the scope", () => {
+    const state = initialTree(scopeNode(tree, ["Atreides"]), "impl-quotas");
+    expect([...state.expanded]).toEqual([
+      groupId(["Atreides", "Arrakis"]),
+      groupId(["Atreides", "Arrakis", "Spice quotas"]),
+    ]);
+    expect(state.cursorId).toBe(sessionId("impl-quotas"));
+  });
+
+  test("a current session that is the scope's own: nothing unfolded, the cursor on it", () => {
+    const state = initialTree(scopeNode(tree, ["Atreides"]), "atreides-main");
+    expect([...state.expanded]).toEqual([]);
+    expect(state.cursorId).toBe(sessionId("atreides-main"));
+  });
+
+  test("Scenario: Folds on opening outside the scope", () => {
+    const state = initialTree(scopeNode(tree, ["Atreides"]), "feyd-plans");
+    expect([...state.expanded]).toEqual([]);
+    // The first row of "Atreides": its own session, before the contexts inside it.
+    expect(state.cursorId).toBe(sessionId("atreides-main"));
+  });
+
+  test("narrowed, a current session in no context or none at all: nothing unfolded, the cursor on the scope's first row", () => {
+    const arrakis = scopeNode(tree, ["Atreides", "Arrakis"]);
+    for (const current of ["sun-eater-main", null]) {
+      const state = initialTree(arrakis, current);
+      expect([...state.expanded]).toEqual([]);
+      expect(state.cursorId).toBe(groupId(["Atreides", "Arrakis", "Spice quotas"]));
+    }
   });
 
   test("a cursor follows a renamed session, and a cursor elsewhere stays", () => {
