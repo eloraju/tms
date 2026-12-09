@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, filterTree, firstSession, groupId, groupIds, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterTree, firstSession, groupId, groupIds, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];
@@ -44,14 +44,14 @@ function render(rows: Row[], expanded: Set<string>): string[] {
 }
 
 describe("tree", () => {
-  const tree = buildTree(sessions, "lastAttached");
+  const tree = buildTree(sessions);
 
-  test("all collapsed: sessions first, then groups most recent first, with counts", () => {
+  test("all collapsed: groups by name, then the sessions in no group, with counts", () => {
     const expanded = new Set<string>();
     expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
       "▸ atreides (5) !",
       "▸ sun-eater (1)",
+      "  dotfiles",
     ]);
   });
 
@@ -59,26 +59,26 @@ describe("tree", () => {
     const expanded = new Set(ancestorsOf(tree, "main"));
     expect([...expanded]).toEqual([groupId(["atreides"]), groupId(DEV), groupId(NEXT)]);
     expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
       "▾ atreides",
       "  ▾ atreides-development-environment",
       "      atreides-development-environment",
       "      review-design-system-8-house-mars-sigils",
       "    ▾ atreides-next",
+      "        chore-0412-stillsuit-recycler-cleanup",
       "        main",
       "        review-0388-crawl-floor-three-loot !",
-      "        chore-0412-stillsuit-recycler-cleanup",
       "▸ sun-eater (1)",
+      "  dotfiles",
     ]);
   });
 
   test("collapsed group rolls up a waiting agent; expanded one leaves it to its sessions", () => {
     const expanded = new Set([groupId(["atreides"])]);
     expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
       "▾ atreides",
       "  ▸ atreides-development-environment (5) !",
       "▸ sun-eater (1)",
+      "  dotfiles",
     ]);
   });
 
@@ -87,25 +87,12 @@ describe("tree", () => {
     const sunEater = rows.find((r) => r.node.id === "session:sun-eater-main")!;
     expect(sunEater.parent).toBe(groupId(["sun-eater"]));
     expect(sunEater.depth).toBe(1);
-    expect(rows[0]!.parent).toBeNull();
+    expect(rows.at(-1)!.parent).toBeNull();
   });
 
   test("expanded state of hidden groups is kept", () => {
     const expanded = new Set([groupId(DEV)]);
-    expect(render(visibleRows(tree, expanded), expanded)).toEqual(["  dotfiles", "▸ atreides (5) !", "▸ sun-eater (1)"]);
-  });
-
-  test("sort by name orders sessions and groups alphabetically", () => {
-    const byName = buildTree(sessions, "name");
-    const expanded = new Set(ancestorsOf(byName, "main"));
-    expect(render(visibleRows(byName, expanded), expanded).slice(3, 9)).toEqual([
-      "      atreides-development-environment",
-      "      review-design-system-8-house-mars-sigils",
-      "    ▾ atreides-next",
-      "        chore-0412-stillsuit-recycler-cleanup",
-      "        main",
-      "        review-0388-crawl-floor-three-loot !",
-    ]);
+    expect(render(visibleRows(tree, expanded), expanded)).toEqual(["▸ atreides (5) !", "▸ sun-eater (1)", "  dotfiles"]);
   });
 
   test("groups carry their most urgent agent", () => {
@@ -115,7 +102,6 @@ describe("tree", () => {
         { ...grouped("chore-0412-stillsuit-recycler-cleanup", 100), agent: { state: "waiting", since: 5, tasks: null } },
         { ...grouped("dotfiles", 800), agent: { state: "done", since: 1, tasks: null } },
       ],
-      "lastAttached",
     );
     const atreides = withAgents.children.find((n) => n.id === groupId(["atreides"]));
     expect(atreides?.kind === "group" && atreides.agent?.state).toBe("waiting");
@@ -128,7 +114,6 @@ describe("tree", () => {
         { ...grouped("chore-0412-stillsuit-recycler-cleanup", 100), agent: { state: "running", since: 2, tasks: { ready: 0, total: 2 } } },
         { ...grouped("dotfiles", 800), agent: { state: "done", since: 1, tasks: null } },
       ],
-      "lastAttached",
     );
     const atreides = withTasks.children.find((n) => n.id === groupId(["atreides"]));
     expect(atreides?.kind === "group" && atreides.agent?.tasks).toEqual({ ready: 1, total: 5 });
@@ -149,13 +134,12 @@ describe("tree", () => {
     };
     // atreides holds only a group, so its first session is that group's first (sessions come first).
     expect(firstSession(group(["atreides"]))?.name).toBe("atreides-development-environment");
-    expect(firstSession(group(NEXT))?.name).toBe("main");
-    expect(firstSession(group(NEXT, buildTree(sessions, "name")))?.name).toBe("chore-0412-stillsuit-recycler-cleanup");
+    expect(firstSession(group(NEXT))?.name).toBe("chore-0412-stillsuit-recycler-cleanup");
     expect(firstSession(group(["sun-eater"]))?.name).toBe("sun-eater-main");
   });
 
   test("firstSession of an empty group is undefined", () => {
-    expect(firstSession(buildTree([], "lastAttached"))).toBeUndefined();
+    expect(firstSession(buildTree([]))).toBeUndefined();
   });
 
   test("sessionAt a session row is its session; at a group row, the group's first session", () => {
@@ -172,85 +156,15 @@ describe("tree", () => {
   });
 });
 
-describe("pinned tree", () => {
-  const pins = new Map([
-    ["sun-eater-main", 0],
-    ["chore-0412-stillsuit-recycler-cleanup", 1],
-  ]);
-  const all = (root: ReturnType<typeof buildTree>) => {
-    const ids = new Set<string>();
-    const walk = (g: typeof root) => {
-      for (const n of g.children) if (n.kind === "group") (ids.add(n.id), walk(n));
-    };
-    walk(root);
-    return ids;
-  };
-
-  test("pinned sessions first inside their group, groups by their best session, pinned first", () => {
-    const tree = buildTree(sessions, "lastAttached", { pins });
-    const expanded = all(tree);
-    expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
-      "▾ sun-eater",
-      "    sun-eater-main",
-      "▾ atreides",
-      "  ▾ atreides-development-environment",
-      "      atreides-development-environment",
-      "      review-design-system-8-house-mars-sigils",
-      "    ▾ atreides-next",
-      "        chore-0412-stillsuit-recycler-cleanup",
-      "        main",
-      "        review-0388-crawl-floor-three-loot !",
-    ]);
-  });
-
-  test("under name, a group with a pinned session goes before groups without one", () => {
-    const tree = buildTree(sessions, "name", { pins: new Map([["sun-eater-main", 0]]) });
-    const expanded = new Set<string>();
-    expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
-      "▸ sun-eater (1)",
-      "▸ atreides (5) !",
-    ]);
-  });
-
-  test("under name, groups without a pinned session stay alphabetical", () => {
-    const tree = buildTree(sessions, "name", { pins: new Map([["dotfiles", 0]]) });
-    const expanded = new Set<string>();
-    expect(render(visibleRows(tree, expanded), expanded)).toEqual([
-      "  dotfiles",
-      "▸ atreides (5) !",
-      "▸ sun-eater (1)",
-    ]);
-  });
-
-  test("pinned sessions come first among sessions of a group", () => {
-    const tree = buildTree(sessions, "name", { pins: new Map([["review-0388-crawl-floor-three-loot", 0]]) });
-    const expanded = new Set(ancestorsOf(tree, "main"));
-    expect(render(visibleRows(tree, expanded), expanded).slice(0, 3)).toEqual([
-      "  dotfiles",
-      "▾ atreides",
-      "  ▾ atreides-development-environment",
-    ]);
-    expect(render(visibleRows(tree, expanded), expanded).slice(6, 9)).toEqual([
-      "        review-0388-crawl-floor-three-loot !",
-      "        chore-0412-stillsuit-recycler-cleanup",
-      "        main",
-    ]);
-  });
-});
-
-
 describe("contexts tree options", () => {
   const ctx = (name: string, group: string[], lastAttached: number): GroupedSession => ({
     ...session(name, lastAttached),
     group,
   });
   const contextSessions = [ctx("scratch", [], 900), ctx("impl-quotas", ["Atreides", "Arrakis"], 100)];
-  const contextOpts = { looseSessionsLast: true } as const;
 
   test("sessions in no context come after the groups at the root", () => {
-    const tree = buildTree(contextSessions, "lastAttached", contextOpts);
+    const tree = buildTree(contextSessions);
     expect(tree.children.map((c) => c.id)).toEqual([groupId(["Atreides"]), "session:scratch"]);
     const atreides = tree.children[0] as GroupNode;
     expect(atreides.children.map((c) => c.id)).toEqual([groupId(["Atreides", "Arrakis"])]);
@@ -258,24 +172,16 @@ describe("contexts tree options", () => {
     expect(arrakis.children.map((c) => c.id)).toEqual(["session:impl-quotas"]);
   });
 
-  test("a pinned session in no context still comes after the groups", () => {
-    const tree = buildTree(contextSessions, "lastAttached", { ...contextOpts, pins: new Map([["scratch", 0]]) });
-    expect(tree.children.map((c) => c.id)).toEqual([groupId(["Atreides"]), "session:scratch"]);
-  });
-
   test("inside a group, sessions still come before inner groups", () => {
     const tree = buildTree(
       [ctx("inner", ["Atreides", "Arrakis"], 900), ctx("outer", ["Atreides"], 100)],
-      "lastAttached",
-      contextOpts,
     );
     const atreides = tree.children[0] as GroupNode;
     expect(atreides.children.map((c) => c.id)).toEqual(["session:outer", groupId(["Atreides", "Arrakis"])]);
   });
 
   test("a group carries the title held under its path", () => {
-    const tree = buildTree(contextSessions, "lastAttached", {
-      ...contextOpts,
+    const tree = buildTree(contextSessions, {
       titles: new Map([["Atreides/Arrakis", "Spice harvesting quotas"]]),
     });
     const atreides = tree.children[0] as GroupNode;
@@ -290,7 +196,6 @@ describe("running subagents", () => {
     ...session(name, 100, { agent: { state: "running", since: 1, tasks } }),
     group,
   });
-  const contextOpts = { looseSessionsLast: true } as const;
   const find = (group: GroupNode, ...path: string[]) => {
     let node: GroupNode = group;
     for (let i = 1; i <= path.length; i++) node = node.children.find((c) => c.id === groupId(path.slice(0, i))) as GroupNode;
@@ -304,8 +209,6 @@ describe("running subagents", () => {
         at("caladan-docs", ["Atreides", "Caladan"], { ready: 0, total: 3 }),
         at("review-quotas", ["Atreides"], null),
       ],
-      "lastAttached",
-      contextOpts,
     );
     expect(find(tree, "Atreides").running).toBe(5);
     expect(find(tree, "Atreides", "Arrakis").running).toBe(2);
@@ -314,7 +217,7 @@ describe("running subagents", () => {
 
   test("Scenario: A group with nothing running counts zero", () => {
     const idle: GroupedSession = { ...session("caladan-docs", 100, { agent: { state: "idle", since: 1, tasks: null } }), group: ["Caladan"] };
-    const tree = buildTree([idle, { ...session("scratch", 50), group: ["Caladan"] }], "lastAttached", contextOpts);
+    const tree = buildTree([idle, { ...session("scratch", 50), group: ["Caladan"] }]);
     expect(find(tree, "Caladan").running).toBe(0);
   });
 });
@@ -330,8 +233,6 @@ describe("filterTree", () => {
       at("caladan-ops", ["Atreides", "Caladan"], 500),
       at("scratch", [], 400),
     ],
-    "lastAttached",
-    { looseSessionsLast: true },
   );
   /** Every row, as an indented name, with every heading unfolded. */
   const names = (root: GroupNode) => {
@@ -389,7 +290,7 @@ describe("filterTree", () => {
   });
 
   test("rows keep the tree's order, not the match score", () => {
-    // "quotas" matches both sessions exactly as well; the tree puts impl-quotas first by last attach.
+    // "quotas" matches both sessions exactly as well; the tree puts impl-quotas first by name.
     expect(names(filterTree(tree, "quotas")).slice(-2)).toEqual(["      impl-quotas", "      review-quotas"]);
     expect(names(filterTree(tree, "s"))).toEqual(names(tree));
   });
@@ -402,8 +303,7 @@ describe("filterTree", () => {
         at("sietch-survey", ["Atreides", "Arrakis"], 700),
         at("caladan-ops", ["Atreides", "Caladan"], 500),
       ],
-      "lastAttached",
-      { looseSessionsLast: true, titles: new Map([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]) },
+      { titles: new Map([["Atreides/Arrakis/Spice quotas", "Quota rules for the harvesters"]]) },
     );
     const kept = ["Atreides", "  Arrakis", "    Spice quotas", "      impl-quotas", "      review-quotas"];
 
@@ -432,5 +332,78 @@ describe("filterTree", () => {
       ) as GroupNode;
       expect(spice.title).toBe("Quota rules for the harvesters");
     });
+  });
+});
+
+describe("one order, by name", () => {
+  const at = (name: string, group: string[], lastAttached = 100, waiting = false): GroupedSession => ({
+    ...session(name, lastAttached, { agent: waiting ? { state: "waiting", since: 1, tasks: null } : null }),
+    group,
+  });
+  /** What each child of a group shows: a session's name, a heading's title or else its context key. */
+  const shown = (group: GroupNode) =>
+    group.children.map((node) => (node.kind === "session" ? node.session.name : (node.title ?? node.name)));
+
+  test("Scenario: Sessions first, then headings, each by name", () => {
+    const tree = buildTree(
+      [
+        at("b-work", ["Atreides"], 900),
+        at("a-work", ["Atreides"], 100),
+        at("zensunni-survey", ["Atreides", "Fremen"], 800),
+        at("arrakeen-docs", ["Atreides", "Palace"], 200),
+        at("scratch", [], 1000),
+      ],
+      { titles: new Map([["Atreides/Fremen", "Zensunni"], ["Atreides/Palace", "Arrakeen"]]) },
+    );
+    expect(shown(tree.children[0] as GroupNode)).toEqual(["a-work", "b-work", "Arrakeen", "Zensunni"]);
+    expect(shown(tree)).toEqual(["Atreides", "scratch"]);
+  });
+
+  test("Scenario: Case is ignored and numbers are numbers", () => {
+    expect(["Planning 10", "planning 9", "Planning 100"].sort(compareNames)).toEqual(["planning 9", "Planning 10", "Planning 100"]);
+    // Two names that differ only in case come in the same order, whichever is given first.
+    expect(["planning", "Planning"].sort(compareNames)).toEqual(["Planning", "planning"]);
+    expect(["Planning", "planning"].sort(compareNames)).toEqual(["Planning", "planning"]);
+    expect(Math.sign(compareNames("planning", "Planning"))).toBe(-Math.sign(compareNames("Planning", "planning")));
+    expect(compareNames("Planning", "Planning")).toBe(0);
+  });
+
+  test("the headings of the tree go by case ignored and numbers as numbers", () => {
+    const tree = buildTree([at("x", ["Planning 10"]), at("y", ["planning 9"]), at("z", ["Planning 100"])]);
+    expect(shown(tree)).toEqual(["planning 9", "Planning 10", "Planning 100"]);
+  });
+
+  test("Scenario: A heading goes by the text it shows", () => {
+    const tree = buildTree([at("x", ["Zzz"]), at("y", ["Aaa"])], { titles: new Map([["Aaa", "Zensunni wanderers"]]) });
+    expect(shown(tree)).toEqual(["Zensunni wanderers", "Zzz"]);
+  });
+
+  test("two headings with the same title go by context key", () => {
+    const titles = new Map([["Caladan", "Ducal archives"], ["Arrakis", "Ducal archives"]]);
+    const tree = buildTree([at("x", ["Caladan"]), at("y", ["Arrakis"])], { titles });
+    expect(tree.children.map((node) => node.kind === "group" && node.name)).toEqual(["Arrakis", "Caladan"]);
+  });
+
+  test("a heading is ordered by its full text, not by its first words", () => {
+    const titles = new Map([["One", "Spice quotas 10"], ["Two", "Spice quotas 9"]]);
+    const tree = buildTree([at("x", ["One"]), at("y", ["Two"])], { titles });
+    expect(shown(tree)).toEqual(["Spice quotas 9", "Spice quotas 10"]);
+  });
+
+  test("Scenario: A needy session moves nothing", () => {
+    const calm = [
+      at("arrakeen-docs", ["Atreides", "Arrakeen"], 900),
+      at("b-work", ["Atreides", "Zensunni"], 100),
+      at("a-work", ["Atreides", "Zensunni"], 50),
+      at("scratch", [], 1000),
+    ];
+    const needy = calm.map((s) => (s.name === "b-work" ? at(s.name, s.group, 2000, true) : s));
+    const ids = (root: GroupNode) => visibleRows(root, new Set(groupIds(root))).map((row) => row.node.id);
+    const before = buildTree(calm);
+    const after = buildTree(needy);
+    expect(ids(after)).toEqual(ids(before));
+    const zensunni = (after.children[0] as GroupNode).children[1] as GroupNode;
+    expect(zensunni.name).toBe("Zensunni");
+    expect(zensunni.agent?.state).toBe("waiting");
   });
 });

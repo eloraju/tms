@@ -16,8 +16,6 @@ const tree = buildTree(
     grouped("sun-eater-main", [], 200),
     grouped("scratch", ["Scratchpad"], 100),
   ],
-  "lastAttached",
-  { looseSessionsLast: true },
 );
 
 const HEADINGS = [

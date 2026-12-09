@@ -1,7 +1,4 @@
 import { Fzf } from "fzf";
-import type { SortKey } from "./config";
-import { comparePins, compareSessions } from "./list";
-import type { Pins } from "./needs";
 import { addTasks, moreUrgent, type Agent, type Session, type TaskCount } from "./tmux";
 
 export interface GroupedSession extends Session {
@@ -43,22 +40,16 @@ export const groupId = (path: string[]) => `group:${path.join("/")}`;
 export const sessionId = (name: string) => `session:${name}`;
 
 export interface TreeOptions {
-  pins?: Pins;
-  /** At the root only, sessions come after the groups, pinned or not. */
-  looseSessionsLast?: boolean;
   /** A group's title, by its path joined with "/". */
   titles?: ReadonlyMap<string, string>;
 }
 
 /**
- * The root group (id `group:`) holds the top-level groups. `pins` puts the sessions that need you
- * first in each group, and their groups first among the groups (see sortSessions).
+ * The root group (id `group:`) holds the top-level groups. The tree has one order, by name at every
+ * level, whatever state a session is in: at the root the groups come first and the sessions in no
+ * group after them; inside a group its sessions come first and the groups inside it after.
  */
-export function buildTree(
-  sessions: readonly GroupedSession[],
-  sortKey: SortKey,
-  { pins, looseSessionsLast = false, titles }: TreeOptions = {},
-): GroupNode {
+export function buildTree(sessions: readonly GroupedSession[], { titles }: TreeOptions = {}): GroupNode {
   const root = newGroup([], "");
   const groups = new Map<string, GroupNode>([[root.id, root]]);
 
@@ -80,10 +71,8 @@ export function buildTree(
     parent.children.push({ kind: "session", id: sessionId(session.name), session });
   }
 
-  finish(root, sortKey, pins);
-  if (looseSessionsLast) {
-    root.children = [...root.children.filter((c) => c.kind === "group"), ...root.children.filter((c) => c.kind === "session")];
-  }
+  finish(root);
+  root.children = [...root.children.filter((c) => c.kind === "group"), ...root.children.filter((c) => c.kind === "session")];
   return root;
 }
 
@@ -91,15 +80,12 @@ function newGroup(path: string[], name: string): GroupNode {
   return { kind: "group", id: groupId(path), name, children: [], count: 0, agent: null, running: 0 };
 }
 
-/**
- * Fills in counts and agent state, and sorts: sessions first, then groups by their best session.
- * Under the name sort, groups go by name, except that a group with a pinned session goes first.
- */
-function finish(group: GroupNode, sortKey: SortKey, pins: Pins | undefined): Session[] {
+/** Fills in counts and agent state, and sorts: sessions first, then groups, each by name (see compareNodes). */
+function finish(group: GroupNode): Session[] {
   const members: Session[] = [];
   for (const child of group.children) {
     if (child.kind === "session") members.push(child.session);
-    else members.push(...finish(child, sortKey, pins));
+    else members.push(...finish(child));
   }
   group.count = members.length;
   const urgent = members.reduce<Agent | null>((agent, s) => moreUrgent(agent, s.agent), null);
@@ -107,33 +93,32 @@ function finish(group: GroupNode, sortKey: SortKey, pins: Pins | undefined): Ses
   group.agent = urgent && { ...urgent, tasks };
   group.running = members.reduce((sum, s) => sum + running(s.agent?.tasks ?? null), 0);
 
-  const best = new Map<TreeNode, Session>();
-  for (const child of group.children) {
-    best.set(child, child.kind === "session" ? child.session : bestOf(child, sortKey, pins));
-  }
-  group.children.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "session" ? -1 : 1;
-    if (a.kind === "group" && b.kind === "group" && sortKey === "name") {
-      return comparePins(best.get(a)!, best.get(b)!, pins) ?? a.name.localeCompare(b.name);
-    }
-    return compareSessions(best.get(a)!, best.get(b)!, sortKey, pins);
-  });
+  group.children.sort(compareNodes);
   return members;
+}
+
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "accent" });
+
+/** Case ignored, numbers as numbers ("Planning 9" before "Planning 10"); texts that compare equal keep a fixed order. */
+export function compareNames(a: string, b: string): number {
+  return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/**
+ * Sessions before groups. A session goes by its name; a group by the text its heading shows, its
+ * title or else its name, in full, and two groups showing the same text by their name.
+ */
+function compareNodes(a: TreeNode, b: TreeNode): number {
+  if (a.kind === "session" && b.kind === "session") return compareNames(a.session.name, b.session.name);
+  if (a.kind === "group" && b.kind === "group") {
+    return compareNames(a.title ?? a.name, b.title ?? b.name) || compareNames(a.name, b.name);
+  }
+  return a.kind === "session" ? -1 : 1;
 }
 
 /** A session's subagents still running: a TaskCount is of the current round, and `ready` have finished. */
 function running(tasks: TaskCount | null): number {
   return tasks ? tasks.total - tasks.ready : 0;
-}
-
-/** Group children are already sorted, so the best session is the first one reached. */
-function bestOf(group: GroupNode, sortKey: SortKey, pins: Pins | undefined): Session {
-  let result: Session | undefined;
-  for (const child of group.children) {
-    const candidate = child.kind === "session" ? child.session : bestOf(child, sortKey, pins);
-    if (!result || compareSessions(candidate, result, sortKey, pins) < 0) result = candidate;
-  }
-  return result!;
 }
 
 /** Rows to draw: children of expanded groups only. The root itself isn't a row. */

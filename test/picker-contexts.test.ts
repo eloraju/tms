@@ -118,7 +118,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(q.screen()).not.toContain("Atreides");
   });
 
-  test("Scenario: A session that needs me comes first in its context", async () => {
+  test("a session that needs me keeps its place by name in its context", async () => {
     const p = picker(tms, server, { session: "giedi", width: 200 });
     opened.push(p);
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
@@ -129,8 +129,8 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
       "▾ Atreides",
       "  ▾ Arrakis",
       "    ▾ Spice harvest quotas · Spice quotas",
-      "        review-quotas",
       "        impl-quotas",
+      "        review-quotas",
       "  ▾ Caladan",
       "      caladan-docs",
       "  giedi (current)",
@@ -217,16 +217,16 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     p.press("Escape");
     // Waited for, so the next key is not read with the escape as alt+key.
     expect(await p.shows("/-quotas · esc clears")).toBe(true);
-    expect(p.screen()).toMatch(/▌.*review-quotas/);
+    expect(p.screen()).toMatch(/▌.*impl-quotas/);
     try {
       p.press("r", "C-u", "renamed");
-      expect(await p.shows("rename review-quotas → renamed")).toBe(true);
+      expect(await p.shows("rename impl-quotas → renamed")).toBe(true);
       p.press("Enter");
-      expect(await until(() => !p.screen().includes("review-quotas"), 3000)).toBe(true);
+      expect(await until(() => !p.screen().includes("impl-quotas"), 3000)).toBe(true);
       // The renamed row no longer matches; the cursor is on the session left, not on a heading.
-      expect(p.screen()).toMatch(/▌.*impl-quotas/);
+      expect(p.screen()).toMatch(/▌.*review-quotas/);
     } finally {
-      server.tmux("rename-session", "-t", "=renamed", "review-quotas");
+      server.tmux("rename-session", "-t", "=renamed", "impl-quotas");
     }
   });
 
