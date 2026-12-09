@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, compareNames, filterTree, firstSession, groupId, groupIds, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];
@@ -472,5 +472,53 @@ describe("one order, by name", () => {
     const zensunni = (after.children[0] as GroupNode).children[1] as GroupNode;
     expect(zensunni.name).toBe("Zensunni");
     expect(zensunni.agent?.state).toBe("waiting");
+  });
+});
+
+describe("filterInScope", () => {
+  const at = (name: string, group: string[]): GroupedSession => ({ ...session(name, 0), group });
+  const tree = buildTree([
+    at("harvest", ["Atreides", "Arrakis"]),
+    at("harvest-plans", ["Harkonnen"]),
+    at("giedi-prime", ["Harkonnen"]),
+    at("caladan-docs", ["Atreides"]),
+    at("giedi-notes", []),
+  ]);
+  const names = (root: GroupNode) =>
+    visibleRows(root, new Set(groupIds(root))).map(({ node, depth }) =>
+      "  ".repeat(depth) + (node.kind === "group" ? node.name : node.session.name),
+    );
+
+  test("a match inside the scope keeps the filter inside", () => {
+    const { tree: kept, outside } = filterInScope(tree, ["Atreides"], "harvest");
+    expect(names(kept)).toEqual(["Arrakis", "  harvest"]);
+    expect(outside).toBe(false);
+  });
+
+  test("no match inside the scope filters the whole tree", () => {
+    const { tree: kept, outside } = filterInScope(tree, ["Atreides"], "giedi");
+    expect(names(kept)).toEqual(["Harkonnen", "  giedi-prime", "giedi-notes"]);
+    expect(outside).toBe(true);
+  });
+
+  test("no match anywhere keeps nothing and is not from outside", () => {
+    const { tree: kept, outside } = filterInScope(tree, ["Atreides"], "sardaukar");
+    expect(kept.children).toEqual([]);
+    expect(outside).toBe(false);
+  });
+
+  test("at everything there is no outside", () => {
+    for (const query of ["harvest", "giedi", "sardaukar", ""]) {
+      expect(filterInScope(tree, [], query).outside).toBe(false);
+    }
+    expect(names(filterInScope(tree, [], "giedi").tree)).toEqual(["Harkonnen", "  giedi-prime", "giedi-notes"]);
+  });
+
+  test("a scope that resolves to everything has no outside", () => {
+    expect(filterInScope(tree, ["Ix"], "giedi").outside).toBe(false);
+  });
+
+  test("an empty query gives the scope's node as it is", () => {
+    expect(filterInScope(tree, ["Atreides"], "")).toEqual({ tree: scopeNode(tree, ["Atreides"]), outside: false });
   });
 });
