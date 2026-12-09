@@ -1015,7 +1015,7 @@ function Footer({
           : "";
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
       // Sorting is the sessions view's alone.
-      const sort = view === "sessions" ? `${k("sort")} sort · ` : "";
+      const sort = view === "sessions" && keys.sort.length > 0 ? `${k("sort")} sort · ` : "";
       const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
