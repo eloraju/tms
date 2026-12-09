@@ -25,10 +25,16 @@ See `PLAN.md` for the original behaviour spec.
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | cycle the sort order |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold headings |
-| `J`/`K` | scroll the preview |
+| `p` | show or hide the preview of the session under the cursor |
+| `J`/`K` | scroll the preview while it is shown |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
 | `esc` | clear the search, or quit; `q` and `^c` quit |
+
+The picker opens with the preview hidden and its rows across the full width. `p`
+(`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
+changing view leaves it as it is. While it is hidden, nothing is read from the sessions' panes
+for it.
 
 Every action can be rebound under `keys` in the config (see below).
 
