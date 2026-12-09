@@ -37,7 +37,7 @@ Every action can be rebound under `keys` in the config (see below).
 tms reads the first of:
 
 1. `$TMS_CONFIG_PATH`
-2. the path given with `-C <path>` (`--configuration-path`), as in `tms -C ~/dev/list-only.json`
+2. the path given with `-C <path>` (`--configuration-path`), as in `tms -C ~/dev/sessions-only.json`
 3. `$XDG_CONFIG_HOME/tms/config.json` (`~/.config/tms/config.json`)
 
 `-C` goes before any command (`tms -C <path> config check`), so several configs can sit side by
@@ -66,7 +66,7 @@ After changing the schema, `bun run generate` rebuilds the validator (`bun run b
 ### Views
 
 The picker has two views: the [contexts view](#contexts-view), `contexts`, and the sessions view,
-`sessions`, a flat view of all sessions. `views` is an ordered list of the two names, and the first
+`sessions`, a flat view of all sessions. `views` is an ordered list of one or both names, and the first
 is the view tms opens in. The default is `contexts`, then `sessions`, so tms opens in the contexts
 view, and `ctrl+t` flips between the two. A config that sets `views` decides for itself. This
 opens in the sessions view, and `ctrl+t` flips to the contexts view and back:
