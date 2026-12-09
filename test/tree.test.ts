@@ -416,7 +416,9 @@ describe("filterTree", () => {
     });
 
     test("Scenario: A query does not match across title and context key", () => {
-      // Found in "Quota rules for the harvesters Spice quotas", but in neither text alone.
+      // Each is found in neither text alone: "harvestersSpice" only in the title read before the context
+      // key, "Quota rules for the harvesters Spice quotas", and "Spice quotasQuota" only in the context
+      // key read before the title, "Spice quotas Quota rules for the harvesters".
       expect(names(filterTree(titled, "harvestersSpice"))).toEqual([]);
       expect(names(filterTree(titled, "Spice quotasQuota"))).toEqual([]);
     });
