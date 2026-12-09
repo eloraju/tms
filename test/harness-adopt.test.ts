@@ -122,7 +122,7 @@ describe.skipIf(!hasTmux)("Scenario: A stage skill adopts its own session", () =
     // And I open the picker
     const p = picker(tms, server, { session: "giedi", width: 160 });
     opened.push(p);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("impl-weigh")).toBe(true);
 
     // Then the session sits under arrakis, #12 and #31, each indented under the one before
@@ -166,7 +166,7 @@ describe.skipIf(!hasTmux)("Scenario: The stages of one chapter land together", (
     // And I open the picker
     const p = picker(tms, server, { session: "sardaukar", width: 160 });
     opened.push(p);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("impl-weigh-too")).toBe(true);
 
     // Then both sessions sit under the one #31 heading, below #12 and arrakis
@@ -230,7 +230,7 @@ describe.skipIf(!hasTmux)("the session gives a title to the heading it was adopt
 
     const p = picker(tms, server, { session: "harkonnen", width: 160 });
     opened.push(p);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("#31 — Harvester count")).toBe(true);
     expect(p.screen()).not.toContain("Count the crawlers");
   });
@@ -261,7 +261,7 @@ describe.skipIf(!hasTmux)("Scenario: A session that works on the whole arc sits 
     // And I open the picker
     const p = picker(tms, server, { session: "fremen", width: 160 });
     opened.push(p);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("plan-harvest")).toBe(true);
 
     // Then discover-quotas sits under #12, at the same level as the #31 heading

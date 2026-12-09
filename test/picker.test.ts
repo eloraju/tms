@@ -32,7 +32,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
 
   test("the picker's screen shows both sessions in the list view", async () => {
     const p = open();
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("caladan")).toBe(true);
     expect(p.screen()).toContain("arrakis");
     // The current session is the one given to the helper, so the list leaves it out.
@@ -41,9 +41,9 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
 
   test("keys reach the picker: one cycles to the contexts view and one folds a heading", async () => {
     const p = open();
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     p.press("C-t");
-    expect(await p.shows("contexts ·")).toBe(true);
+    expect(await p.shows("┌─ last attached")).toBe(true);
     expect(await p.shows("giedi (current)")).toBe(true);
     // The contexts view opens unfolded; the cursor starts on the current session, after the heading.
     expect(await p.shows("▾ Dune")).toBe(true);
@@ -64,7 +64,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const fresh = cli(server);
     rmSync(fresh.configPath);
     const p = open("giedi", fresh);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     const first = title(p.screen());
     const titles = [first];
     for (let i = 0; i < 5; i++) {
@@ -75,7 +75,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
       if (now === first) break;
       titles.push(now);
     }
-    expect(titles).toEqual(["contexts · last attached", "sessions · last attached"]);
+    expect(titles).toEqual(["last attached", "all sessions · last attached"]);
     for (const t of titles) expect(t).not.toContain("tree");
   });
 
@@ -88,7 +88,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const p = picker(fresh, server, { session: "giedi", width: 320 });
     opened.push(p);
     // The defaults: the picker opens in the contexts view.
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("using defaults")).toBe(true);
     const footer = p.screen().split("\n").find((line) => line.includes("using defaults"))!;
     expect(footer).toContain(`config ${fresh.configPath} has errors:`);
@@ -104,7 +104,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const pickers = () => readdirSync(dirname(before)).filter((f) => f.startsWith(`tms-picker-${process.pid}-`));
     const others = pickers();
     const p = open(null);
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
 
     const [socket] = pickers().filter((f) => !others.includes(f));
     expect(socket).toBeDefined();
@@ -125,7 +125,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const fresh = cli(server);
     expect(existsSync(join(fresh.stateHome, "tms", "tms.db"))).toBe(false);
     const p = open("giedi", fresh);
-    expect(await p.shows("┌─ contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("arrakis")).toBe(true);
     const screen = p.screen();
     expect(screen).toContain("caladan");
@@ -142,7 +142,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const store = join(fresh.stateHome, "tms", "tms.db");
     expect(existsSync(store)).toBe(false);
     const p = open("giedi", fresh);
-    expect(await p.shows("contexts ·", 5000)).toBe(true);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     expect(await p.shows("arrakis")).toBe(true);
     expect(p.screen()).toContain("caladan");
     expect(existsSync(store)).toBe(false);
@@ -161,14 +161,14 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     await Bun.write(fresh.configPath, JSON.stringify({ views: ["list", "contexts"] }));
 
     const p = open("giedi", fresh);
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("arrakis")).toBe(true);
     expect(p.screen()).toContain("caladan");
     expect(p.screen()).toContain("contexts not shown: tms is older than its store");
   });
 });
 
-/** The title of the session pane, from its top border: `contexts · last attached`. */
+/** The title of the session pane, from its top border: `all sessions · last attached`. */
 function title(screen: string): string {
   return /┌─ (.*?) ─/.exec(screen.split("\n")[0] ?? "")?.[1] ?? "";
 }
@@ -215,7 +215,7 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
 
   test("a renamed session keeps the cursor", async () => {
     const p = open();
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("warspite")).toBe(true);
     p.press("j");
     expect(await until(() => cursor(p) === "geary")).toBe(true);
@@ -226,7 +226,7 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
 
   test("a kill leaves the cursor on the row that took the killed one's place", async () => {
     const p = open();
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("warspite")).toBe(true);
     p.press("j", "j");
     expect(await until(() => cursor(p) === "invincible")).toBe(true);
@@ -239,10 +239,86 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
 
   test("a created session gets the cursor", async () => {
     const p = open();
-    expect(await p.shows("sessions ·", 5000)).toBe(true);
+    expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("warspite")).toBe(true);
     p.press("n", "courageous", "Enter");
     expect(await p.shows("courageous")).toBe(true);
     expect(await until(() => cursor(p) === "courageous")).toBe(true);
+  });
+});
+
+/** The views' titles, the view key's hint and the key overview: a server of its own, so its counts are the fixture's. */
+describe.skipIf(!hasTmux)("the two views in the new words", () => {
+  const fleet = startServer("tms-picker-view-words");
+  const tms = cli(fleet);
+  const pickers: Picker[] = [];
+  const open = (runner: Cli = tms) => {
+    const p = picker(runner, fleet, { session: "giedi", width: 200 });
+    pickers.push(p);
+    return p;
+  };
+  /** The last line of the screen: the footer. */
+  const footer = (p: Picker) => p.screen().trimEnd().split("\n").at(-1) ?? "";
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    fleet.kill();
+  });
+
+  beforeAll(async () => {
+    for (const name of ["arrakis", "caladan", "impl-quotas", "review-quotas", "giedi"]) {
+      fleet.tmux("new-session", "-d", "-s", name, "cat");
+    }
+    expect((await tms("context", "adopt", "Dune", "--session", "arrakis")).exitCode).toBe(0);
+    // No configuration file: the defaults.
+    rmSync(tms.configPath, { force: true });
+  });
+
+  test("Scenario: The picker opens in the contexts view and one key flips", async () => {
+    const p = open();
+    expect(await p.shows("▾ Dune", 5000)).toBe(true);
+    expect(title(p.screen())).toBe("last attached");
+    expect(p.screen()).not.toContain("contexts ·");
+    // The footer says the config file is missing until the first key press.
+    p.press("j");
+    expect(await until(() => footer(p).includes("^t sessions ·"))).toBe(true);
+
+    p.press("C-t");
+    expect(await p.shows("┌─ all sessions · last attached ─")).toBe(true);
+    expect(footer(p)).toContain("^t contexts ·");
+    expect(p.screen()).not.toContain("▾ Dune");
+
+    p.press("?");
+    expect(await p.shows("flip to the other view")).toBe(true);
+    const overview = p.screen();
+    expect(overview).toMatch(/\bsearch\b/);
+    expect(overview).not.toContain("list");
+    expect(overview).not.toContain("(list and contexts views)");
+
+    p.press("?");
+    expect(await until(() => !p.screen().includes("flip to the other view"))).toBe(true);
+    p.press("C-t");
+    expect(await p.shows("▾ Dune")).toBe(true);
+    expect(title(p.screen())).toBe("last attached");
+  });
+
+  test("Scenario: Searching the sessions view still counts the matches", async () => {
+    const p = open();
+    expect(await p.shows("▾ Dune", 5000)).toBe(true);
+    p.press("C-t");
+    expect(await p.shows("┌─ all sessions · last attached ─")).toBe(true);
+    p.press("/", "quotas");
+    // Four sessions besides the current one, two of them with "quotas" in their name.
+    expect(await p.shows("┌─ all sessions · last attached · 2/4 ─")).toBe(true);
+  });
+
+  test("Scenario: The hint is left out with one view", async () => {
+    const listOnly = cli(fleet);
+    await Bun.write(listOnly.configPath, JSON.stringify({ views: ["list"] }));
+    const p = open(listOnly);
+    expect(await p.shows("┌─ all sessions · last attached ─", 5000)).toBe(true);
+    expect(await until(() => footer(p).includes("sort"))).toBe(true);
+    expect(footer(p)).not.toContain("^t");
+    expect(footer(p)).not.toMatch(/\b(sessions|contexts) ·/);
   });
 });
