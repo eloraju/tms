@@ -105,13 +105,14 @@ export function compareNames(a: string, b: string): number {
 }
 
 /**
- * Sessions before groups. A session goes by its name; a group by the text its heading shows, its
- * title or else its name, in full, and two groups showing the same text by their name.
+ * Sessions before groups. A session goes by its name; a group by the text its heading shows (see
+ * heading.ts): its title, or its name when the title is missing or empty, in full. Two groups that
+ * show the same text go by their name.
  */
 function compareNodes(a: TreeNode, b: TreeNode): number {
   if (a.kind === "session" && b.kind === "session") return compareNames(a.session.name, b.session.name);
   if (a.kind === "group" && b.kind === "group") {
-    return compareNames(a.title ?? a.name, b.title ?? b.name) || compareNames(a.name, b.name);
+    return compareNames(a.title || a.name, b.title || b.name) || compareNames(a.name, b.name);
   }
   return a.kind === "session" ? -1 : 1;
 }
