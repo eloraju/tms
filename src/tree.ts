@@ -10,6 +10,8 @@ export interface GroupNode {
   kind: "group";
   id: string;
   name: string;
+  /** Context keys from the top-level heading down to this one; empty for the root. */
+  path: string[];
   children: TreeNode[];
   /** Sessions anywhere below. */
   count: number;
@@ -77,7 +79,7 @@ export function buildTree(sessions: readonly GroupedSession[], { titles }: TreeO
 }
 
 function newGroup(path: string[], name: string): GroupNode {
-  return { kind: "group", id: groupId(path), name, children: [], count: 0, agent: null, running: 0 };
+  return { kind: "group", id: groupId(path), name, path, children: [], count: 0, agent: null, running: 0 };
 }
 
 /** Fills in counts and agent state, and sorts: sessions first, then groups, each by name (see compareNodes). */
@@ -122,7 +124,27 @@ function running(tasks: TaskCount | null): number {
   return tasks ? tasks.total - tasks.ready : 0;
 }
 
-/** Rows to draw: children of expanded groups only. The root itself isn't a row. */
+/** The longest leading part of `path` that is a heading in the tree; empty when none is. */
+export function resolveScope(root: GroupNode, path: readonly string[]): string[] {
+  return scopeNode(root, path).path;
+}
+
+/** The node whose children are the rows of the scope: the root for the empty path. */
+export function scopeNode(root: GroupNode, path: readonly string[]): GroupNode {
+  let node = root;
+  for (let i = 1; i <= path.length; i++) {
+    const id = groupId(path.slice(0, i));
+    const next = node.children.find((c): c is GroupNode => c.kind === "group" && c.id === id);
+    if (!next) break;
+    node = next;
+  }
+  return node;
+}
+
+/**
+ * Rows to draw: children of expanded groups only. The group given, the root or a scope's node (see
+ * `scopeNode`), isn't a row: its children are at depth 0.
+ */
 export function visibleRows(root: GroupNode, expanded: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const walk = (group: GroupNode, depth: number, parent: string | null) => {
