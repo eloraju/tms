@@ -20,6 +20,30 @@ function rows(screen: string): string[] {
     .map((line) => line.slice(1).trimEnd());
 }
 
+/**
+ * The foreground colour in force at `index` of a row captured with its escape sequences: `r;g;b` for
+ * a colour set as RGB, the SGR code for any other, and null for the terminal's own.
+ */
+function foregroundAt(row: string, index: number): string | null {
+  let fg: string | null = null;
+  for (const m of row.slice(0, index).matchAll(/\x1b\[([\d;]*)m/g)) {
+    const codes = m[1]!.split(";");
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i]!;
+      if (code === "" || code === "0" || code === "39") fg = null;
+      else if (code === "38" && codes[i + 1] === "2") {
+        fg = codes.slice(i + 2, i + 5).join(";");
+        i += 4;
+      } else if (code === "38" && codes[i + 1] === "5") {
+        fg = `5;${codes[i + 2]}`;
+        i += 2;
+      } else if (code === "48") i += codes[i + 1] === "2" ? 4 : 2;
+      else if (/^(3[0-7]|9[0-7])$/.test(code)) fg = code;
+    }
+  }
+  return fg;
+}
+
 describe.skipIf(!hasTmux)("the contexts view", () => {
   const tms = cli(server);
   const SPICE = "Atreides / Arrakis / Spice quotas";
@@ -328,6 +352,41 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     for (const name of ["Arrakis", "Spice quotas", "Caladan", "impl-quotas", "review-quotas", "caladan-docs"]) {
       expect(screen).not.toContain(name);
     }
+  });
+
+  test("Scenario: A heading has its own colour unless a state colours it", async () => {
+    // A heading colour no other part of the theme uses, so its escape sequence names it alone.
+    const runner = cli(rollup, { env: { XDG_STATE_HOME: tms.stateHome } });
+    await Bun.write(runner.configPath, JSON.stringify({ views: ["contexts", "sessions"], theme: { heading: "#123456" } }));
+    const HEADING = "18;52;86";
+    const WAITING = "247;118;142"; // #f7768e, the waiting state's default colour, which colours names.
+    const NORMAL = "255;255;255";
+    const p = open(runner);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await p.shows("caladan-docs")).toBe(true);
+    /** The foreground in force where `text` starts, on the styled row that holds it unbroken by a style. */
+    const colourOf = (text: string) => {
+      const row = p.styled().split("\n").find((line) => line.includes(text)) ?? "";
+      return foregroundAt(row, row.indexOf(text));
+    };
+    // Only idle sessions under "Caladan": the heading colour; its session has no colour of its own.
+    expect(colourOf("Caladan")).toBe(HEADING);
+    // Text with no colour of its own is drawn in the renderer's default foreground, white.
+    expect(colourOf("caladan-docs")).toBe(NORMAL);
+    expect(colourOf("impl-quotas")).toBe(NORMAL);
+    // A waiting session under "Spice quotas": the waiting colour, unfolded and folded.
+    expect(colourOf("Spice quotas")).toBe(WAITING);
+    // The cursor starts on "giedi"; walk it up to the heading, past the indent between it and its marker.
+    const onSpice = () => /▌\s*▾ Spice quotas/.test(p.screen());
+    for (let i = 0; i < 10 && !onSpice(); i++) {
+      p.press("Up");
+      await until(onSpice, 300);
+    }
+    expect(onSpice()).toBe(true);
+    p.press("h");
+    expect(await p.shows("▸ Spice quotas (2)")).toBe(true);
+    expect(colourOf("Spice quotas")).toBe(WAITING);
+    expect(colourOf("Caladan")).toBe(HEADING);
   });
 
 });
