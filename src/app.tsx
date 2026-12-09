@@ -360,6 +360,8 @@ export function App({ config, warning, initial, remembered, reload, remember, on
       case "search":
         return update({ mode: { kind: "search" } });
       case "sort": {
+        // The contexts view is ordered by name and has no sort order; the sessions view keeps its own.
+        if (s.view !== "sessions") return;
         const order = config.sessions.sortOrder;
         return update({ sortKey: order[(order.indexOf(s.sortKey) + 1) % order.length]! });
       }
@@ -534,11 +536,9 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
-  // The sessions view says what it lists; the contexts view, the one the picker opens in, prints no name.
+  // The sessions view says what it lists and its sort order; the contexts view has no sort order, and no title.
   const title =
-    view === "sessions"
-      ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
-      : ` ${SORT_LABELS[sortKey]} `;
+    view === "sessions" ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} ` : "";
 
   const { theme } = config;
   return (
@@ -1014,7 +1014,9 @@ function Footer({
           ? `${k("togglePreview")} preview · `
           : "";
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
-      const common = `${toggle}${k("sort")} sort · ${previewHint}${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
+      // Sorting is the sessions view's alone.
+      const sort = view === "sessions" ? `${k("sort")} sort · ` : "";
+      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
       const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;

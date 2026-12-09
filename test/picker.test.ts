@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { cli, hasTmux, picker, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 const server = startServer("tms-picker-e2e");
 const opened: Picker[] = [];
@@ -44,7 +44,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const p = open();
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
     p.press("C-t");
-    expect(await p.shows("┌─ last attached")).toBe(true);
+    expect(await showsContextsView(p)).toBe(true);
     expect(await p.shows("giedi (current)")).toBe(true);
     // The contexts view opens unfolded; the cursor starts on the current session, after the heading.
     expect(await p.shows("▾ Dune")).toBe(true);
@@ -65,7 +65,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const fresh = cli(server);
     rmSync(fresh.configPath);
     const p = open("giedi", fresh);
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     const first = title(p.screen());
     const titles = [first];
     for (let i = 0; i < 5; i++) {
@@ -76,7 +76,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
       if (now === first) break;
       titles.push(now);
     }
-    expect(titles).toEqual(["last attached", "all sessions · last attached"]);
+    expect(titles).toEqual(["", "all sessions · last attached"]);
     for (const t of titles) expect(t).not.toContain("tree");
   });
 
@@ -89,7 +89,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const p = picker(fresh, server, { session: "giedi", width: 320 });
     opened.push(p);
     // The defaults: the picker opens in the contexts view.
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("using defaults")).toBe(true);
     const footer = p.screen().split("\n").find((line) => line.includes("using defaults"))!;
     expect(footer).toContain(`config ${fresh.configPath} has errors:`);
@@ -126,7 +126,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const fresh = cli(server);
     expect(existsSync(join(fresh.stateHome, "tms", "tms.db"))).toBe(false);
     const p = open("giedi", fresh);
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("arrakis")).toBe(true);
     const screen = p.screen();
     expect(screen).toContain("caladan");
@@ -143,7 +143,7 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     const store = join(fresh.stateHome, "tms", "tms.db");
     expect(existsSync(store)).toBe(false);
     const p = open("giedi", fresh);
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("arrakis")).toBe(true);
     expect(p.screen()).toContain("caladan");
     expect(existsSync(store)).toBe(false);
@@ -278,7 +278,7 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   test("Scenario: The picker opens in the contexts view and one key flips", async () => {
     const p = open();
     expect(await p.shows("▾ Dune", 5000)).toBe(true);
-    expect(title(p.screen())).toBe("last attached");
+    expect(title(p.screen())).toBe("");
     expect(p.screen()).not.toContain("contexts ·");
     // The footer says the config file is missing until the first key press.
     p.press("j");
@@ -300,7 +300,7 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
     expect(await until(() => !p.screen().includes("flip to the other view"))).toBe(true);
     p.press("C-t");
     expect(await p.shows("▾ Dune")).toBe(true);
-    expect(title(p.screen())).toBe("last attached");
+    expect(title(p.screen())).toBe("");
   });
 
   test("Scenario: Searching the sessions view still counts the matches", async () => {
@@ -327,9 +327,23 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
 
     p.press("C-t");
     // The contexts view prints no name in its title, only the sort order.
-    expect(await until(() => title(p.screen()) === "name")).toBe(true);
+    expect(await showsContextsView(p)).toBe(true);
     p.press("M-1");
     expect(await p.shows("┌─ all sessions · name ─")).toBe(true);
+  });
+
+  test("Scenario: The sessions view still sorts", async () => {
+    const sorted = cli(fleet);
+    await Bun.write(sorted.configPath, JSON.stringify({ views: ["sessions", "contexts"], sessions: { sortOrder: ["lastAttached", "name"] } }));
+    const p = open(sorted);
+    expect(await p.shows("┌─ all sessions · last attached ─", 5000)).toBe(true);
+    expect(footer(p)).toContain("s sort ·");
+    p.press("s");
+    expect(await p.shows("┌─ all sessions · name ─")).toBe(true);
+    // The rows follow it: the names in the left pane, top down, by name.
+    const names = p.screen().split("\n").slice(1).flatMap((row) => /^│[▌ ](\S+)/.exec(row)?.[1] ?? []);
+    expect(names).toEqual(["arrakis", "caladan", "impl-quotas", "review-quotas"]);
+    expect(footer(p)).toContain("s sort ·");
   });
 
   test("Scenario: The old word is unknown", async () => {
@@ -339,7 +353,7 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
       const p = picker(runner, fleet, { session: "giedi", width: 320 });
       pickers.push(p);
       // The defaults: the contexts view, whose title is only the first sort order.
-      expect(await until(() => title(p.screen()) === "last attached", 5000)).toBe(true);
+      expect(await showsContextsView(p, 5000)).toBe(true);
       expect(await p.shows("using defaults")).toBe(true);
       return { runner, footer: footer(p) };
     };
@@ -394,7 +408,7 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     await Bun.write(runner.configPath, JSON.stringify(config));
     const p = picker(runner, hidden, { session: "giedi", width: 160, env });
     pickers.push(p);
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows(LONG.slice(-6))).toBe(true);
     return p;
   };
@@ -453,7 +467,7 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     expect(await until(() => panes(p) === 1)).toBe(true);
     p.press("C-t");
     expect(await until(() => !p.screen().includes("┌─ all sessions ·"))).toBe(true);
-    expect(p.screen()).toContain("┌─ last attached");
+    expect(await showsContextsView(p, 0)).toBe(true);
     expect(panes(p)).toBe(1);
   });
 
@@ -479,7 +493,7 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
     expect(await until(() => panes(rebound) === 1)).toBe(true);
 
     const unbound = await open({ keys: { togglePreview: [] } });
-    expect(await until(() => footer(unbound).includes("sort"))).toBe(true);
+    expect(await until(() => footer(unbound).includes("rename"))).toBe(true);
     expect(footer(unbound)).not.toContain("preview");
     expect(footer(unbound)).not.toContain("scroll");
     unbound.press("p");
@@ -542,7 +556,7 @@ describe.skipIf(!hasTmux)("the picker remembers whether the preview was shown", 
   const open = async (s: ReturnType<typeof startServer>) => {
     const p = picker(cli(s, { env }), s, { session: "giedi", width: 160 });
     pickers.push(p);
-    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("caladan")).toBe(true);
     return p;
   };
