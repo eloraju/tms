@@ -27,7 +27,7 @@ const LABELS: Record<Action, string> = {
   bottom: "last row",
   select: "switch to session, or fold a heading",
   search: "search",
-  sort: "cycle sort order",
+  sort: "cycle the sort order of the sessions view",
   toggleView: "flip to the other view",
   sessionsView: "sessions view",
   contextsView: "contexts view",

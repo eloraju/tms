@@ -377,6 +377,13 @@ describe("helpSections", () => {
     expect(session.entries.find((e) => e.label === "kill session")!.keys).toEqual(["d", "delete"]);
   });
 
+  test("Scenario: The key overview says where sorting applies", () => {
+    for (const config of [{}, { views: ["sessions", "contexts"] }, { keys: { sort: ["o"] }, sessions: { sortOrder: ["name"] } }]) {
+      const sort = find(config, "views")!.entries.find((e) => /sort/.test(e.label))!;
+      expect(sort.label).toBe("cycle the sort order of the sessions view");
+    }
+  });
+
   test("lists new session under session", () => {
     expect(find({}, "session")!.entries.find((e) => e.label === "new session")!.keys).toEqual(["n"]);
   });
