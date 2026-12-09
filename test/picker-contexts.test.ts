@@ -79,13 +79,13 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
     p.press("C-t");
     expect(await p.shows("┌─ all sessions ·")).toBe(true);
-    // The flat list: one row per session, no headings.
+    // The sessions view: one row per session, no headings.
     const list = p.screen();
     for (const name of ["impl-quotas", "review-quotas", "caladan-docs", "scratch"]) expect(list).toContain(name);
     expect(list).not.toContain("Atreides");
     expect(list).not.toContain("▾");
 
-    // A runner of its own whose config opens in the list; the store is shared.
+    // A runner of its own whose config opens in the sessions view; the store is shared.
     const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
     await Bun.write(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
     const q = picker(listFirst, server, { session: "giedi", width: 200 });
@@ -166,7 +166,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(p.screen()).toContain("▌▸ Atreides");
   });
 
-  test("in the search input, enter on a heading does nothing and the query carries over to the list", async () => {
+  test("in the search input, enter on a heading does nothing and the query carries over to the sessions view", async () => {
     const p = picker(tms, server, { session: "giedi", width: 200 });
     opened.push(p);
     expect(await p.shows("┌─ last attached", 5000)).toBe(true);
@@ -206,7 +206,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     }
   });
 
-  test("in the list's search input, an edit that leaves the query empty puts the cursor on the first row", async () => {
+  test("in the sessions view's search input, an edit that leaves the query empty puts the cursor on the first row", async () => {
     const listFirst = cli(server, { env: { XDG_STATE_HOME: tms.stateHome } });
     writeFileSync(listFirst.configPath, JSON.stringify({ views: ["list", "contexts"] }));
     const p = picker(listFirst, server, { session: "giedi", width: 200 });

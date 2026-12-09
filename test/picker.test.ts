@@ -26,20 +26,20 @@ describe.skipIf(!hasTmux)("the picker, driven through the helper", () => {
     for (const name of ["arrakis", "caladan", "giedi"]) server.tmux("new-session", "-d", "-s", name, "cat");
     // One adopted session, so the contexts view has a heading to fold.
     expect((await tms("context", "adopt", "Dune", "--session", "arrakis")).exitCode).toBe(0);
-    // These tests drive the list and the contexts view, so the config opens in the list.
+    // These tests drive the sessions view and the contexts view, so the config opens in the sessions view.
     await Bun.write(tms.configPath, JSON.stringify({ views: ["list", "contexts"] }));
   });
 
-  test("the picker's screen shows both sessions in the list view", async () => {
+  test("the picker's screen shows both sessions in the sessions view", async () => {
     const p = open();
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
     expect(await p.shows("caladan")).toBe(true);
     expect(p.screen()).toContain("arrakis");
-    // The current session is the one given to the helper, so the list leaves it out.
+    // The current session is the one given to the helper, so the sessions view leaves it out.
     expect(p.screen()).not.toContain("giedi");
   });
 
-  test("keys reach the picker: one cycles to the contexts view and one folds a heading", async () => {
+  test("keys reach the picker: one flips to the contexts view and one folds a heading", async () => {
     const p = open();
     expect(await p.shows("all sessions ·", 5000)).toBe(true);
     p.press("C-t");
