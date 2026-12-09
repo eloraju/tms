@@ -120,7 +120,12 @@ told from sessions before either is read; where the rolled-up state is one whose
 the text of its rows, as `waiting`'s is, the heading has that state's colour instead, folded or
 not. Sessions in no context come after all the headings, with no heading of their own.
 Only contexts with a member in them or in a context inside them get a heading, so archived ones are
-never shown. Every heading opens unfolded, and a heading keeps its row even with one member.
+never shown. A heading keeps its row even with one member.
+
+The picker opens with every heading folded except those above the session you are in, so that its
+row is on screen. From a session in no context, every heading is folded. What you unfolded last
+time is not remembered: the folds change when the picker opens and when you fold or unfold a
+heading, and at no other time, so a session created from the picker unfolds nothing.
 
 Each heading shows the rolled-up state of everything under it, folded or not: the most urgent
 [agent state](#agent-state) found there, with its age where that state shows one, and then the
