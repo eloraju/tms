@@ -23,7 +23,7 @@ import * as tmux from "./tmux";
 import {
   ancestorIds,
   buildTree,
-  filterTree,
+  filterInScope,
   groupId,
   groupIds,
   scopeNode,
@@ -113,6 +113,8 @@ interface Derived {
   tree: GroupNode;
   /** `Ui.scope` cut to its longest leading part that is a heading in the tree; empty for everything. */
   scope: readonly string[];
+  /** The query kept nothing in the scope, and the rows are its matches from all contexts (see `filterInScope`). */
+  outside: boolean;
   /** The headings unfolded on screen: the tree's folds, or every heading while filtering. */
   expanded: ReadonlySet<string>;
   treeIndex: number;
@@ -147,15 +149,16 @@ function createDerive(config: Config) {
   );
   const contextTree = memo((data: Data) => buildContextTree(data));
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
-  const filtered = memo((root: GroupNode, query: string) => filterTree(root, query));
+  const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
     const sessionsIndex = Math.min(ui.sessionsCursor, Math.max(matches.length - 1, 0));
     // The scope is resolved on every derive, so the view moves up when its context goes while the picker is open.
-    const built = scopeNode(contextTree(ui.data), ui.scope);
-    const root = filtering(ui) ? filtered(built, ui.query) : built;
+    const whole = contextTree(ui.data);
+    const built = scopeNode(whole, ui.scope);
+    const { tree: root, outside } = filtering(ui) ? filtered(whole, ui.scope, ui.query) : { tree: built, outside: false };
     const expanded = filtering(ui) ? unfolded(root) : ui.tree.expanded;
     const visible = rows(root, expanded);
     // A row the filter hid, by a rename, a kill or a reload, leaves the cursor on the first session row.
@@ -169,7 +172,7 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, expanded, treeIndex, treeRow, highlighted };
+    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, outside, expanded, treeIndex, treeRow, highlighted };
   };
 }
 
@@ -570,12 +573,12 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope } = derive(ui);
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside } = derive(ui);
   // Hidden, the preview is given no name, so nothing is captured from tmux.
   const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview, ui.preview);
 
-  // Borders take two rows, the footer one.
-  const listHeight = Math.max(height - 3, 1);
+  // Borders take two rows, the footer one, and the line saying all contexts are shown one more.
+  const listHeight = Math.max(height - 3 - (outside ? 1 : 0), 1);
   const leftWidth = Math.max(Math.min(Math.floor(width * 0.4), 60), 24);
   // Inside the session pane's border: the whole width when the preview is hidden.
   const paneWidth = (ui.preview ? leftWidth : width) - 2;
@@ -604,6 +607,10 @@ export function App({ config, warning, initial, remembered, reload, remember, on
             flexDirection="column"
             overflow="hidden"
           >
+            {outside ? (
+              // Not a row: the cursor never rests on it. Past the cursor's column, as a heading's text is.
+              <text fg={theme.dim} wrapMode="none" truncate>{` no match in ${scope[scope.length - 1]} · all contexts shown`}</text>
+            ) : null}
             {view === "sessions"
               ? matches
                   .slice(offset, offset + listHeight)
