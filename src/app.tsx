@@ -701,8 +701,10 @@ const TITLE_MARGIN = 4;
 
 /**
  * The title of the contexts view: the path to its scope, the scope's title and how many sessions
- * outside the scope need attention, fitted to `columns` so that the border never cuts it; empty at
- * everything. The count is never cut: path and title give way to it.
+ * outside the scope need attention; empty at everything. The count is never cut here: path and title
+ * give way to it, and the rest is fitted to `columns` so that the border cuts nothing. On a pane too
+ * narrow even for the count alone, the count is still given whole, and the border cuts what does not
+ * fit.
  */
 function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, outside: number, columns: number): string {
   const count = outside > 0 ? `${outside} outside need${outside === 1 ? "s" : ""} you` : null;
