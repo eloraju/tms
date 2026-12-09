@@ -17,6 +17,7 @@ import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
 import { landingPane, needsMe, pinOrder, type NeedyPane, type Pins } from "./needs";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
+import type { Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 import {
   ancestorIds,
@@ -50,7 +51,11 @@ interface Props {
   /** A problem found on opening, such as with the config file, shown in the footer until the first key press. */
   warning: string | null;
   initial: Data;
+  /** What the picker remembers, read on opening: the picker opens the way it was left. */
+  remembered: Remembered;
   reload: () => Promise<Data>;
+  /** Writes what the picker remembers when it changes (ADR #43). */
+  remember: (patch: Partial<Remembered>) => Promise<void>;
   onExit: (result: Result) => void;
 }
 
@@ -191,7 +196,7 @@ function buildContextTree(data: Data, sortKey: SortKey, config: Config): GroupNo
   });
 }
 
-function initialUi(data: Data, config: Config, warning: string | null): Ui {
+function initialUi(data: Data, config: Config, warning: string | null, remembered: Remembered): Ui {
   const sortKey = config.sessions.sortOrder[0]!;
   return {
     data,
@@ -202,7 +207,7 @@ function initialUi(data: Data, config: Config, warning: string | null): Ui {
     query: "",
     sessionsCursor: 0,
     tree: initialTree(buildContextTree(data, sortKey, config), data.current),
-    preview: false,
+    preview: remembered.preview,
     message: warning,
   };
 }
@@ -210,7 +215,7 @@ function initialUi(data: Data, config: Config, warning: string | null): Ui {
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, reload, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -220,7 +225,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   // Several keys can arrive before React re-renders (fast typing, key repeat), so handlers read
   // and write this ref synchronously and React state only triggers the redraw.
   const uiRef = useRef<Ui>(null as unknown as Ui);
-  if (!uiRef.current) uiRef.current = initialUi(initial, config, warning);
+  if (!uiRef.current) uiRef.current = initialUi(initial, config, warning, remembered);
   const [ui, setUiState] = useState(uiRef.current);
   const update = (patch: Partial<Ui>) => {
     uiRef.current = { ...uiRef.current, ...patch };
@@ -379,8 +384,13 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "expand":
         if (s.view !== "sessions" && treeRow?.node.kind === "group") toggle(treeRow.node.id);
         return;
-      case "togglePreview":
-        return update({ preview: !s.preview });
+      case "togglePreview": {
+        const preview = !s.preview;
+        update({ preview });
+        // Not awaited: the preview flips whether or not the store takes it.
+        void remember({ preview }).catch((e) => update({ message: e instanceof Error ? e.message : String(e) }));
+        return;
+      }
       case "previewDown":
         if (s.preview) previewRef.current?.scrollBy(config.preview.scrollLines);
         return;
