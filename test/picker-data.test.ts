@@ -24,7 +24,7 @@ function store() {
       paths: wanted.contexts
         ? { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map() }
         : { pathOf: new Map(), titles: new Map() },
-      remembered: { preview: false },
+      remembered: { preview: false, scope: [] },
       problem: null,
     };
   };
@@ -110,7 +110,7 @@ describe("what the picker remembers, read with its data", () => {
       },
     };
     const { data, remembered } = await read(config(["sessions"]), counting);
-    expect(remembered).toEqual({ preview: true });
+    expect(remembered).toEqual({ preview: true, scope: [] });
     expect(asked).toEqual([{ contexts: false, remembered: true }]);
     expect(data.sessions.map((x) => x.context)).toEqual([[], []]);
   });
@@ -126,7 +126,7 @@ describe("what the picker remembers, read with its data", () => {
       db.close();
     }
     const { data, remembered } = await read(config(["contexts", "sessions"]), sources(path));
-    expect(remembered).toEqual({ preview: true });
+    expect(remembered).toEqual({ preview: true, scope: [] });
     expect(data.sessions.map((x) => x.context)).toEqual([["Atreides"], []]);
   });
 

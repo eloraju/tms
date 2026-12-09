@@ -4,24 +4,32 @@
  */
 import type { Database } from "bun:sqlite";
 
-/** What the picker remembers. A later scene adds the scope. */
+/** What the picker remembers. */
 export interface Remembered {
   /** Whether the preview is shown. */
   preview: boolean;
+  /**
+   * The scope of the contexts view, as a path of context keys from the top-level context down; empty
+   * for everything. Kept as the path, not resolved: a context that comes back is the scope again.
+   */
+  scope: readonly string[];
 }
 
 /**
- * What the picker opens with when nothing is remembered: the preview hidden. This module imports
- * `bun:sqlite` only as a type, so it loads without it.
+ * What the picker opens with when nothing is remembered: the preview hidden and the view at
+ * everything. This module imports `bun:sqlite` only as a type, so it loads without it.
  */
-export const NOTHING_REMEMBERED: Remembered = { preview: false };
+export const NOTHING_REMEMBERED: Remembered = { preview: false, scope: [] };
 
-/** Whether a parsed value has the type of the default it stands in for. */
-const sameType = (value: unknown, fallback: unknown) => typeof value === typeof fallback;
+/** Whether a parsed value is of the shape each remembered value must have. */
+const VALID: { [K in keyof Remembered]: (value: unknown) => value is Remembered[K] } = {
+  preview: (value): value is boolean => typeof value === "boolean",
+  scope: (value): value is string[] => Array.isArray(value) && value.every((key) => typeof key === "string"),
+};
 
 /**
  * What the picker remembers, read from the store. A missing row, or a value that does not parse to
- * the expected type, reads as the default: a remembered value never stops the picker from opening.
+ * the expected shape, reads as the default: a remembered value never stops the picker from opening.
  */
 export function readRemembered(db: Database): Remembered {
   const rows = db.query<{ key: string; value: string }, []>("SELECT key, value FROM picker").all();
@@ -31,12 +39,12 @@ export function readRemembered(db: Database): Remembered {
     if (text === undefined) return NOTHING_REMEMBERED[key];
     try {
       const value: unknown = JSON.parse(text);
-      return sameType(value, NOTHING_REMEMBERED[key]) ? (value as Remembered[K]) : NOTHING_REMEMBERED[key];
+      return VALID[key](value) ? value : NOTHING_REMEMBERED[key];
     } catch {
       return NOTHING_REMEMBERED[key];
     }
   };
-  return { preview: read("preview") };
+  return { preview: read("preview"), scope: read("scope") };
 }
 
 /** Writes the values in `patch`, one upsert per key, in one transaction. */
