@@ -384,6 +384,11 @@ describe("one order, by name", () => {
     expect(tree.children.map((node) => node.kind === "group" && node.name)).toEqual(["Arrakis", "Caladan"]);
   });
 
+  test("a heading with an empty title goes by its context key, as it shows it", () => {
+    const tree = buildTree([at("x", ["Zzz"]), at("y", ["Mmm"])], { titles: new Map([["Zzz", ""]]) });
+    expect(tree.children.map((node) => node.kind === "group" && node.name)).toEqual(["Mmm", "Zzz"]);
+  });
+
   test("a heading is ordered by its full text, not by its first words", () => {
     const titles = new Map([["One", "Spice quotas 10"], ["Two", "Spice quotas 9"]]);
     const tree = buildTree([at("x", ["One"]), at("y", ["Two"])], { titles });
