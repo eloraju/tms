@@ -39,6 +39,7 @@ export type Action =
   | "contextsView"
   | "collapse"
   | "expand"
+  | "togglePreview"
   | "previewDown"
   | "previewUp"
   | "kill"
