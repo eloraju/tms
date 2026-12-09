@@ -517,7 +517,7 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
   const { view, sortKey, mode, query, message, data } = ui;
   const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
   // Hidden, the preview is given no name, so nothing is captured from tmux.
-  const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview);
+  const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview, ui.preview);
 
   // Borders take two rows, the footer one.
   const listHeight = Math.max(height - 3, 1);
@@ -599,12 +599,15 @@ type PreviewState =
   | { name: string; status: "ok"; windows: tmux.PreviewWindow[]; content: StyledText }
   | { name: string; status: "error"; error: string };
 
-/** Loads the preview of the highlighted session after a short pause, caching per snapshot. */
-function usePreview(name: string | null, data: Data, options: Config["preview"]): PreviewState | null {
+/**
+ * Loads the preview of the highlighted session after a short pause, caching per snapshot and while
+ * `shown`: showing the preview again captures the panes afresh.
+ */
+function usePreview(name: string | null, data: Data, options: Config["preview"], shown: boolean): PreviewState | null {
   const [state, setState] = useState<PreviewState | null>(null);
   const cache = useRef(new Map<string, PreviewState>());
 
-  useEffect(() => cache.current.clear(), [data]);
+  useEffect(() => cache.current.clear(), [data, shown]);
 
   useEffect(() => {
     if (!name) return;
