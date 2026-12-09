@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { existsSync } from "node:fs";
@@ -6,64 +7,119 @@ import { rebuildStatus, statusToWrite } from "./commands/agent/summary";
 import { getConfig, type Config } from "./config";
 import { contextPaths, withContexts, type ContextPaths } from "./contexts";
 import { storePath } from "./store/path";
+import { NOTHING_REMEMBERED, type Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 
 const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map() };
 
+/** What the picker reads from the store: what is asked for, the defaults for what is not. */
+export interface FromStore {
+  paths: ContextPaths;
+  remembered: Remembered;
+  /** Why contexts are not shown, when they were asked for and the store could not be read. */
+  problem: string | null;
+}
+
+/** What `readStore` is asked for: the context paths, what the picker remembers, or both. */
+export interface Wanted {
+  contexts: boolean;
+  remembered: boolean;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 /**
- * The context paths in the store, and why there are none when the store could not be read. A store
- * that does not exist is left missing: nothing is created to find that no session is in a context.
+ * The context paths and what the picker remembers, as `wanted`, read from the store with one
+ * connection. A store that does not exist is left missing: nothing is created to find that no
+ * session is in a context and nothing is remembered. A remembered value that cannot be read is the
+ * default, so that it never stops the picker from opening.
  */
-async function readContextPaths(): Promise<{ paths: ContextPaths; problem: string | null }> {
+export async function readStore(wanted: Wanted, env: NodeJS.ProcessEnv = process.env): Promise<FromStore> {
+  const nothing: FromStore = { paths: NO_CONTEXTS, remembered: NOTHING_REMEMBERED, problem: null };
+  if ((!wanted.contexts && !wanted.remembered) || !existsSync(storePath(env))) return nothing;
+  let db: Database;
   try {
-    if (!existsSync(storePath())) return { paths: NO_CONTEXTS, problem: null };
     // Loaded only once the file is known to exist, so that a picker with no store never loads
     // `bun:sqlite` (ADR #73).
     const { openStore } = await import("./store");
+    db = openStore(env);
+  } catch (e) {
+    return { ...nothing, problem: wanted.contexts ? `contexts not shown: ${message(e)}` : null };
+  }
+  try {
+    const { readRemembered } = await import("./store/picker");
     const { readContexts } = await import("./store/contexts");
-    const db = openStore();
+    let remembered = NOTHING_REMEMBERED;
+    if (wanted.remembered) {
+      try {
+        remembered = readRemembered(db);
+      } catch {
+        // The defaults, as for a value that does not parse.
+      }
+    }
+    if (!wanted.contexts) return { ...nothing, remembered };
     try {
       const { contexts, members } = readContexts(db);
-      return { paths: contextPaths(contexts, members), problem: null };
-    } finally {
-      db.close();
+      return { paths: contextPaths(contexts, members), remembered, problem: null };
+    } catch (e) {
+      return { paths: NO_CONTEXTS, remembered, problem: `contexts not shown: ${message(e)}` };
     }
-  } catch (e) {
-    return { paths: NO_CONTEXTS, problem: `contexts not shown: ${e instanceof Error ? e.message : String(e)}` };
+  } finally {
+    db.close();
+  }
+}
+
+/** Writes what the picker remembers, creating the store when there is none (ADR #43). */
+async function rememberInStore(patch: Partial<Remembered>): Promise<void> {
+  const { openStore } = await import("./store");
+  const { remember } = await import("./store/picker");
+  const db = openStore();
+  try {
+    remember(db, patch);
+  } finally {
+    db.close();
   }
 }
 
 /** Where the picker's data comes from; a test gives its own. */
 export interface Sources {
   snapshot: typeof tmux.snapshot;
-  contextPaths: typeof readContextPaths;
+  store: (wanted: Wanted) => Promise<FromStore>;
 }
 
-const SOURCES: Sources = { snapshot: tmux.snapshot, contextPaths: readContextPaths };
+const SOURCES: Sources = { snapshot: tmux.snapshot, store: (wanted) => readStore(wanted) };
 
 /**
- * The picker's data, the status-bar summary read with it, and why contexts are not shown, if so.
- * The store is read only when the contexts view is among the views; otherwise every session has an
- * empty context path (ADR #73: the store is opened only where it is needed).
+ * The picker's data, the status-bar summary read with it, what the picker remembers, and why
+ * contexts are not shown, if so. The store is read whenever it exists, for what the picker
+ * remembers; contexts are read from it only when the contexts view is among the views, and
+ * otherwise every session has an empty context path. `remembered: false`, as for a reload, leaves
+ * what the picker remembers unread: the picker's own state is the truth while it is open.
  */
 export async function read(
   config: Config,
   sources: Sources = SOURCES,
-): Promise<{ data: Data; status: string; problem: string | null }> {
-  const wanted = config.views.includes("contexts");
-  const [{ sessions, current, status }, { paths, problem }] = await Promise.all([
+  { remembered = true }: { remembered?: boolean } = {},
+): Promise<{ data: Data; status: string; remembered: Remembered; problem: string | null }> {
+  const [{ sessions, current, status }, fromStore] = await Promise.all([
     sources.snapshot(config.agent.ignoreWhenPaneRuns),
-    wanted ? sources.contextPaths() : { paths: NO_CONTEXTS, problem: null },
+    sources.store({ contexts: config.views.includes("contexts"), remembered }),
   ]);
-  return { data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles }, status, problem };
+  const { paths, problem } = fromStore;
+  return {
+    data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles },
+    status,
+    remembered: fromStore.remembered,
+    problem,
+  };
 }
 
 // A reload reads the store again, but a problem with it was shown on opening and is not shown again.
-const load = async (config: Config) => (await read(config)).data;
+const load = async (config: Config) => (await read(config, SOURCES, { remembered: false })).data;
 
 export async function runTui() {
   const { config, warning } = getConfig();
-  const { data: initial, status, problem } = await read(config);
+  const { data: initial, status, remembered, problem } = await read(config);
   // A switch made while the status bar was off, or a summary call that failed, leaves it stale.
   const stale = statusToWrite(initial.sessions, status, config);
   if (stale !== null) void tmux.writeStatus(stale).catch(() => {});
@@ -72,7 +128,15 @@ export async function runTui() {
 
   const result = await new Promise<Result>((resolve) => {
     createRoot(renderer).render(
-      <App config={config} warning={opening} initial={initial} reload={() => load(config)} onExit={resolve} />,
+      <App
+        config={config}
+        warning={opening}
+        initial={initial}
+        remembered={remembered}
+        reload={() => load(config)}
+        remember={rememberInStore}
+        onExit={resolve}
+      />,
     );
   });
 

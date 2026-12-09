@@ -1,7 +1,12 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseConfig } from "../src/config";
+import { openStore } from "../src/store";
+import { NOTHING_REMEMBERED, remember } from "../src/store/picker";
 import type { Snapshot } from "../src/tmux";
-import { read, type Sources } from "../src/tui";
+import { read, readStore, type Sources, type Wanted } from "../src/tui";
 import { session } from "./fixtures";
 
 const snapshot: Sources["snapshot"] = async (): Promise<Snapshot> => ({
@@ -10,25 +15,28 @@ const snapshot: Sources["snapshot"] = async (): Promise<Snapshot> => ({
   status: "",
 });
 
-/** A store that holds a context for "impl-quotas", and counts how often it is read. */
+/** A store that holds a context for "impl-quotas", and counts how often its contexts are read. */
 function store() {
   let reads = 0;
-  const contextPaths: Sources["contextPaths"] = async () => {
-    reads++;
+  const read: Sources["store"] = async (wanted) => {
+    if (wanted.contexts) reads++;
     return {
-      paths: { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map() },
+      paths: wanted.contexts
+        ? { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map() }
+        : { pathOf: new Map(), titles: new Map() },
+      remembered: { preview: false },
       problem: null,
     };
   };
-  return { contextPaths, reads: () => reads };
+  return { store: read, reads: () => reads };
 }
 
 const config = (views: string[]) => parseConfig(JSON.stringify({ views }), "").config;
 
 describe("the picker's data", () => {
-  test("Scenario: The store is left alone without the view", async () => {
+  test("without the contexts view, no contexts are read", async () => {
     const s = store();
-    const { data, problem } = await read(config(["sessions"]), { snapshot, contextPaths: s.contextPaths });
+    const { data, problem } = await read(config(["sessions"]), { snapshot, store: s.store });
     expect(s.reads()).toBe(0);
     expect(problem).toBeNull();
     expect(data.sessions.map((x) => x.context)).toEqual([[], []]);
@@ -36,7 +44,7 @@ describe("the picker's data", () => {
 
   test("with the contexts view, the store gives each session its path", async () => {
     const s = store();
-    const { data } = await read(config(["contexts", "sessions"]), { snapshot, contextPaths: s.contextPaths });
+    const { data } = await read(config(["contexts", "sessions"]), { snapshot, store: s.store });
     expect(s.reads()).toBe(1);
     expect(data.sessions.map((x) => x.context)).toEqual([["Atreides", "Arrakis"], []]);
   });
@@ -53,10 +61,111 @@ describe("the picker's data", () => {
         current: null,
         status: "",
       });
-      const { data } = await read(config(["contexts", "sessions"]), { snapshot: inRepo, contextPaths: store().contextPaths });
+      const { data } = await read(config(["contexts", "sessions"]), { snapshot: inRepo, store: store().store });
       for (const spy of spawns) expect(spy).not.toHaveBeenCalled();
       expect(data.sessions[0]!.context).toEqual(["Atreides", "Arrakis"]);
       expect(data.sessions[0]).not.toHaveProperty("group");
     });
+  });
+});
+
+describe("what the picker remembers, read with its data", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  /** A store path in a directory of its own, with no store in it yet. */
+  const storeAt = () => {
+    const dir = mkdtempSync(join(tmpdir(), "tms-picker-data-"));
+    dirs.push(dir);
+    return join(dir, "state", "tms.db");
+  };
+  /** The real store, read from `path`. */
+  const sources = (path: string): Sources => ({ snapshot, store: (wanted) => readStore(wanted, { TMS_STATE_PATH: path }) });
+
+  test("Scenario: Opening the picker creates no store", async () => {
+    const path = storeAt();
+    const { remembered, problem } = await read(config(["contexts", "sessions"]), sources(path));
+    expect(remembered).toEqual(NOTHING_REMEMBERED);
+    expect(problem).toBeNull();
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test("Scenario: The store is read without the contexts view", async () => {
+    const path = storeAt();
+    const db = openStore({ TMS_STATE_PATH: path });
+    try {
+      db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+      db.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('id-quotas', 1, 0)");
+      remember(db, { preview: true });
+    } finally {
+      db.close();
+    }
+    const asked: Wanted[] = [];
+    const counting: Sources = {
+      snapshot,
+      store: (wanted) => {
+        asked.push(wanted);
+        return readStore(wanted, { TMS_STATE_PATH: path });
+      },
+    };
+    const { data, remembered } = await read(config(["sessions"]), counting);
+    expect(remembered).toEqual({ preview: true });
+    expect(asked).toEqual([{ contexts: false, remembered: true }]);
+    expect(data.sessions.map((x) => x.context)).toEqual([[], []]);
+  });
+
+  test("with the contexts view, contexts and what is remembered come from the same store", async () => {
+    const path = storeAt();
+    const db = openStore({ TMS_STATE_PATH: path });
+    try {
+      db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+      db.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('id-quotas', 1, 0)");
+      remember(db, { preview: true });
+    } finally {
+      db.close();
+    }
+    const { data, remembered } = await read(config(["contexts", "sessions"]), sources(path));
+    expect(remembered).toEqual({ preview: true });
+    expect(data.sessions.map((x) => x.context)).toEqual([["Atreides"], []]);
+  });
+
+  test("a reload leaves what is remembered unread, and without the contexts view does not open the store", async () => {
+    const asked: Wanted[] = [];
+    const s = store();
+    const counting: Sources = {
+      snapshot,
+      store: (wanted) => {
+        asked.push(wanted);
+        return s.store(wanted);
+      },
+    };
+    const { remembered } = await read(config(["sessions"]), counting, { remembered: false });
+    expect(asked).toEqual([{ contexts: false, remembered: false }]);
+    expect(remembered).toEqual(NOTHING_REMEMBERED);
+    // The real store, asked for nothing, does not look for the file.
+    const path = storeAt();
+    expect(await readStore({ contexts: false, remembered: false }, { TMS_STATE_PATH: path })).toEqual({
+      paths: { pathOf: new Map(), titles: new Map() },
+      remembered: NOTHING_REMEMBERED,
+      problem: null,
+    });
+  });
+
+  test("a store that cannot be opened: the defaults, and contexts not shown only when asked for", async () => {
+    const path = storeAt();
+    const db = openStore({ TMS_STATE_PATH: path });
+    try {
+      remember(db, { preview: true });
+      db.run("PRAGMA user_version = 99");
+    } finally {
+      db.close();
+    }
+    const withContexts = await read(config(["contexts", "sessions"]), sources(path));
+    expect(withContexts.remembered).toEqual(NOTHING_REMEMBERED);
+    expect(withContexts.problem).toMatch(/^contexts not shown: tms is older than its store/);
+    const without = await read(config(["sessions"]), sources(path));
+    expect(without.remembered).toEqual(NOTHING_REMEMBERED);
+    expect(without.problem).toBeNull();
   });
 });
