@@ -43,6 +43,10 @@ _Avoid_: unlink, detach, remove
 The picker's view that shows **Sessions** under the **Contexts** they are **Members** of, each **Context** a heading indented under the one it sits in, with the **Sessions** in no **Context** after the headings. **Archived** **Contexts** are not shown. In config it is `contexts`.
 _Avoid_: context tree, work view
 
+**Sessions view**:
+The picker's flat view of all **Sessions**, with no headings. In config it is `sessions`.
+_Avoid_: list view, list, flat list
+
 **Context history**:
 The record of the **Agent sessions** behind a **Context**: those that ran in its **Members**, and those its **Members** brought with them when they were adopted. It is kept after those **Sessions** end, and only grows until its **Context** is cleared.
 _Avoid_: history (on its own)
