@@ -43,6 +43,15 @@ describe("parseConfig", () => {
     expect(parse({ agent: { states: { idle: { icon: "z" } } } }).config.agent.states.idle).toEqual({ ...idle, icon: "z" });
   });
 
+  test("Scenario: The heading colour is a colour of the theme", () => {
+    expect(parseConfig(null, "/cfg.json").config.theme.heading).toBe("#9aa5ce");
+    expect(parse({}).config.theme.heading).toBe("#9aa5ce");
+    const { config, warning } = parse({ theme: { heading: "#123456" } });
+    expect(warning).toBeNull();
+    expect(config.theme.heading).toBe("#123456");
+    expect(config.theme.dim).toBe("#737aa2");
+  });
+
   test("keys merge per action: the rest keep their defaults", () => {
     const { config } = parse({ keys: { kill: ["d"] } });
     expect(config.keys.kill).toEqual(["d"]);

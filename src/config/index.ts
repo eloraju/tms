@@ -88,6 +88,7 @@ export interface Config {
     border: string;
     selectedBg: string;
     match: string;
+    heading: string;
     current: string;
     error: string;
   };

@@ -246,6 +246,7 @@
         "border": { "$ref": "#/$defs/color", "default": "#3b4261" },
         "selectedBg": { "$ref": "#/$defs/color", "default": "#283457", "description": "Background of the highlighted row." },
         "match": { "$ref": "#/$defs/color", "default": "#ff9e64", "description": "Characters matched by the search." },
+        "heading": { "$ref": "#/$defs/color", "default": "#9aa5ce", "description": "The text of a context heading that no agent state colours." },
         "current": { "$ref": "#/$defs/color", "default": "#9ece6a", "description": "The current session's name in the contexts view." },
         "error": { "$ref": "#/$defs/color", "default": "#f7768e", "description": "Error and kill-confirm messages." }
       }
