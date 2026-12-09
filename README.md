@@ -126,7 +126,7 @@ Only contexts with a member in them or in a context inside them get a heading, s
 never shown. A heading keeps its row even with one member.
 
 The picker opens with every heading folded except those above the session you are in, so that its
-row is on screen. From a session in no context, every heading is folded, and so it is with no
+row is on screen, when that session is inside the [scope](#scope). From a session in no context, every heading is folded, and so it is with no
 session to start from, as outside tmux, where the cursor starts on the first row. What you
 unfolded last time is not remembered: the folds change when the picker opens and when you fold or
 unfold a heading, and at no other time, so a session created from the picker unfolds nothing.
@@ -159,6 +159,17 @@ and `0` at everything. Nothing else moves the scope: a session created while the
 in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
+
+The scope is remembered, in the store, until a scope key moves it: the picker opens in
+the scope it was left in, after closing it, restarting tmux or restarting the machine, whatever
+session it is opened from. It does not follow the session you are in. If the session you are in is
+inside the scope, the headings above it are unfolded and the cursor is on it; if it is outside the
+scope, in no context, or there is none, every heading is folded and the cursor is on the scope's
+first row. When the remembered context is no longer shown, because it was archived or cleared, or
+renamed or moved, which the scope does not follow, the picker opens on the nearest context above it
+that is shown, or on everything. That fallback is not remembered: if the context is shown again, it
+is the scope again. A scope key moves the scope from what is on screen, so `H` from a fallback goes
+one level up from the context shown.
 
 The title of the view says the scope. At everything it says nothing. Narrowed, it shows the path to
 the scope in context keys, written as on the command line, then ` · ` and the scope's title when it
