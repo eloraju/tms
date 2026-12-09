@@ -86,6 +86,8 @@ interface Ui {
    * never move them; a rename or a create from the sessions view does, as the cursor follows the session.
    */
   tree: TreeState;
+  /** Whether the preview is shown. It belongs to the picker, not to a view, so changing view leaves it. */
+  preview: boolean;
   message: string | null;
 }
 
@@ -200,6 +202,7 @@ function initialUi(data: Data, config: Config, warning: string | null): Ui {
     query: "",
     sessionsCursor: 0,
     tree: initialTree(buildContextTree(data, sortKey, config), data.current),
+    preview: false,
     message: warning,
   };
 }
@@ -376,10 +379,14 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       case "expand":
         if (s.view !== "sessions" && treeRow?.node.kind === "group") toggle(treeRow.node.id);
         return;
+      case "togglePreview":
+        return update({ preview: !s.preview });
       case "previewDown":
-        return previewRef.current?.scrollBy(config.preview.scrollLines);
+        if (s.preview) previewRef.current?.scrollBy(config.preview.scrollLines);
+        return;
       case "previewUp":
-        return previewRef.current?.scrollBy(-config.preview.scrollLines);
+        if (s.preview) previewRef.current?.scrollBy(-config.preview.scrollLines);
+        return;
       case "kill":
         if (!highlighted) return;
         if (s.view !== "sessions") {
@@ -509,7 +516,8 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
 
   const { view, sortKey, mode, query, message, data } = ui;
   const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted } = derive(ui);
-  const preview = usePreview(highlighted?.name ?? null, data, config.preview);
+  // Hidden, the preview is given no name, so nothing is captured from tmux.
+  const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview);
 
   // Borders take two rows, the footer one.
   const listHeight = Math.max(height - 3, 1);
@@ -529,7 +537,8 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
       <box flexDirection="column" width="100%" height="100%">
         <box flexDirection="row" flexGrow={1}>
           <box
-            width={leftWidth}
+            // Hidden, the preview leaves the whole width to the rows.
+            {...(ui.preview ? { width: leftWidth } : { flexGrow: 1 })}
             border
             borderColor={theme.border}
             title={title}
@@ -563,10 +572,10 @@ export function App({ config, warning, initial, reload, onExit }: Props) {
               <text fg={theme.dim} wrapMode="none" truncate>{query ? `  no match · enter creates "${tmux.sanitizeName(query)}"` : "  no other sessions"}</text>
             ) : null}
           </box>
-          <PreviewPane name={highlighted?.name ?? null} preview={preview} scrollRef={previewRef} />
+          {ui.preview ? <PreviewPane name={highlighted?.name ?? null} preview={preview} scrollRef={previewRef} /> : null}
           {mode.kind === "help" ? <HelpOverlay width={width} height={height - 1} scrollRef={helpRef} /> : null}
         </box>
-        <Footer mode={mode} view={view} next={nextView(view)} query={query} message={message} />
+        <Footer mode={mode} view={view} next={nextView(view)} query={query} preview={ui.preview} message={message} />
       </box>
     </ConfigContext.Provider>
   );
@@ -896,6 +905,7 @@ function Footer({
   view,
   next,
   query,
+  preview,
   message,
 }: {
   mode: Mode;
@@ -903,6 +913,8 @@ function Footer({
   /** Where `toggleView` flips to; the view itself when it is the only one. */
   next: ViewName;
   query: string;
+  /** Whether the preview is shown. */
+  preview: boolean;
   message: string | null;
 }) {
   const { theme, keys } = useConfig();
@@ -959,9 +971,16 @@ function Footer({
         </text>
       );
     case "nav": {
-      const preview = `${k("previewDown")}/${k("previewUp")} preview`;
+      // Hidden: the key that shows it. Shown: the key that hides it, and the scroll keys.
+      const bound = keys.togglePreview.length > 0;
+      const scroll = `${k("previewDown")}/${k("previewUp")} scroll`;
+      const previewHint = preview
+        ? `${bound ? `${k("togglePreview")} hide · ` : ""}${scroll} · `
+        : bound
+          ? `${k("togglePreview")} preview · `
+          : "";
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
-      const common = `${toggle}${k("sort")} sort · ${preview} · ${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
+      const common = `${toggle}${k("sort")} sort · ${previewHint}${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
       const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
