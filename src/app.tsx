@@ -21,9 +21,9 @@ import { createFailure, nameProblem, startDirectory } from "./new-session";
 import type { Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 import {
-  ancestorIds,
   buildTree,
   filterInScope,
+  findAncestorIds,
   groupId,
   groupIds,
   scopeNode,
@@ -370,7 +370,13 @@ export function App({ config, warning, initial, remembered, reload, remember, on
       if (first) updateTree({ cursorId: first.node.id });
       return;
     }
-    const folded = ancestorIds(tree, cursorId).find((id) => !expanded.has(id));
+    // A session followed out of the scope by a query is not in it once the query is cleared: the first row.
+    const trail = findAncestorIds(tree, cursorId);
+    if (!trail) {
+      if (rows[0]) updateTree({ cursorId: rows[0].node.id });
+      return;
+    }
+    const folded = trail.find((id) => !expanded.has(id));
     if (folded) updateTree({ cursorId: folded });
   };
 

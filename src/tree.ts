@@ -244,15 +244,18 @@ export function filterTree(root: GroupNode, query: string): GroupNode {
 }
 
 /**
- * The filtered tree to draw, and whether it came from outside the scope. A query filters the scope's node
- * (see `scopeNode`); when that keeps nothing and the scope is not everything, it filters the whole tree
- * instead, and `outside` is true when that keeps something. A query that matches nothing anywhere gives
- * the scope's node with nothing kept, not marked as from outside.
+ * The filtered tree to draw, and whether it came from outside the scope. A query keeps what it keeps in
+ * the scope's node (see `scopeNode`), and a match on the scope's own heading or a heading above it keeps
+ * all of it, as a matching heading keeps everything under it. When that is nothing and the scope is not
+ * everything, the whole tree filtered is drawn instead, and `outside` is true when it keeps something. A
+ * query that matches nothing anywhere gives the scope's node with nothing kept, not marked as from outside.
  */
 export function filterInScope(root: GroupNode, scope: readonly string[], query: string): { tree: GroupNode; outside: boolean } {
   const node = scopeNode(root, scope);
-  const inside = filterTree(node, query);
-  if (inside.children.length > 0 || node === root) return { tree: inside, outside: false };
-  const everywhere = filterTree(root, query);
-  return everywhere.children.length > 0 ? { tree: everywhere, outside: true } : { tree: inside, outside: false };
+  if (query === "") return { tree: node, outside: false };
+  const whole = filterTree(root, query);
+  if (node === root) return { tree: whole, outside: false };
+  const kept = scopeNode(whole, node.path);
+  if (kept.path.length === node.path.length && kept.children.length > 0) return { tree: kept, outside: false };
+  return whole.children.length > 0 ? { tree: whole, outside: true } : { tree: { ...node, children: [] }, outside: false };
 }
