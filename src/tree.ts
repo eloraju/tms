@@ -184,6 +184,11 @@ export function ancestorsOf(root: GroupNode, sessionName: string): string[] {
 
 /** Ids of the groups enclosing the node `target`, outermost first. Empty if it isn't in the tree. */
 export function ancestorIds(root: GroupNode, target: string): string[] {
+  return findAncestorIds(root, target) ?? [];
+}
+
+/** Ids of the groups enclosing the node `target`, outermost first; null if it isn't in the tree. */
+export function findAncestorIds(root: GroupNode, target: string): string[] | null {
   const search = (group: GroupNode, trail: string[]): string[] | null => {
     for (const node of group.children) {
       if (node.id === target) return trail;
@@ -194,7 +199,7 @@ export function ancestorIds(root: GroupNode, target: string): string[] {
     }
     return null;
   };
-  return search(root, []) ?? [];
+  return search(root, []);
 }
 
 /**

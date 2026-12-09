@@ -1468,9 +1468,9 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
     await goTo(first, "▸ Atreides (3)");
     first.press("L");
     expect(await until(() => title(first) === "Atreides")).toBe(true);
-    // Closed from outside, without a key: the scope was written when it changed.
+    // The scope is written when it changes, not on closing; the write is not awaited by the key.
+    expect(await until(() => rememberedScope().join("/") === "Atreides")).toBe(true);
     first.close();
-    expect(rememberedScope()).toEqual(["Atreides"]);
 
     // tmux restarted, and the picker opened from a session of "Harkonnen", reached without the picker.
     server.kill();
@@ -1500,8 +1500,8 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
     await goTo(first, "▸ Arrakis (2)");
     first.press("L");
     expect(await until(() => title(first) === "Atreides / Arrakis")).toBe(true);
+    expect(await until(() => rememberedScope().join("/") === "Atreides/Arrakis")).toBe(true);
     first.close();
-    expect(rememberedScope()).toEqual(["Atreides", "Arrakis"]);
 
     // The last members of "Arrakis" are released, its own and the one in the context inside it, while
     // "Atreides" still has "caladan-docs".
