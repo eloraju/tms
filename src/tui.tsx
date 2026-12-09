@@ -158,6 +158,9 @@ export async function runTui() {
   // Tear the TUI down before touching the client, so the switch happens on a clean terminal.
   renderer.destroy();
   await renderer.closed;
+  // A switch out of the scope remembers everything, after any value changed before it and before the
+  // switch, which may fail. A failure to write does not stop the switch.
+  if (result?.type === "switch" && result.resetScope) void writes.write({ scope: [] }).catch(() => {});
   // A value changed just before the picker closed is still written: tms exits once the switch is done.
   await writes.settled();
 
