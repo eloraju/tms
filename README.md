@@ -196,8 +196,8 @@ nothing inside the scope matches, it shows the matches from all contexts, with t
 context after them, under a first line that reads `no match in Atreides · all contexts shown`. That
 line is not a row: the cursor never rests on it. The scope has not changed: the title still shows
 it, and clearing the query brings back the scope's rows, folded as they were. A query that matches
-nothing anywhere shows no rows and no line. Switching to a session outside the scope, which only such
-a query puts on screen, resets the scope to everything, so the picker next opens on all contexts.
+nothing anywhere shows no rows and no line. Switching to a session outside the scope, which only the
+matches from all contexts put on screen, resets the scope to everything, so the picker next opens on all contexts.
 Switching to a session inside the scope leaves it as it is, and so does any switch made from the
 sessions view, wherever the session is: going there to answer an agent waiting elsewhere is a visit.
 
