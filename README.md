@@ -97,8 +97,11 @@ character go into the query, so only bindings like `meta+2` switch from there.
 ### Contexts view
 
 The contexts view, `contexts` in `views`, shows sessions under the [contexts](#contexts) they are
-members of. Each context is a heading, indented under the one it sits in, with its title after
-its context key. Sessions in no context come after all the headings, with no heading of their own.
+members of. Each context is a heading, indented under the one it sits in. A heading shows the
+context's title first, then ` · ` and its context key, dimmed (`Quota rules for the harvesters ·
+Spice quotas`); a context with no title shows its context key alone. When a heading does not fit,
+the context key and the ` · ` before it go first, whole, and only then is the title cut at its end,
+with `…`. Sessions in no context come after all the headings, with no heading of their own.
 Only contexts with a member in them or in a context inside them get a heading, so archived ones are
 never shown. Every heading opens unfolded, and a heading keeps its row even with one member.
 
@@ -110,7 +113,8 @@ state as everywhere else.
 On a heading, `l` (or `tab`, `right`) and `enter` fold it when it is unfolded and unfold it when it
 is folded. `h` (or `left`) folds an unfolded heading; on a session or a folded heading it moves the
 cursor up to the heading that holds it. Folding a heading hides the rows under it and adds the
-number of sessions under it after its context key (`▸ Arrakis (3)`); its state stays on the row.
+number of sessions under it at the end of the heading (`▸ Arrakis (3)`), which is never cut; its
+state stays on the row.
 The folds are kept while you switch to another view and back.
 
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between

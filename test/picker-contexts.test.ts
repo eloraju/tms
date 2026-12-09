@@ -63,7 +63,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     // Each heading indented under the one before, with its title.
     expect(at("▾ Atreides")).toBe(0);
     expect(at("  ▾ Arrakis")).toBe(1);
-    expect(at("    ▾ Spice quotas — Spice harvest quotas")).toBe(2);
+    expect(at("    ▾ Spice harvest quotas · Spice quotas")).toBe(2);
     expect(shown.slice(3, 5).sort()).toEqual(["        impl-quotas", "        review-quotas"]);
     // Sessions in no context come after every heading, with none of their own.
     const lastHeading = Math.max(...shown.map((row, i) => (row.trimStart().startsWith("▾") ? i : -1)));
@@ -104,7 +104,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(rows(p.screen()).map((row) => row.replace(/\s{2,}[!·].*$/, ""))).toEqual([
       "▾ Atreides",
       "  ▾ Arrakis",
-      "    ▾ Spice quotas — Spice harvest quotas",
+      "    ▾ Spice harvest quotas · Spice quotas",
       "        review-quotas",
       "        impl-quotas",
       "  ▾ Caladan",
@@ -126,14 +126,14 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(await p.shows("/Arrakis")).toBe(true);
     expect(await p.shows("impl-quotas")).toBe(true);
     expect(shown().map((row) => row.trim()).sort()).toEqual(
-      ["▾ Atreides", "▾ Arrakis", "▾ Spice quotas — Spice harvest quotas", "impl-quotas", "review-quotas"].sort(),
+      ["▾ Atreides", "▾ Arrakis", "▾ Spice harvest quotas · Spice quotas", "impl-quotas", "review-quotas"].sort(),
     );
 
     // A match on a session keeps it and the headings above it, nothing else.
     p.press("C-u", "impl");
     expect(await p.shows("/impl")).toBe(true);
     expect(await p.shows("review-quotas", 300)).toBe(false);
-    expect(shown().map((row) => row.trim())).toEqual(["▾ Atreides", "▾ Arrakis", "▾ Spice quotas — Spice harvest quotas", "impl-quotas"]);
+    expect(shown().map((row) => row.trim())).toEqual(["▾ Atreides", "▾ Arrakis", "▾ Spice harvest quotas · Spice quotas", "impl-quotas"]);
     // The cursor is on the first session row.
     expect(p.screen()).toMatch(/▌.*impl-quotas/);
   });
@@ -153,7 +153,7 @@ describe.skipIf(!hasTmux)("the contexts view", () => {
     expect(await p.shows("impl-quotas")).toBe(true);
     const screen = p.screen();
     expect(screen).toContain("▾ Atreides");
-    expect(screen).toContain("▾ Spice quotas");
+    expect(screen).toContain("▾ Spice harvest quotas · Spice quotas");
     expect(screen).not.toContain("▸ Atreides");
 
     // Leaving the input keeps the filter; clearing the query folds "Atreides" again.
@@ -248,13 +248,12 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     pickers.push(p);
     return p;
   };
-  /** The status column of the heading `name`: what its row shows after the context key, count and title. */
+  /** The status column of the heading `name`: what its row shows after the title, context key and count. */
   const status = (screen: string, name: string) => {
-    const line = rows(screen).find((r) => r.includes(`▾ ${name}`) || r.includes(`▸ ${name}`)) ?? "";
+    const line = rows(screen).find((r) => /[▾▸] /.test(r) && r.includes(name)) ?? "";
     return line
       .slice(line.indexOf(name) + name.length)
       .replace(/^ \(\d+\)/, "")
-      .replace(/^ — .*?(\s{2,}|$)/, "")
       .trim();
   };
 
@@ -531,5 +530,98 @@ describe.skipIf(!hasTmux)("the picker has no jump keys", () => {
     expect(await p.shows("using defaults")).toBe(true);
     expect(footer(p)).toContain(`config ${configPath} has errors: /: unknown key "hotkeys"; using defaults`);
     expect(marked(p.screen())).toEqual([]);
+  });
+});
+
+describe.skipIf(!hasTmux)("a heading leads with its title", () => {
+  const headed = startServer("tms-picker-headings");
+  const tms = cli(headed);
+  const SPICE = "Atreides / Arrakis / Spice quotas";
+  const TITLE = "Quota rules for the harvesters";
+  // Closed here, before the server they run against is killed.
+  const pickers: Picker[] = [];
+  const open = async (width: number) => {
+    const p = picker(tms, headed, { session: "giedi", width });
+    pickers.push(p);
+    expect(await p.shows("┌─ last attached", 5000)).toBe(true);
+    expect(await p.shows("giedi")).toBe(true);
+    return p;
+  };
+  /** The session pane's rows whole, the cursor marker first: each as wide as the pane's inside. */
+  const paneRows = (screen: string) =>
+    screen
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split("│")[1] ?? "")
+      .filter((line) => line.trim() !== "" && !line.includes("─"));
+  /**
+   * A heading's text, without the cursor marker, its indent and the status column: the last `status`
+   * columns of the row when given, else what follows a gap of two spaces or more.
+   */
+  const heading = (screen: string, starts: string, status?: number) =>
+    paneRows(screen)
+      .map((row) => (status === undefined ? row.replace(/\s{2,}[!·✓⋯].*$/, "") : row.slice(0, -status)).slice(1).trim())
+      .find((row) => row.startsWith(`▾ ${starts}`) || row.startsWith(`▸ ${starts}`)) ?? "";
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    headed.kill();
+  });
+
+  beforeAll(async () => {
+    for (const name of ["impl-quotas", "giedi"]) headed.tmux("new-session", "-d", "-s", name, "cat");
+    expect((await tms("context", "adopt", SPICE, "--session", "impl-quotas")).exitCode).toBe(0);
+    expect((await tms("context", "title", SPICE, TITLE)).exitCode).toBe(0);
+    const pane = headed.tmux("display-message", "-p", "-t", "=impl-quotas:", "#{pane_id}");
+    expect((await tms("agent", "status", "--pane", pane, "idle")).exitCode).toBe(0);
+    await Bun.write(tms.configPath, "{}\n");
+  });
+
+  test("Scenario: A heading leads with the title", async () => {
+    const p = await open(200);
+    expect(await p.shows(`${TITLE} · Spice quotas`)).toBe(true);
+    expect(heading(p.screen(), TITLE)).toBe(`▾ ${TITLE} · Spice quotas`);
+  });
+
+  test("Scenario: A context with no title is headed by its context key", async () => {
+    const p = await open(200);
+    expect(await p.shows("impl-quotas")).toBe(true);
+    expect(heading(p.screen(), "Atreides")).toBe("▾ Atreides");
+    expect(heading(p.screen(), "Arrakis")).toBe("▾ Arrakis");
+  });
+
+  test("Scenario: A heading that does not fit loses its context key first", async () => {
+    // How wide the status column is, read off the idle session's badge: a gap, then the icon.
+    const wide = await open(200);
+    expect(await wide.shows("impl-quotas")).toBe(true);
+    const sessionRow = paneRows(wide.screen()).find((row) => row.includes("impl-quotas")) ?? "";
+    const status = sessionRow.length - sessionRow.lastIndexOf("·") + 1;
+    // The heading sits two levels down: marker, indent of four, fold mark, its text, the status column,
+    // and the border on each side.
+    const fits = 2 + 1 + 4 + 2 + Bun.stringWidth(`${TITLE} · Spice quotas`) + status;
+
+    // At exactly its width the heading shows its context key; one column narrower it loses it, whole.
+    const exact = await open(fits);
+    expect(heading(exact.screen(), TITLE, status)).toBe(`▾ ${TITLE} · Spice quotas`);
+    const short = await open(fits - 1);
+    expect(heading(short.screen(), TITLE, status)).toBe(`▾ ${TITLE}`);
+    expect(paneRows(short.screen()).join("\n")).not.toContain("Spice quotas");
+
+    // With the preview shown, the heading is fitted to the narrower session pane beside it.
+    wide.press("p");
+    expect(await wide.shows(`▾ ${TITLE} `)).toBe(true);
+    expect(await until(() => heading(wide.screen(), TITLE, status) === `▾ ${TITLE}`)).toBe(true);
+    wide.press("p");
+    expect(await wide.shows(`${TITLE} · Spice quotas`)).toBe(true);
+
+    // Narrower still, and folded: the title keeps its first word and ends in "…", and the count is whole.
+    const narrow = await open(fits - 20);
+    narrow.press("Home", "Down", "Down");
+    expect(await narrow.shows(`▌    ▾ Quota`)).toBe(true);
+    narrow.press("h");
+    expect(await narrow.shows("▸ Quota")).toBe(true);
+    const folded = heading(narrow.screen(), "Quota", status);
+    expect(folded).toMatch(/^▸ Quota rules for .*… \(1\)$/);
+    expect(folded).not.toContain("Spice quotas");
   });
 });

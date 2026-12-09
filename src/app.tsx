@@ -12,6 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
+import { fitHeading, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
@@ -532,6 +533,8 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   // Borders take two rows, the footer one.
   const listHeight = Math.max(height - 3, 1);
   const leftWidth = Math.max(Math.min(Math.floor(width * 0.4), 60), 24);
+  // Inside the session pane's border: the whole width when the preview is hidden.
+  const paneWidth = (ui.preview ? leftWidth : width) - 2;
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
@@ -573,6 +576,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
                     <TreeRow
                       key={row.node.id}
                       row={row}
+                      paneWidth={paneWidth}
                       expanded={expanded}
                       current={data.current}
                       selected={offset + i === treeIndex}
@@ -759,16 +763,19 @@ function SessionsRow({
 
 function TreeRow({
   row,
+  paneWidth,
   expanded,
   current,
   selected,
 }: {
   row: Row;
+  /** The columns inside the session pane's border. */
+  paneWidth: number;
   expanded: ReadonlySet<string>;
   current: string | null;
   selected: boolean;
 }) {
-  const { theme } = useConfig();
+  const { theme, agent: agentConfig } = useConfig();
   const { node, depth } = row;
   const indent = "  ".repeat(depth);
   const bg = selected ? theme.selectedBg : undefined;
@@ -780,17 +787,21 @@ function TreeRow({
   const nameColor = useNameColor(agent, isCurrent ? theme.current : undefined);
 
   if (node.kind === "group") {
+    // What is left for the heading's text: the pane less the marker, the indent, the fold mark and the status column.
+    const columns = paneWidth - 1 - indent.length - 2 - statusWidth(agentConfig.states, true);
+    const heading = fitHeading({ title: node.title, contextKey: node.name, count: open ? null : node.count }, columns);
     return (
       <box flexDirection="row" height={1} backgroundColor={bg}>
+        {/* truncate is a net: a fitted heading never needs it. */}
         <text flexGrow={1} wrapMode="none" truncate>
           {marker}
           {indent}
           <span fg={theme.accent}>{open ? "▾ " : "▸ "}</span>
           <strong>
-            <span fg={nameColor}>{node.name}</span>
+            <span fg={nameColor}>{heading.text}</span>
           </strong>
-          {open ? "" : <span fg={theme.dim}>{` (${node.count})`}</span>}
-          {node.title ? <span fg={theme.dim}>{` — ${node.title}`}</span> : ""}
+          {heading.contextKey === null ? "" : <span fg={theme.dim}>{`${MARK}${heading.contextKey}`}</span>}
+          {heading.count === null ? "" : <span fg={theme.dim}>{` (${heading.count})`}</span>}
         </text>
         <StatusColumn agent={agent} running={node.running} headings />
       </box>
