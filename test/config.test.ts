@@ -476,3 +476,23 @@ describe("Scenario: The preview key is bound and in the key overview", () => {
     expect(preview.entries[0]).toEqual({ keys: ["p"], label: "show or hide the preview" });
   });
 });
+
+describe("Scenario: The scope keys are bound and in the key overview", () => {
+  test('no configuration file: "narrow", "widen" and "resetScope" are bound to "L", "H" and "0", each with an entry', () => {
+    const { config } = parseConfig(null, "/cfg.json");
+    expect(config.keys.narrow).toEqual(["L"]);
+    expect(config.keys.widen).toEqual(["H"]);
+    expect(config.keys.resetScope).toEqual(["0"]);
+    const views = helpSections(config).find((s) => s.title === "views")!;
+    expect(views.entries).toContainEqual({ keys: ["L"], label: "narrow the contexts view to the context under the cursor" });
+    expect(views.entries).toContainEqual({ keys: ["H"], label: "widen the contexts view by one level" });
+    expect(views.entries).toContainEqual({ keys: ["0"], label: "show all contexts" });
+  });
+});
+
+test("the scope keys are not in the key overview without the contexts view", () => {
+  const { config } = parse({ views: ["sessions"] });
+  const labels = helpSections(config).flatMap((s) => s.entries.map((e) => e.label));
+  expect(labels).not.toContain("show all contexts");
+  expect(labels).not.toContain("widen the contexts view by one level");
+});

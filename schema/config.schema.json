@@ -143,6 +143,21 @@
         },
         "collapse": { "$ref": "#/$defs/keyList", "default": ["h", "left"] },
         "expand": { "$ref": "#/$defs/keyList", "default": ["l", "tab", "right"] },
+        "narrow": {
+          "$ref": "#/$defs/keyList",
+          "default": ["L"],
+          "description": "Narrows the contexts view to the context under the cursor: a heading's own, or the one a session is a member of. Does nothing while there is a query."
+        },
+        "widen": {
+          "$ref": "#/$defs/keyList",
+          "default": ["H"],
+          "description": "Widens the contexts view by one level, and from a top-level context to all contexts. Does nothing while there is a query."
+        },
+        "resetScope": {
+          "$ref": "#/$defs/keyList",
+          "default": ["0"],
+          "description": "Shows all contexts in the contexts view. Does nothing while there is a query."
+        },
         "togglePreview": {
           "$ref": "#/$defs/keyList",
           "default": ["p"],
