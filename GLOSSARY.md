@@ -43,6 +43,10 @@ _Avoid_: unlink, detach, remove
 The picker's view that shows **Sessions** under the **Contexts** they are **Members** of, each **Context** a heading indented under the one it sits in, with the **Sessions** in no **Context** after the headings. **Archived** **Contexts** are not shown. In config it is `contexts`.
 _Avoid_: context tree, work view
 
+**Scope**:
+What the **Contexts view** shows: one **Context**, as its own **Sessions** and the **Contexts** inside it with no heading for itself, or everything. Narrow, widen and reset move it. It is held as the path of **Context keys** from the top-level **Context** down, and a path that leads nowhere falls back to its longest leading part that is shown. The **Sessions view** has none.
+_Avoid_: focus, selector, filter
+
 **Sessions view**:
 The picker's flat view of all **Sessions**, with no headings. In config it is `sessions`.
 _Avoid_: list view, list, flat list
