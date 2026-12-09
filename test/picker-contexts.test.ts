@@ -1533,3 +1533,102 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
     p.close();
   }, 30_000);
 });
+
+/** A query in a narrowed view: a server of its own, narrowed to "Atreides" through the store. */
+describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
+  const searched = startServer("tms-picker-scope-search");
+  const tms = cli(searched);
+  const pickers: Picker[] = [];
+  const members = [
+    ["harvest", "Atreides / Arrakis"],
+    ["caladan-docs", "Atreides"],
+    ["harvest-plans", "Harkonnen"],
+    ["giedi-prime", "Harkonnen"],
+  ] as const;
+  const SCOPE = ["▸ Arrakis (1)"];
+  /** The session pane's top border, whose title is the view's. */
+  const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  const LINE = "no match in Atreides · all contexts shown";
+
+  /** The picker, from "sietch" in no context, narrowed to "Atreides" with everything in it folded. */
+  const open = async () => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      remember(db, { scope: ["Atreides"] });
+    } finally {
+      db.close();
+    }
+    const p = picker(tms, searched, { session: "sietch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p).join("|") === ["caladan-docs", ...SCOPE].join("|"), 5000)).toBe(true);
+    expect(title(p)).toBe("Atreides");
+    return p;
+  };
+  /** Opens and closes the key overview: once it has closed, every key pressed before it has been read. */
+  const settle = async (p: Picker) => {
+    p.press("?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    p.press("?");
+    expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
+  };
+  const search = async (p: Picker, query: string) => {
+    p.press("/", query);
+    expect(await p.shows(`/${query}`)).toBe(true);
+    // Out of the input, the query left in place, so that keys move the cursor.
+    p.press("Escape");
+    expect(await p.shows(`/${query} · esc clears`)).toBe(true);
+  };
+
+  beforeAll(async () => {
+    for (const name of [...members.map(([name]) => name), "giedi-notes", "sietch"]) searched.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    // A dim colour no other part of the theme uses, so the line's colour is told by it alone.
+    await Bun.write(tms.configPath, JSON.stringify({ theme: { dim: "#123456" } }));
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    searched.kill();
+  });
+
+  test("Scenario: Matches inside the scope are all I see", async () => {
+    const p = await open();
+    await search(p, "harvest");
+    // The match inside "Atreides" under its heading, unfolded; nothing of "Harkonnen", and no line.
+    expect(await until(() => labels(p)[0] === "▾ Arrakis")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Arrakis", "harvest"]);
+    expect(p.screen()).not.toContain("Harkonnen");
+    expect(p.screen()).not.toContain("harvest-plans");
+    expect(p.screen()).not.toContain("all contexts shown");
+    expect(title(p)).toBe("Atreides");
+  }, 30_000);
+
+  test("Scenario: Nothing inside the scope shows matches from all contexts, and clearing the query brings the scope back", async () => {
+    const p = await open();
+    await search(p, "giedi");
+    // The line first, then the matches from all contexts: "giedi-prime" under "Harkonnen", "giedi-notes" after.
+    expect(await until(() => labels(p)[0] === LINE)).toBe(true);
+    expect(labels(p)).toEqual([LINE, "▾ Harkonnen", "giedi-prime", "giedi-notes"]);
+    // The line is dimmed, and the cursor is on the first session row, never on the line.
+    const line = p.styled().split("\n").find((row) => row.includes(LINE)) ?? "";
+    expect(foregroundAt(line, line.indexOf(LINE))).toBe("18;52;86");
+    expect(await cursorOn(p, "giedi-prime")).toBe(true);
+    // The title of the view still shows the scope.
+    expect(title(p)).toMatch(/^Atreides/);
+
+    // Up from the first session row goes to the heading, not to the line.
+    p.press("Up");
+    expect(await cursorOn(p, "▾ Harkonnen")).toBe(true);
+    p.press("Up");
+    await settle(p);
+    expect(await cursorOn(p, "▾ Harkonnen")).toBe(true);
+
+    // Clearing the query: the rows of "Atreides" are back, folded as before, and the line is gone.
+    p.press("Escape");
+    expect(await until(() => !p.screen().includes("esc clears"))).toBe(true);
+    expect(await until(() => labels(p).join("|") === ["caladan-docs", ...SCOPE].join("|"))).toBe(true);
+    expect(p.screen()).not.toContain("all contexts shown");
+    expect(title(p)).toBe("Atreides");
+  }, 30_000);
+});
