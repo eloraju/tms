@@ -719,10 +719,18 @@ function AgentBadge({ agent, running }: { agent: tmux.Agent; running?: number })
   );
 }
 
-/** Name colour for a row: its agent state's colour when that state colours names. */
-function useNameColor(agent: tmux.Agent | null, fallback?: string): string | undefined {
-  const { states } = useConfig().agent;
+/** The colour of a row's text: the state's when it colours names, else the fallback. */
+export function nameColor(
+  agent: tmux.Agent | null,
+  states: Config["agent"]["states"],
+  fallback?: string,
+): string | undefined {
   return agent && states[agent.state].colorName ? states[agent.state].color : fallback;
+}
+
+/** Name colour for a row, from the config in effect: see nameColor. */
+function useNameColor(agent: tmux.Agent | null, fallback?: string): string | undefined {
+  return nameColor(agent, useConfig().agent.states, fallback);
 }
 
 function SessionsRow({
@@ -784,7 +792,11 @@ function TreeRow({
   // A heading shows its rolled-up state and running count, folded or not.
   const agent = node.kind === "group" ? node.agent : node.session.agent;
   const isCurrent = node.kind === "session" && node.session.name === current;
-  const nameColor = useNameColor(agent, isCurrent ? theme.current : undefined);
+  // A heading's text has the heading colour, a session's none of its own; a state that colours names wins.
+  const textColor = useNameColor(
+    agent,
+    node.kind === "group" ? theme.heading : isCurrent ? theme.current : undefined,
+  );
 
   if (node.kind === "group") {
     // What is left for the heading's text: the pane less the marker, the indent, the fold mark and the status column.
@@ -798,7 +810,7 @@ function TreeRow({
           {indent}
           <span fg={theme.accent}>{open ? "▾ " : "▸ "}</span>
           <strong>
-            <span fg={nameColor}>{heading.text}</span>
+            <span fg={textColor}>{heading.text}</span>
           </strong>
           {heading.contextKey === null ? "" : <span fg={theme.dim}>{`${MARK}${heading.contextKey}`}</span>}
           {heading.count === null ? "" : <span fg={theme.dim}>{` (${heading.count})`}</span>}
@@ -814,7 +826,7 @@ function TreeRow({
         {marker}
         {indent}
         {"  "}
-        <span fg={nameColor}>{node.session.name}</span>
+        <span fg={textColor}>{node.session.name}</span>
         {isCurrent ? <span fg={theme.dim}> (current)</span> : ""}
       </text>
       <StatusColumn agent={agent} headings />
