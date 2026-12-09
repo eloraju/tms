@@ -6,7 +6,7 @@ import { parseConfig } from "../src/config";
 import { openStore } from "../src/store";
 import { NOTHING_REMEMBERED, remember } from "../src/store/picker";
 import type { Snapshot } from "../src/tmux";
-import { read, readStore, type Sources, type Wanted } from "../src/tui";
+import { inOrder, read, readStore, type Sources, type Wanted } from "../src/tui";
 import { session } from "./fixtures";
 
 const snapshot: Sources["snapshot"] = async (): Promise<Snapshot> => ({
@@ -167,5 +167,33 @@ describe("what the picker remembers, read with its data", () => {
     const without = await read(config(["sessions"]), sources(path));
     expect(without.remembered).toEqual(NOTHING_REMEMBERED);
     expect(without.problem).toBeNull();
+  });
+});
+
+describe("the picker's writes", () => {
+  test("each runs after the one before has settled, a failure included, and settled waits for all", async () => {
+    const done: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const writes = inOrder(async (value: string) => {
+      if (value === "first") await held;
+      if (value === "second") throw new Error("SQLITE_BUSY");
+      done.push(value);
+    });
+    const first = writes.write("first");
+    const second = writes.write("second");
+    const third = writes.write("third");
+    let settled = false;
+    const all = writes.settled().then(() => (settled = true));
+    await Bun.sleep(10);
+    expect(done).toEqual([]);
+    expect(settled).toBe(false);
+    release();
+    await first;
+    await expect(second).rejects.toThrow("SQLITE_BUSY");
+    await third;
+    await all;
+    expect(done).toEqual(["first", "third"]);
+    expect(settled).toBe(true);
   });
 });

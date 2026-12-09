@@ -38,17 +38,19 @@ export async function readStore(wanted: Wanted, env: NodeJS.ProcessEnv = process
   const nothing: FromStore = { paths: NO_CONTEXTS, remembered: NOTHING_REMEMBERED, problem: null };
   if ((!wanted.contexts && !wanted.remembered) || !existsSync(storePath(env))) return nothing;
   let db: Database;
+  let readRemembered: typeof import("./store/picker").readRemembered;
+  let readContexts: typeof import("./store/contexts").readContexts;
   try {
     // Loaded only once the file is known to exist, so that a picker with no store never loads
     // `bun:sqlite` (ADR #73).
     const { openStore } = await import("./store");
+    ({ readRemembered } = await import("./store/picker"));
+    ({ readContexts } = await import("./store/contexts"));
     db = openStore(env);
   } catch (e) {
     return { ...nothing, problem: wanted.contexts ? `contexts not shown: ${message(e)}` : null };
   }
   try {
-    const { readRemembered } = await import("./store/picker");
-    const { readContexts } = await import("./store/contexts");
     let remembered = NOTHING_REMEMBERED;
     if (wanted.remembered) {
       try {
@@ -79,6 +81,18 @@ async function rememberInStore(patch: Partial<Remembered>): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+/**
+ * `write`, with each call run after the one before has settled, so that the store ends with the
+ * last value given whatever failed on the way. `settled` waits for every call made so far.
+ */
+export function inOrder<T>(write: (value: T) => Promise<void>) {
+  let last: Promise<void> = Promise.resolve();
+  return {
+    write: (value: T): Promise<void> => (last = last.catch(() => {}).then(() => write(value))),
+    settled: (): Promise<void> => last.catch(() => {}),
+  };
 }
 
 /** Where the picker's data comes from; a test gives its own. */
@@ -126,6 +140,7 @@ export async function runTui() {
   const renderer = await createCliRenderer({ exitOnCtrlC: false });
   const opening = [warning, problem].filter((text) => text !== null).join(" · ") || null;
 
+  const writes = inOrder(rememberInStore);
   const result = await new Promise<Result>((resolve) => {
     createRoot(renderer).render(
       <App
@@ -134,7 +149,7 @@ export async function runTui() {
         initial={initial}
         remembered={remembered}
         reload={() => load(config)}
-        remember={rememberInStore}
+        remember={writes.write}
         onExit={resolve}
       />,
     );
@@ -143,6 +158,8 @@ export async function runTui() {
   // Tear the TUI down before touching the client, so the switch happens on a clean terminal.
   renderer.destroy();
   await renderer.closed;
+  // A value changed just before the picker closed is still written: tms exits once the switch is done.
+  await writes.settled();
 
   if (result?.type === "create") {
     await tmux.create(result.name, config.newSession.directory);
