@@ -38,18 +38,59 @@ export function fitHeading(heading: Heading, columns: number): FittedHeading {
   return { text: cut(text, room), contextKey: null, count };
 }
 
+/** Between the context keys of a path, as paths are written on the command line. */
+export const PATH_SEPARATOR = " / ";
+
+export interface Scope {
+  /** Context keys from the top-level context down; empty for everything. */
+  path: readonly string[];
+  title?: string;
+  /** Appended whole and never cut. */
+  suffix?: string;
+}
+
+/**
+ * The text of the view's title for a scope: "Atreides / Arrakis · Spice operations". `suffix` is
+ * appended whole and never cut. Empty for the empty path with no suffix. Short of columns, the scope's
+ * title is cut at its end first, and goes with its mark when no character of it is left; only then is
+ * the path cut, from its start, so that the scope's own context key is the last to go.
+ */
+export function fitScopeTitle(scope: Scope, columns: number): string {
+  const path = scope.path.join(PATH_SEPARATOR);
+  const suffix = scope.suffix ?? "";
+  const room = columns - Bun.stringWidth(suffix);
+  const title = scope.title || null;
+  if (title !== null && path !== "") {
+    const kept = cut(title, room - Bun.stringWidth(path + MARK));
+    if (kept !== "" && kept !== ELLIPSIS) return path + MARK + kept + suffix;
+  }
+  return cutStart(path, room) + suffix;
+}
+
 /** `text` whole if it fits in `columns`, else its first characters and an ellipsis, never splitting one. */
 function cut(text: string, columns: number): string {
   if (Bun.stringWidth(text) <= columns) return text;
   if (columns < 1) return "";
-  const room = columns - Bun.stringWidth(ELLIPSIS);
-  let kept = "";
+  return keep([...segmenter.segment(text)].map((s) => s.segment), columns - Bun.stringWidth(ELLIPSIS)).join("") + ELLIPSIS;
+}
+
+/** `text` whole if it fits in `columns`, else an ellipsis and its last characters, never splitting one. */
+function cutStart(text: string, columns: number): string {
+  if (Bun.stringWidth(text) <= columns) return text;
+  if (columns < 1) return "";
+  const reversed = [...segmenter.segment(text)].map((s) => s.segment).reverse();
+  return ELLIPSIS + keep(reversed, columns - Bun.stringWidth(ELLIPSIS)).reverse().join("");
+}
+
+/** The leading characters of `segments` that fit in `columns` together. */
+function keep(segments: readonly string[], columns: number): string[] {
+  const kept: string[] = [];
   let used = 0;
-  for (const { segment } of segmenter.segment(text)) {
+  for (const segment of segments) {
     const w = Bun.stringWidth(segment);
-    if (used + w > room) break;
-    kept += segment;
+    if (used + w > columns) break;
+    kept.push(segment);
     used += w;
   }
-  return kept + ELLIPSIS;
+  return kept;
 }
