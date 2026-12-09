@@ -25,6 +25,9 @@ See `PLAN.md` for the original behaviour spec.
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | the next sort order, in the sessions view only |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold headings |
+| `L` | narrow the contexts view to the context under the cursor |
+| `H` | widen the contexts view by one level |
+| `0` | show all contexts |
 | `p` | show or hide the preview of the session under the cursor |
 | `J`/`K` | scroll the preview while it is shown |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
@@ -139,6 +142,22 @@ cursor up to the heading that holds it. Folding a heading hides the rows under i
 number of sessions under it at the end of the heading (`▸ Arrakis (3)`), which is never cut; its
 state stays on the row.
 The folds are kept while you switch to another view and back.
+
+#### Scope
+
+The view has a scope: one context, or everything. `L` (`keys.narrow`) narrows it to the context
+under the cursor: on a heading, that heading's context; on a session, the context it is a member
+of. Narrowed, the view shows that context's own sessions and the contexts inside it, starting at the
+left edge, with no row for the context itself, and the cursor goes to the first row. `H`
+(`keys.widen`) widens it one level, from a top-level context to everything, with the cursor on the
+heading of the context just left. `0` (`keys.resetScope`) goes straight to everything, with the
+cursor on the top-level heading that held the scope. None of the three folds or unfolds a heading.
+They do nothing in the sessions view, which always lists every session, nor while there is a query,
+also one left in place after `esc` closed the input: in the input they are typed into the query.
+They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
+and `0` at everything. When the context of the scope goes while the picker is open, for example
+when its last session is killed, the view moves up to the nearest context above it that is still
+shown.
 
 `/` filters the view, with the same query as the sessions view, so it carries over when you switch between
 the two. The query is matched against each heading's title and its own context key, each on its own,
