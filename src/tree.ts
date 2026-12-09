@@ -194,9 +194,9 @@ export function ancestorIds(root: GroupNode, target: string): string[] {
  *
  * The query is matched, as the list matches it (fzf, smart case), against each heading's own name, its
  * title on its own, and each session's name. It is matched against the node, not the row as drawn, so a
- * name the row dropped for lack of width still matches. A matching heading keeps everything under it, a matching session keeps itself,
- * and either keeps the headings above it. Kept headings keep the counts and state they had, rows keep
- * the tree's order, and the given tree is not changed.
+ * name the row dropped for lack of width still matches. A matching heading keeps everything under it,
+ * a matching session keeps itself, and either keeps the headings above it. Kept headings keep the
+ * counts and state they had, rows keep the tree's order, and the given tree is not changed.
  */
 export function filterTree(root: GroupNode, query: string): GroupNode {
   if (query === "") return root;
