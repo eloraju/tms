@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Cli, type Picker } from "./helpers/e2e";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openStore } from "../src/store";
+import { readRemembered, remember } from "../src/store/picker";
+import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Cli, type Picker, type Server } from "./helpers/e2e";
 
 const server = startServer("tms-picker-contexts");
 const opened: Picker[] = [];
@@ -1016,36 +1020,50 @@ describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to t
   });
 });
 
+/** The rows on screen, the cursor marker kept: no status column, no trailing space. */
+const shown = (p: Picker) =>
+  p
+    .screen()
+    .split("\n")
+    .slice(1)
+    .map((line) => line.split("│")[1] ?? "")
+    .filter((line) => line.trim() !== "" && !line.includes("─"))
+    .map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
+/** The rows on screen, trimmed, with no cursor marker. */
+const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
+const cursorOn = (p: Picker, label: string, ms?: number) =>
+  until(() => shown(p).some((row) => row.startsWith("▌") && row.slice(1).trim() === label), ms);
+/** Moves the cursor down to the row `label`, from the first row. */
+const goTo = async (p: Picker, label: string) => {
+  p.press("Home");
+  for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+  expect(await cursorOn(p, label)).toBe(true);
+};
+/**
+ * Forgets the remembered scope in the store of `tms`, so that the picker opens at everything. The tests
+ * of one server share its store, and the picker remembers the scope it was left in.
+ */
+function forgetScope(tms: Cli) {
+  const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+  try {
+    remember(db, { scope: [] });
+  } finally {
+    db.close();
+  }
+}
+
 /** The scope of the contexts view: a server of its own, so the contexts here leave the tests above alone. */
 describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
   const scoped = startServer("tms-picker-scope");
   const tms = cli(scoped);
   const pickers: Picker[] = [];
   const open = async () => {
+    forgetScope(tms);
     const p = picker(tms, scoped, { session: "giedi", width: 200 });
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("giedi")).toBe(true);
     return p;
-  };
-  /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
-  const shown = (p: Picker) =>
-    p
-      .screen()
-      .split("\n")
-      .slice(1)
-      .map((line) => line.split("│")[1] ?? "")
-      .filter((line) => line.trim() !== "" && !line.includes("─"))
-      .map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
-  /** The rows on screen, trimmed, with no cursor marker. */
-  const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
-  const cursorOn = (p: Picker, label: string, ms?: number) =>
-    until(() => shown(p).some((row) => row.startsWith("▌") && row.slice(1).trim() === label), ms);
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
   };
   /** Opens and closes the key overview: once it has closed, every key pressed before it has been read. */
   const settle = async (p: Picker) => {
@@ -1233,6 +1251,7 @@ describe.skipIf(!hasTmux)("the title of a narrowed contexts view", () => {
 
   /** Opens the picker at `width` from a session of "Spice quotas", and narrows to it with L on that session. */
   const narrowed = async (width: number) => {
+    forgetScope(tms);
     const p = picker(tms, long, { session: "quota-rules", width });
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
@@ -1281,6 +1300,7 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
   const title = (p: Picker) => top(p).match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
   /** A picker opened from giedi, in no context, and narrowed to "Atreides" with L on its heading, the first row. */
   const open = async (width = 200) => {
+    forgetScope(tms);
     const p = picker(tms, outside, { session: "giedi", width });
     pickers.push(p);
     expect(await showsContextsView(p, 5000)).toBe(true);
@@ -1369,5 +1389,147 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
     expect(title(p)).toMatch(/^all sessions · [^·]+$/);
     expect(title(p)).not.toContain("Atreides");
     expect(title(p)).not.toContain("outside");
+  }, 30_000);
+});
+
+/**
+ * The scope outlives the picker and the tmux server it ran on. The store is kept outside every server's
+ * directory, and a restart of tmux is a second server whose sessions carry the ids of the first's: a
+ * session is a member of a context by its id (`@tms_id`), so they are the same members.
+ */
+describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
+  const kept = mkdtempSync(join(tmpdir(), "tms-picker-scope-kept-"));
+  const env = { XDG_STATE_HOME: join(kept, "state"), TMS_CONFIG_PATH: join(kept, "config.json") };
+  const servers: Server[] = [];
+  const pickers: Picker[] = [];
+  const members = [
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["quota-rules", "Atreides / Arrakis / Spice quotas"],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+  const names = [...members.map(([name]) => name), "giedi"];
+  /** Each session's id, from the first server, given to the sessions of the servers after it. */
+  const ids = new Map<string, string>();
+  let server: Server;
+  let tms: Cli;
+
+  /** A tmux server of its own with every session in it, as after a restart of tmux. */
+  const restart = () => {
+    server = startServer("tms-picker-scope-kept");
+    servers.push(server);
+    tms = cli(server, { env });
+    for (const name of names) {
+      server.tmux("new-session", "-d", "-s", name, "cat");
+      const id = ids.get(name);
+      if (id) server.tmux("set-option", "-t", `=${name}:`, "@tms_id", id);
+    }
+  };
+  /** The picker, opened from `session` on the current server with the kept state and config, once `row` is on screen. */
+  const open = async (session: string, row: string) => {
+    const p = picker(tms, server, { session, width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows(row, 5000)).toBe(true);
+    return p;
+  };
+  /** The session pane's top border, whose title is the view's. */
+  const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  const rememberedScope = () => {
+    const db = openStore({ XDG_STATE_HOME: env.XDG_STATE_HOME });
+    try {
+      return readRemembered(db).scope;
+    } finally {
+      db.close();
+    }
+  };
+
+  beforeAll(async () => {
+    await Bun.write(env.TMS_CONFIG_PATH, "{}\n");
+    restart();
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    for (const name of names) {
+      const id = server.tmux("show-options", "-qv", "-t", `=${name}:`, "@tms_id");
+      if (id) ids.set(name, id);
+    }
+    // Every member has an id to carry over.
+    expect(members.every(([name]) => ids.has(name))).toBe(true);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    for (const s of servers) s.kill();
+    rmSync(kept, { recursive: true, force: true });
+  });
+
+  test("Scenario: The scope is remembered, even when I am elsewhere", async () => {
+    // Narrowed to "Atreides" from giedi, in no context.
+    const first = await open("giedi", "▸ Atreides (3)");
+    await goTo(first, "▸ Atreides (3)");
+    first.press("L");
+    expect(await until(() => title(first) === "Atreides")).toBe(true);
+    // Closed from outside, without a key: the scope was written when it changed.
+    first.close();
+    expect(rememberedScope()).toEqual(["Atreides"]);
+
+    // tmux restarted, and the picker opened from a session of "Harkonnen", reached without the picker.
+    server.kill();
+    restart();
+    const again = await open("feyd", "▸ Caladan (1)");
+    expect(await until(() => title(again) === "Atreides")).toBe(true);
+    // Only what is in "Atreides", all of it folded, and my session is not on screen.
+    expect(labels(again)).toEqual(["▸ Arrakis (2)", "▸ Caladan (1)"]);
+    expect(again.screen()).not.toContain("feyd");
+    expect(await cursorOn(again, "▸ Arrakis (2)")).toBe(true);
+    again.close();
+  }, 30_000);
+
+  test("Scenario: Inside the scope, the way to my session is unfolded", async () => {
+    expect(rememberedScope()).toEqual(["Atreides"]);
+    const p = await open("quota-rules", "▸ Caladan (1)");
+    expect(await until(() => title(p) === "Atreides")).toBe(true);
+    // "Arrakis" and "Spice quotas" are unfolded, the cursor is on my session, "Caladan" is folded.
+    expect(await cursorOn(p, "quota-rules (current)")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Arrakis", "harvest-ops", "▾ Spice quotas", "quota-rules (current)", "▸ Caladan (1)"]);
+    p.close();
+  }, 30_000);
+
+  test("Scenario: A remembered scope that is gone falls back upwards", async () => {
+    // Narrowed to "Arrakis", inside "Atreides".
+    const first = await open("giedi", "▸ Arrakis (2)");
+    await goTo(first, "▸ Arrakis (2)");
+    first.press("L");
+    expect(await until(() => title(first) === "Atreides / Arrakis")).toBe(true);
+    first.close();
+    expect(rememberedScope()).toEqual(["Atreides", "Arrakis"]);
+
+    // The last members of "Arrakis" are released, its own and the one in the context inside it, while
+    // "Atreides" still has "caladan-docs".
+    for (const name of ["harvest-ops", "quota-rules"]) {
+      expect((await tms("context", "release", "--session", name)).exitCode).toBe(0);
+    }
+    const fallen = await open("giedi", "▸ Caladan (1)");
+    expect(await until(() => title(fallen) === "Atreides")).toBe(true);
+    expect(labels(fallen)).toEqual(["▸ Caladan (1)"]);
+    // Closed without a scope key: the fallback is not written, the remembered path is what it was.
+    fallen.close();
+    expect(rememberedScope()).toEqual(["Atreides", "Arrakis"]);
+
+    // So a context that comes back is the scope again.
+    expect((await tms("context", "adopt", "Atreides / Arrakis", "--session", "harvest-ops")).exitCode).toBe(0);
+    const back = await open("giedi", "harvest-ops");
+    expect(await until(() => title(back) === "Atreides / Arrakis")).toBe(true);
+    expect(labels(back)).toEqual(["harvest-ops"]);
+    back.close();
+  }, 30_000);
+
+  test("widen from a scope that fell back goes one level up from what is on screen, and is remembered", async () => {
+    expect((await tms("context", "release", "--session", "harvest-ops")).exitCode).toBe(0);
+    const p = await open("giedi", "▸ Caladan (1)");
+    expect(await until(() => title(p) === "Atreides")).toBe(true);
+    p.press("H");
+    expect(await until(() => title(p) === "" && labels(p)[0] === "▸ Atreides (1)")).toBe(true);
+    expect(await until(() => rememberedScope().length === 0)).toBe(true);
+    p.close();
   }, 30_000);
 });
