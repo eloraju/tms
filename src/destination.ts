@@ -1,0 +1,58 @@
+/**
+ * The rows of the destination step: where what is moved can go. Pure: no React and no tmux.
+ */
+import { cut } from "./heading";
+import type { GroupNode } from "./tree";
+
+/** The row that stands for no context. Its path is empty. */
+export const NO_CONTEXT_ID = "destination:none";
+
+export interface DestinationRow {
+  /** The heading's id in the tree, or `NO_CONTEXT_ID`. */
+  id: string;
+  depth: number;
+  /** The text of the row that is not a heading; null on a heading, which shows its node. */
+  label: "no context" | null;
+  /** The heading's node, with the title, count and state it has in the tree; null on "no context". */
+  group: GroupNode | null;
+  /** Context keys from the top-level context down; empty for "no context". */
+  path: readonly string[];
+}
+
+/**
+ * "no context" first, then every heading of `whole`, all unfolded, in the tree's order. No sessions.
+ * `whole` is the tree before any scope or filter, so every context that is shown is a row, with the
+ * top-level contexts at depth 0.
+ */
+export function destinationRows(whole: GroupNode): DestinationRow[] {
+  const rows: DestinationRow[] = [{ id: NO_CONTEXT_ID, depth: 0, label: "no context", group: null, path: [] }];
+  const walk = (group: GroupNode, depth: number) => {
+    for (const node of group.children) {
+      if (node.kind !== "group") continue;
+      rows.push({ id: node.id, depth, label: null, group: node, path: node.path });
+      walk(node, depth + 1);
+    }
+  };
+  walk(whole, 0);
+  return rows;
+}
+
+/**
+ * The row the cursor starts on: the heading at `context`, or "no context" for the empty path. A path
+ * that is no heading among `rows` gives "no context" too.
+ */
+export function startRow(rows: readonly DestinationRow[], context: readonly string[]): string {
+  const at = rows.find(
+    (row) => row.group !== null && row.path.length === context.length && row.path.every((key, i) => key === context[i]),
+  );
+  return at?.id ?? NO_CONTEXT_ID;
+}
+
+/**
+ * The title of the pane during the step, " move impl-quotas to ": it names what is moved, since no row
+ * does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
+ */
+export function destinationTitle(shown: string, columns: number): string {
+  const [before, after] = ["move ", " to"];
+  return ` ${before}${cut(shown, columns - before.length - after.length)}${after} `;
+}
