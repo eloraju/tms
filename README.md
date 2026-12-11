@@ -32,6 +32,7 @@ See `PLAN.md` for the original behaviour spec.
 | `J`/`K` | scroll the preview while it is shown |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
+| `m` | in the contexts view, open the destination step for the session under the cursor |
 | `esc` | clear the search, or quit; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
@@ -220,6 +221,21 @@ view one `ctrl+t` away:
 ```json
 { "views": ["sessions", "contexts"] }
 ```
+
+#### Moving a session
+
+`m` (`keys.move`) on a session opens the destination step, which lists where the session can go.
+The rows of the view give way to a list of every context that is shown, whatever the scope, the
+query and the folds: each a heading as the view draws it, indented under the one it sits in, all
+unfolded and so with no count, and no session among them. Above the headings is one more row, `no
+context`. The title of the pane says which session is moved, as in `move impl-quotas to`, and the preview,
+when it is shown, stays on that session. The cursor starts on where the session is: on the heading
+of the context it is a member of, or on `no context` for a session in none.
+
+The keys that move the cursor move it over these rows. `esc` goes back to the contexts view as it
+was, with its scope, folds, query and cursor, and `q` and `^c` close the picker. No other key does
+anything in the step. `m` does nothing on a heading, nor in the sessions view, which has no
+headings to show where a session is.
 
 ### New sessions
 
