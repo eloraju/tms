@@ -61,6 +61,7 @@ const contextRows = (db: Database) =>
     .all();
 const contextRow = (db: Database, contextKey: string) => contextRows(db).find((row) => row.contextKey === contextKey);
 const history = (db: Database, path: string[]) => historyEntries(readContexts(db).contexts, readHistory(db), path);
+const pickerRows = (db: Database) => db.query("SELECT key, value FROM picker ORDER BY key").all();
 
 describe("Scenario: The store changes a context key and nothing else", () => {
   const db = freshStore();
@@ -138,10 +139,10 @@ describe("Scenario: The store refuses a context key that is taken, and a context
     expect(dump(db)).toEqual(before);
   });
 
-  test("so is one that a context with no member row has", () => {
+  test('one that a context with no member row has is refused as "taken-archived", naming the flag', () => {
     expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200)).toEqual({
-      refused: "taken",
-      message: '"Atreides / Giedi" already exists',
+      refused: "taken-archived",
+      message: '"Atreides / Giedi" already exists, archived; --replace-archived clears it',
     });
     expect(dump(db)).toEqual(before);
   });
@@ -178,6 +179,197 @@ describe("Scenario: The store refuses a context key that is taken, and a context
   });
 });
 
+const AGENT_C = "9e1a8891-9647-42f0-b66d-a29be3b12c09";
+const BARONY = "66666666-6666-4666-8666-666666666666";
+const CASTLE = "77777777-7777-4777-8777-777777777777";
+
+/**
+ * "Atreides" holds "Arrakis", with a member row, a title and the history of `AGENT_A`, and "Giedi",
+ * with no member row, a title, "Barony" inside it, and the history of `AGENT_B` in "Giedi" and of
+ * `AGENT_C` in "Barony". `AGENT_A` also ran in "Giedi", so it is recorded in two contexts.
+ */
+function arrakisBesideArchivedGiedi(db: Database) {
+  adopt(db, GIEDI, ["Atreides", "Giedi"], 100);
+  adopt(db, BARONY, ["Atreides", "Giedi", "Barony"], 100);
+  setTitle(db, ["Atreides", "Giedi"], "Harkonnen homeworld", 100);
+  recordActive(db, seen(GIEDI, AGENT_B), 150);
+  recordActive(db, seen(BARONY, AGENT_C), 150);
+  // The session of AGENT_A ran in "Giedi" before it was adopted into "Arrakis", and brought its past along.
+  adopt(db, QUOTAS, ["Atreides", "Giedi"], 100);
+  recordActive(db, seen(QUOTAS, AGENT_A), 120);
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 130);
+  recordActive(db, seen(QUOTAS, AGENT_A), 150);
+  setTitle(db, ["Atreides", "Arrakis"], "Spice quotas", 150);
+  release(db, GIEDI, 160);
+  release(db, BARONY, 160);
+}
+const agentIds = (db: Database) =>
+  db
+    .query<{ agentId: string }, []>("SELECT agent_id AS agentId FROM agent_sessions ORDER BY agent_id")
+    .all()
+    .map((row) => row.agentId);
+
+describe("Scenario: An archived context in the way is cleared when that is asked for", () => {
+  const db = freshStore();
+  arrakisBesideArchivedGiedi(db);
+  const before = {
+    arrakis: contextRow(db, "Arrakis")!,
+    giedi: contextRow(db, "Giedi")!,
+    barony: contextRow(db, "Barony")!,
+    history: history(db, ["Atreides", "Arrakis"])!,
+    rows: dump(db),
+  };
+  const refused = renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: true });
+
+  test("the store was seeded as the scenario says", () => {
+    expect((before.rows.agent_sessions as { agent_id: string }[]).map((row) => row.agent_id)).toEqual([
+      AGENT_A,
+      AGENT_B,
+      AGENT_C,
+    ]);
+    expect(before.history.map((entry) => entry.agentId)).toEqual([AGENT_A]);
+  });
+
+  test("it returns null", () => {
+    expect(refused).toBeNull();
+  });
+
+  test('"Atreides / Giedi" is the context that was "Arrakis", with its id, title and member', () => {
+    expect(contextRows(db)).toEqual([
+      contextRow(db, "Atreides")!,
+      { ...before.arrakis, contextKey: "Giedi", recordedAt: 200 },
+    ]);
+    expect(rendered(db)).toBe(["Atreides", "  Giedi — Spice quotas", "    - 11111111", ""].join("\n"));
+    expect(dump(db).members).toEqual(before.rows.members);
+  });
+
+  test('the old "Giedi", "Barony" and their context history are gone, and the history of the renamed context stays', () => {
+    const ids = contextRows(db).map((row) => row.id);
+    expect(ids).not.toContain(before.giedi.id);
+    expect(ids).not.toContain(before.barony.id);
+    expect(dump(db).context_history).toEqual(
+      (before.rows.context_history as { context_id: number }[]).filter((row) => row.context_id === before.arrakis.id),
+    );
+    // The cleared "Giedi" was a past context of the agent session, and is none now.
+    expect(before.history.map((entry) => entry.pastContexts)).toEqual([[["Atreides", "Giedi"]]]);
+    expect(history(db, ["Atreides", "Giedi"])).toEqual(
+      before.history.map((entry) => ({ ...entry, context: ["Atreides", "Giedi"], pastContexts: [] })),
+    );
+  });
+
+  test("the agent sessions recorded nowhere else are gone, and the one also recorded in the renamed context stays", () => {
+    expect(agentIds(db)).toEqual([AGENT_A]);
+  });
+});
+
+describe("Scenario: An archived context in the way is refused when it is not asked for", () => {
+  const db = freshStore();
+  arrakisBesideArchivedGiedi(db);
+  remember(db, { scope: ["Atreides", "Arrakis"] });
+  const before = { rows: dump(db), picker: pickerRows(db) };
+  const refusal = {
+    refused: "taken-archived",
+    message: '"Atreides / Giedi" already exists, archived; --replace-archived clears it',
+  } as const;
+
+  test('it returns the refusal "taken-archived" with a message that names --replace-archived', () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200)).toEqual(refusal);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, {})).toEqual(refusal);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: false })).toEqual(refusal);
+  });
+
+  test("no row has changed", () => {
+    expect(dump(db)).toEqual(before.rows);
+    expect(pickerRows(db)).toEqual(before.picker);
+  });
+});
+
+describe("Scenario: A context in the way that is shown is refused whatever is asked", () => {
+  const db = freshStore();
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+  // "Caladan" has no member row of its own: the one inside it is what makes it shown.
+  adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
+  adopt(db, CASTLE, ["Atreides", "Caladan", "Castle"], 100);
+  release(db, CALADAN, 100);
+  const before = dump(db);
+  const refusal = { refused: "taken", message: '"Atreides / Caladan" already exists' } as const;
+
+  test('it returns the refusal "taken", with replaceArchived and without', () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Caladan", 200, { replaceArchived: true })).toEqual(refusal);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Caladan", 200)).toEqual(refusal);
+  });
+
+  test("no row has changed", () => {
+    expect(dump(db)).toEqual(before);
+  });
+});
+
+describe("replaceArchived with nothing to clear", () => {
+  test("with nothing in the way, the rename is a plain rename", () => {
+    const db = freshStore();
+    adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+    adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
+    const before = dump(db);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200, { replaceArchived: true })).toBeNull();
+    expect(rendered(db)).toBe(
+      ["Atreides", "  Caladan", "    - 44444444", "  Dune", "    - 11111111", ""].join("\n"),
+    );
+    expect(dump(db).members).toEqual(before.members);
+  });
+
+  test("a rename to the context key the context has clears nothing, also for an archived context", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    const before = dump(db);
+    expect(renameContext(db, ["Atreides", "Giedi"], "Giedi", 200, { replaceArchived: true })).toBeNull();
+    expect(dump(db)).toEqual(before);
+  });
+
+  test("a missing context is still missing", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    const before = dump(db);
+    expect(renameContext(db, ["Atreides", "Kaitain"], "Giedi", 200, { replaceArchived: true })).toEqual({
+      refused: "missing",
+      message: 'no context "Atreides / Kaitain"',
+    });
+    expect(dump(db)).toEqual(before);
+  });
+});
+
+describe("the clear and the rename are saved together", () => {
+  test("a transaction around the rename that fails leaves the archived context in place", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    remember(db, { scope: ["Atreides", "Giedi", "Barony"] });
+    const before = { rows: dump(db), picker: pickerRows(db) };
+    expect(() =>
+      db.transaction(() => {
+        expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: true })).toBeNull();
+        throw new Error("spice blow");
+      })(),
+    ).toThrow("spice blow");
+    expect(dump(db)).toEqual(before.rows);
+    expect(pickerRows(db)).toEqual(before.picker);
+  });
+
+  test("a remembered scope that named the cleared context is left as it is, and now names the renamed one", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    remember(db, { scope: ["Atreides", "Giedi"] });
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: true })).toBeNull();
+    expect(readRemembered(db).scope).toEqual(["Atreides", "Giedi"]);
+  });
+
+  test("a remembered scope at the renamed context is rewritten as in a plain rename", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    remember(db, { scope: ["Atreides", "Arrakis"] });
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: true })).toBeNull();
+    expect(readRemembered(db).scope).toEqual(["Atreides", "Giedi"]);
+  });
+});
+
 describe("Scenario: A rename to the context key the context has writes nothing", () => {
   const db = freshStore();
   adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
@@ -197,8 +389,6 @@ describe("Scenario: A rename to the context key the context has writes nothing",
 });
 
 /** The rows of the picker table as they are stored. */
-const pickerRows = (db: Database) => db.query("SELECT key, value FROM picker ORDER BY key").all();
-
 describe("Scenario: A remembered scope at or inside the renamed context is rewritten", () => {
   const store = () => {
     const db = freshStore();

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type HistoryEntry, historyEntries } from "../src/contexts";
 import { openStore } from "../src/store";
-import { adopt, clearArchived, clearContexts, readContexts, release, setTitle } from "../src/store/contexts";
+import { adopt, clearArchived, clearContexts, inTheWay, readContexts, release, setTitle } from "../src/store/contexts";
 import { type AgentSessionSeen, readHistory, recordActive } from "../src/store/history";
 import { cli, type Cli, ENTRY, hasTmux, isolatedEnv, type Server, startServer } from "./helpers/e2e";
 
@@ -193,6 +193,60 @@ describe("clearContexts", () => {
       });
       expect(dump(db)).toEqual(before);
     });
+  });
+});
+
+describe("inTheWay", () => {
+  const db = freshStore();
+  spiceQuotasReleased(db);
+  // "Caladan" has no member row of its own: the one in "Castle" inside it is what makes it shown.
+  adopt(db, ARRAKIS, ["Atreides", "Caladan", "Castle"], 400);
+  adopt(db, QUOTAS, ["Harkonnen"], 400);
+  const before = dump(db);
+  const keys = (way: ReturnType<typeof inTheWay>) =>
+    "rows" in way ? way.rows.toSorted((a, b) => a.depth - b.depth).map((row) => [row.depth, row.contextKey]) : null;
+
+  test("no context at the parent with the context key is nothing in the way", () => {
+    expect(inTheWay(db, ["Atreides"], "Giedi")).toEqual({ is: "nothing" });
+    expect(inTheWay(db, [], "Arrakis")).toEqual({ is: "nothing" });
+    // A context key is compared exactly.
+    expect(inTheWay(db, ["Atreides"], "arrakis")).toEqual({ is: "nothing" });
+  });
+
+  test("a parent that does not exist has nothing in the way", () => {
+    expect(inTheWay(db, ["Corrino"], "Arrakis")).toEqual({ is: "nothing" });
+    expect(inTheWay(db, ["Atreides", "Giedi"], "Arrakis")).toEqual({ is: "nothing" });
+  });
+
+  test("a context with no member row in it or inside it is archived, with its rows and those inside it", () => {
+    const way = inTheWay(db, ["Atreides"], "Arrakis");
+    expect(way).toMatchObject({ is: "archived", id: expect.any(Number) });
+    expect(keys(way)).toEqual([
+      [0, "Arrakis"],
+      [1, "Spice quotas"],
+    ]);
+    expect(inTheWay(db, ["Atreides", "Arrakis"], "Spice quotas")).toMatchObject({ is: "archived" });
+  });
+
+  test("a context with a member row only in a context inside it is shown", () => {
+    const way = inTheWay(db, ["Atreides"], "Caladan");
+    expect(way.is).toBe("shown");
+    expect(keys(way)).toEqual([
+      [0, "Caladan"],
+      [1, "Castle"],
+    ]);
+  });
+
+  test("the top level is the empty parent, and a context with a member row of its own is shown", () => {
+    expect(inTheWay(db, [], "Harkonnen")).toMatchObject({ is: "shown" });
+    expect(inTheWay(db, [], "Atreides").is).toBe("shown");
+  });
+
+  test("its id is the context's, and asking changes nothing", () => {
+    const way = inTheWay(db, ["Atreides"], "Arrakis");
+    const row = readContexts(db).contexts.find((context) => context.contextKey === "Arrakis")!;
+    expect("id" in way && way.id).toBe(row.id);
+    expect(dump(db)).toEqual(before);
   });
 });
 
