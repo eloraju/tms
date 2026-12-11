@@ -1,7 +1,8 @@
 /**
  * What `tms context adopt` and `tms context release` do to a session, for callers that must not
- * end the process: nothing here prints or exits. A problem the user must hear of is thrown as
- * `Refused`, and the caller says it in its own way.
+ * end the process: nothing here prints or exits. What the commands refuse with a message is thrown
+ * as `Refused`, and the caller says it in its own way. Every other error, such as one of tmux while
+ * the session is read, propagates as it is, as it does from the commands.
  */
 import { existsSync } from "node:fs";
 import type { Database } from "bun:sqlite";
@@ -69,6 +70,7 @@ export async function usingStore<T>(
  * Makes the session a member of the context at `contextKeys`, creating the missing levels and the
  * store. The session is given its session id first, and the agent sessions running in it now are
  * recorded too; `shells` are the foreground commands that mean a pane's agent session has ended.
+ * `contextKeys` are taken as given: the caller checks them, as `parsePath` does for the command.
  */
 export async function adoptSession(
   session: SessionRef,
