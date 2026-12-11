@@ -8,6 +8,7 @@ import {
   type HistoryRow,
   type MemberRow,
   parseTitle,
+  parseContextKey,
   parsePath,
   renderHistory,
   renderTree,
@@ -236,6 +237,43 @@ describe("parsePath", () => {
     const problem = "problem" in parsed ? parsed.problem : "";
     expect(problem).toBe('invalid path "Arra\\u{202e}kis / \\u{200b}": context key 1 contains a control or invisible character');
     expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(problem)).toBe(false);
+  });
+});
+
+describe("Scenario: One context key is parsed with the rules of a path's levels", () => {
+  test("the text is trimmed, and spaces inside it are kept", () => {
+    expect(parseContextKey(" Dune ")).toEqual({ contextKey: "Dune" });
+    expect(parseContextKey("Spice  quotas")).toEqual({ contextKey: "Spice  quotas" });
+    expect(parseContextKey("-x")).toEqual({ contextKey: "-x" });
+    expect(parseContextKey("a--b")).toEqual({ contextKey: "a--b" });
+  });
+
+  test('an empty text, one with "/", one that starts with "--" and one with a control character are problems', () => {
+    expect(parseContextKey("")).toEqual({ problem: 'invalid context key "": it is empty' });
+    expect(parseContextKey(" \t ")).toEqual({ problem: 'invalid context key " \\u{9} ": it is empty' });
+    expect(parseContextKey("A / B")).toEqual({ problem: 'invalid context key "A / B": it contains "/"' });
+    expect(parseContextKey("/")).toEqual({ problem: 'invalid context key "/": it contains "/"' });
+    expect(parseContextKey("--top")).toEqual({ problem: 'invalid context key "--top": it starts with "--"' });
+    expect(parseContextKey(" --json")).toEqual({ problem: 'invalid context key " --json": it starts with "--"' });
+    expect(parseContextKey("Du\nne")).toEqual({
+      problem: 'invalid context key "Du\\u{a}ne": it contains a control or invisible character',
+    });
+  });
+
+  test("so is a C1 control, a separator, a direction mark or override, or a zero-width character, and the message escapes it", () => {
+    const invisible = ["\u0085", "\u2028", "\u2029", "\u202e", "\u2067", "\u200b", "\u200e", "\u200f", "\u061c", "\ufeff"];
+    for (const bad of invisible) {
+      const parsed = parseContextKey(`Du${bad}ne`);
+      const problem = "problem" in parsed ? parsed.problem : "";
+      expect({ bad, problem }).toEqual({ bad, problem: expect.stringMatching(/^invalid context key "Du\\u\{[0-9a-f]+\}ne": /) });
+      expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(problem)).toBe(false);
+    }
+  });
+
+  test("it refuses what parsePath refuses in a level, and accepts what it accepts", () => {
+    for (const text of ["Dune", " Dune ", "", "  ", "--top", "-x", "Du\u200bne", "Spice quotas"]) {
+      expect({ text, ok: "contextKey" in parseContextKey(text) }).toEqual({ text, ok: "contextKeys" in parsePath(text) });
+    }
   });
 });
 

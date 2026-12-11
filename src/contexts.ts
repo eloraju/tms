@@ -314,6 +314,32 @@ export function parseTitle(text: string): { title: string | null } | { problem: 
 }
 
 /**
+ * Why `text`, trimmed, cannot be a context key, or null when it can: it is empty, contains `/`,
+ * starts with `--`, or holds an unprintable character. The one place these rules are written.
+ */
+function contextKeyProblem(contextKey: string): string | null {
+  if (contextKey === "") return "is empty";
+  if (contextKey.includes("/")) return 'contains "/"';
+  // A context key such as "--top" would read as a flag, and no command could address it.
+  if (contextKey.startsWith("--")) return 'starts with "--"';
+  if (UNPRINTABLE.test(contextKey)) return "contains a control or invisible character";
+  return null;
+}
+
+/**
+ * One context key as typed, trimmed. It follows the rules of each level of a path (see
+ * `parsePath`), and is never read as a path: a text with `/` in it is a problem, not two levels.
+ * The text in the message has its unprintable characters escaped, so the message itself prints as
+ * one plain line.
+ */
+export function parseContextKey(text: string): { contextKey: string } | { problem: string } {
+  const contextKey = text.trim();
+  const why = contextKeyProblem(contextKey);
+  if (why) return { problem: `invalid context key "${escapeUnprintable(text)}": it ${why}` };
+  return { contextKey };
+}
+
+/**
  * A context path as typed: context keys separated by `/`, each trimmed, so `Atreides / Arrakis` and
  * `Atreides/Arrakis` are the same path. A context key cannot contain `/` or start with `--`. An empty
  * context key, a path with none, or an unprintable character in one is a problem. The path in the message has its
@@ -324,10 +350,8 @@ export function parsePath(text: string): { contextKeys: string[] } | { problem: 
   if (text.trim() === "") return invalid("no context keys");
   const contextKeys = text.split("/").map((contextKey) => contextKey.trim());
   for (const [i, contextKey] of contextKeys.entries()) {
-    if (contextKey === "") return invalid(`context key ${i + 1} is empty`);
-    // A context key such as "--top" would read as a flag, and no command could address it.
-    if (contextKey.startsWith("--")) return invalid(`context key ${i + 1} starts with "--"`);
-    if (UNPRINTABLE.test(contextKey)) return invalid(`context key ${i + 1} contains a control or invisible character`);
+    const why = contextKeyProblem(contextKey);
+    if (why) return invalid(`context key ${i + 1} ${why}`);
   }
   return { contextKeys };
 }
