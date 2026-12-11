@@ -28,6 +28,7 @@ const CALADAN = "44444444-4444-4444-8444-444444444444";
 const GIEDI = "55555555-5555-4555-8555-555555555555";
 const AGENT_A = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const AGENT_B = "8d0f7780-8536-41ef-a55c-f18ad2a01bf8";
+const AGENT_C = "9e1a8891-9647-42f0-b66d-a29be3b12c09";
 
 const seen = (tmsId: string, agentId: string): AgentSessionSeen => ({
   agentId,
@@ -179,7 +180,6 @@ describe("Scenario: The store refuses a context key that is taken, and a context
   });
 });
 
-const AGENT_C = "9e1a8891-9647-42f0-b66d-a29be3b12c09";
 const BARONY = "66666666-6666-4666-8666-666666666666";
 const CASTLE = "77777777-7777-4777-8777-777777777777";
 
@@ -506,7 +506,7 @@ describe.skipIf(!hasTmux)("tms context rename", () => {
 
   beforeAll(() => {
     server = startServer("context-rename");
-    for (const name of ["impl-quotas", "review-quotas", "impl-sietch", "impl-caladan"]) {
+    for (const name of ["impl-quotas", "review-quotas", "impl-sietch", "impl-caladan", "impl-giedi"]) {
       server.tmux("new-session", "-d", "-s", name);
     }
   });
@@ -577,6 +577,145 @@ describe.skipIf(!hasTmux)("tms context rename", () => {
     });
   });
 
+  /** "Atreides / Giedi", archived: `agentId` ran in a session that was a member and was then released. */
+  async function archivedGiedi(tms: Cli, agentId: string) {
+    await ok(tms("context", "adopt", "Atreides / Giedi", "--session", "impl-giedi"));
+    await ok(from("impl-giedi", tms).withStdin(payload(agentId), "agent", "start"));
+    await ok(tms("context", "release", "--session", "impl-giedi"));
+  }
+  const GIEDI_REFUSED = {
+    exitCode: 1,
+    stdout: "",
+    stderr: 'tms: "Atreides / Giedi" already exists, archived; --replace-archived clears it\n',
+  };
+
+  describe("Scenario: The new context key is taken", () => {
+    let tms: Cli;
+    let before: { list: string; history: string };
+    beforeAll(async () => {
+      tms = await arrakis();
+      await ok(tms("context", "adopt", "Atreides / Caladan", "--session", "impl-caladan"));
+      await archivedGiedi(tms, AGENT_C);
+      before = { list: await listed(tms), history: (await tms("context", "history", "Atreides / Arrakis")).stdout };
+    });
+
+    test('"Atreides" holds "Arrakis", a "Caladan" that is shown and an archived "Giedi" with context history', async () => {
+      expect(before.list).toBe(
+        [
+          "Atreides",
+          "  Arrakis — Spice quotas",
+          "    - impl-quotas",
+          "    - review-quotas",
+          "    Sietch",
+          "      - impl-sietch",
+          "  Caladan",
+          "    - impl-caladan",
+          "  Giedi (archived)",
+          "",
+        ].join("\n"),
+      );
+      expect(before.history).toContain(AGENT_A);
+      expect(before.history).toContain(AGENT_B);
+      expect(before.history).not.toContain(AGENT_C);
+      expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT_C);
+    });
+
+    test('a rename to "Caladan" is refused, also with --replace-archived', async () => {
+      const refused = { exitCode: 1, stdout: "", stderr: 'tms: "Atreides / Caladan" already exists\n' };
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Caladan")).toEqual(refused);
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Caladan", "--replace-archived")).toEqual(refused);
+      expect(await listed(tms)).toBe(before.list);
+    });
+
+    test('a rename to "Giedi" is refused, and the archived "Giedi" keeps its context history', async () => {
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Giedi")).toEqual(GIEDI_REFUSED);
+      expect(await listed(tms)).toBe(before.list);
+      expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT_C);
+    });
+
+    test('with --replace-archived it is renamed and the archived "Giedi" is cleared', async () => {
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Giedi", "--replace-archived")).toEqual({
+        exitCode: 0,
+        stdout: "",
+        stderr: "",
+      });
+      expect(await listed(tms)).toBe(
+        [
+          "Atreides",
+          "  Caladan",
+          "    - impl-caladan",
+          "  Giedi — Spice quotas",
+          "    - impl-quotas",
+          "    - review-quotas",
+          "    Sietch",
+          "      - impl-sietch",
+          "",
+        ].join("\n"),
+      );
+      // The history of the renamed context under its new path, and none of the cleared one.
+      const after = await tms("context", "history", "Atreides / Giedi");
+      expect(after.exitCode).toBe(0);
+      expect(after.stdout).toBe(before.history.replaceAll("Atreides / Arrakis", "Atreides / Giedi"));
+      expect(after.stdout).not.toContain(AGENT_C);
+      expect(await tms("context", "history", "Atreides / Arrakis")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: no context "Atreides / Arrakis"\n',
+      });
+    });
+  });
+
+  describe("Scenario: The command takes the flag and no other", () => {
+    test("without the flag it exits 1 and stderr names --replace-archived", async () => {
+      const tms = cli(server);
+      await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      await archivedGiedi(tms, AGENT_C);
+      const before = await listed(tms);
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Giedi")).toEqual(GIEDI_REFUSED);
+      expect(await listed(tms)).toBe(before);
+    });
+
+    test("with the flag before the path and no store, it exits 1 naming the path, and creates no store", async () => {
+      const fresh = cli(server);
+      const missing = { exitCode: 1, stdout: "", stderr: 'tms: no context "Atreides / Arrakis"\n' };
+      expect(await fresh("context", "rename", "--replace-archived", "Atreides / Arrakis", "Giedi")).toEqual(missing);
+      expect(await fresh("context", "rename", "Atreides / Arrakis", "Giedi", "--replace-archived")).toEqual(missing);
+      expect(existsSync(storeOf(fresh.stateHome))).toBe(false);
+    });
+
+    test("with the flag and --json it prints the usage, which names the flag, and exits 2", async () => {
+      const tms = cli(server);
+      await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      await archivedGiedi(tms, AGENT_C);
+      const before = await listed(tms);
+      const ran = await tms("context", "rename", "Atreides / Arrakis", "Giedi", "--replace-archived", "--json");
+      expect({ exitCode: ran.exitCode, stdout: ran.stdout }).toEqual({ exitCode: 2, stdout: "" });
+      expect(ran.stderr).toContain('tms context rename "<path>" "<new context key>" [--replace-archived]');
+      expect(await listed(tms)).toBe(before);
+    });
+
+    test("the flag may stand anywhere after rename, and given twice it is still one flag", async () => {
+      for (const args of [
+        ["--replace-archived", "Atreides / Arrakis", "Giedi"],
+        ["Atreides / Arrakis", "--replace-archived", "Giedi"],
+        ["--replace-archived", "Atreides / Arrakis", "Giedi", "--replace-archived"],
+      ]) {
+        const tms = cli(server);
+        await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+        await archivedGiedi(tms, AGENT_C);
+        expect({ args, ...(await tms("context", "rename", ...args)) }).toEqual({ args, exitCode: 0, stdout: "", stderr: "" });
+        expect(await listed(tms)).toBe(["Atreides", "  Giedi", "    - impl-quotas", ""].join("\n"));
+      }
+    });
+
+    test("with the flag and nothing in the way, it is a plain rename", async () => {
+      const tms = cli(server);
+      await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      await ok(tms("context", "rename", "Atreides / Arrakis", "Dune", "--replace-archived"));
+      expect(await listed(tms)).toBe(["Atreides", "  Dune", "    - impl-quotas", ""].join("\n"));
+    });
+  });
+
   describe("Scenario: I rename a context to the context key it has", () => {
     test("it exits 0, prints nothing, and the list is as it was", async () => {
       const tms = await arrakis();
@@ -603,7 +742,7 @@ describe.skipIf(!hasTmux)("tms context rename", () => {
       await ok(tms("context", "adopt", "Atreides / Caladan", "--session", "impl-caladan"));
     });
 
-    test("with one argument, with three, with --json, --session or --replace-archived, it prints the usage and exits 2", async () => {
+    test("with one argument, with three, with --json, --session or a flag it does not take, it prints the usage and exits 2", async () => {
       const fresh = cli(server);
       const before = await listed(tms);
       for (const args of [
@@ -614,9 +753,15 @@ describe.skipIf(!hasTmux)("tms context rename", () => {
         ["Atreides / Arrakis", "--json"],
         ["Atreides / Arrakis", "Dune", "--session", "impl-quotas"],
         ["Atreides / Arrakis", "Dune", "--session"],
-        ["Atreides / Arrakis", "Dune", "--replace-archived"],
-        ["--replace-archived", "Atreides / Arrakis", "Dune"],
         ["Atreides / Arrakis", "Dune", "--top"],
+        ["Atreides / Arrakis", "Dune", "--replace-archived", "--json"],
+        ["--json", "--replace-archived", "Atreides / Arrakis", "Dune"],
+        ["Atreides / Arrakis", "Dune", "--replace-archived", "--session", "impl-quotas"],
+        ["Atreides / Arrakis", "Dune", "--replace-archived", "--top"],
+        ["Atreides / Arrakis", "Dune", "--replace-archived=yes"],
+        ["Atreides / Arrakis", "Dune", "--replace"],
+        ["Atreides / Arrakis", "--replace-archived"],
+        ["Atreides / Arrakis", "Dune", "Kaitain", "--replace-archived"],
       ]) {
         for (const run of [tms, fresh]) {
           const ran = await run("context", "rename", ...args);
