@@ -1534,6 +1534,72 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
   }, 30_000);
 });
 
+/** A change of context key from the command line, between two pickers that share a kept state home. */
+describe.skipIf(!hasTmux)("the remembered scope follows a renamed context", () => {
+  const kept = mkdtempSync(join(tmpdir(), "tms-picker-scope-renamed-"));
+  const env = { XDG_STATE_HOME: join(kept, "state"), TMS_CONFIG_PATH: join(kept, "config.json") };
+  const server = startServer("tms-picker-scope-renamed");
+  const tms = cli(server, { env });
+  const pickers: Picker[] = [];
+  const members = [
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["stilgar", "Atreides / Arrakis / Sietch"],
+    ["caladan-docs", "Atreides / Caladan"],
+  ] as const;
+  const open = async (row: string) => {
+    const p = picker(tms, server, { session: "giedi", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows(row, 5000)).toBe(true);
+    return p;
+  };
+  /** The session pane's top border, whose title is the view's. */
+  const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  const rememberedScope = () => {
+    const db = openStore({ XDG_STATE_HOME: env.XDG_STATE_HOME });
+    try {
+      return readRemembered(db).scope;
+    } finally {
+      db.close();
+    }
+  };
+
+  beforeAll(async () => {
+    await Bun.write(env.TMS_CONFIG_PATH, "{}\n");
+    for (const name of [...members.map(([name]) => name), "giedi"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+    rmSync(kept, { recursive: true, force: true });
+  });
+
+  test("Scenario: The scope follows a renamed context", async () => {
+    // Narrowed to "Atreides / Arrakis / Sietch", one level at a time, and the picker closed.
+    const first = await open("▸ Atreides (3)");
+    for (const heading of ["▸ Atreides (3)", "▸ Arrakis (2)", "▸ Sietch (1)"]) {
+      await goTo(first, heading);
+      first.press("L");
+      expect(await until(() => !labels(first).includes(heading))).toBe(true);
+    }
+    expect(await until(() => title(first) === "Atreides / Arrakis / Sietch")).toBe(true);
+    expect(await until(() => rememberedScope().join("/") === "Atreides/Arrakis/Sietch")).toBe(true);
+    first.close();
+
+    expect((await tms("context", "rename", "Atreides / Arrakis", "Dune")).exitCode).toBe(0);
+    expect(rememberedScope()).toEqual(["Atreides", "Dune", "Sietch"]);
+
+    // The next picker opens in the same context under its new path, not on the context above.
+    const again = await open("stilgar");
+    expect(await until(() => title(again) === "Atreides / Dune / Sietch")).toBe(true);
+    expect(labels(again)).toEqual(["stilgar"]);
+    again.close();
+    expect(rememberedScope()).toEqual(["Atreides", "Dune", "Sietch"]);
+  }, 30_000);
+});
+
 /** A query in a narrowed view: a server of its own, narrowed to "Atreides" through the store. */
 describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
   const searched = startServer("tms-picker-scope-search");
