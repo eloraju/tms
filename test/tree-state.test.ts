@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
-import { initialTree, renameInTree } from "../src/tree-state";
+import { afterMove, initialTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({
@@ -81,5 +81,21 @@ describe("tree state", () => {
     expect(after.expanded).toBe(state.expanded);
 
     expect(renameInTree(state, "scratch", "scratch-v2")).toBe(state);
+  });
+
+  test("Scenario: The way to the destination is unfolded and the cursor is on the session", () => {
+    const state = { expanded: new Set([groupId(["Atreides"])]), cursorId: sessionId("impl-quotas") };
+    const after = afterMove(state, ["Harkonnen", "Giedi"], "impl-quotas");
+    expect([...after.expanded]).toEqual([groupId(["Atreides"]), groupId(["Harkonnen"]), groupId(["Harkonnen", "Giedi"])]);
+    expect(after.cursorId).toBe(sessionId("impl-quotas"));
+    // The state given is left as it was.
+    expect([...state.expanded]).toEqual([groupId(["Atreides"])]);
+  });
+
+  test("a move to no context unfolds nothing, and the cursor goes to the session from wherever it was", () => {
+    const state = { expanded: new Set([groupId(["Atreides"])]), cursorId: groupId(["Atreides"]) };
+    const after = afterMove(state, [], "scratch");
+    expect([...after.expanded]).toEqual([groupId(["Atreides"])]);
+    expect(after.cursorId).toBe(sessionId("scratch"));
   });
 });
