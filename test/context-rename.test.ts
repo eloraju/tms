@@ -62,6 +62,7 @@ const contextRows = (db: Database) =>
     .all();
 const contextRow = (db: Database, contextKey: string) => contextRows(db).find((row) => row.contextKey === contextKey);
 const history = (db: Database, path: string[]) => historyEntries(readContexts(db).contexts, readHistory(db), path);
+/** The rows of the picker table as they are stored. */
 const pickerRows = (db: Database) => db.query("SELECT key, value FROM picker ORDER BY key").all();
 
 describe("Scenario: The store changes a context key and nothing else", () => {
@@ -338,7 +339,26 @@ describe("replaceArchived with nothing to clear", () => {
 });
 
 describe("the clear and the rename are saved together", () => {
-  test("a transaction around the rename that fails leaves the archived context in place", () => {
+  test("a failure inside the rename, after the removal, leaves the archived context in place", () => {
+    const db = freshStore();
+    arrakisBesideArchivedGiedi(db);
+    remember(db, { scope: ["Atreides", "Arrakis"] });
+    const before = { rows: dump(db), picker: pickerRows(db) };
+    // The update of the context key fails, and it runs only once the archived context is removed.
+    db.run(
+      `CREATE TEMP TRIGGER spice_blow BEFORE UPDATE OF context_key ON contexts
+       WHEN (SELECT count(*) FROM contexts WHERE context_key = 'Barony') = 0
+       BEGIN SELECT RAISE(ABORT, 'spice blow'); END`,
+    );
+    expect(() => renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200, { replaceArchived: true })).toThrow(
+      "spice blow",
+    );
+    db.run("DROP TRIGGER spice_blow");
+    expect(dump(db)).toEqual(before.rows);
+    expect(pickerRows(db)).toEqual(before.picker);
+  });
+
+  test("a transaction around the rename that fails undoes the clear and the rename", () => {
     const db = freshStore();
     arrakisBesideArchivedGiedi(db);
     remember(db, { scope: ["Atreides", "Giedi", "Barony"] });
@@ -388,7 +408,6 @@ describe("Scenario: A rename to the context key the context has writes nothing",
   });
 });
 
-/** The rows of the picker table as they are stored. */
 describe("Scenario: A remembered scope at or inside the renamed context is rewritten", () => {
   const store = () => {
     const db = freshStore();
