@@ -27,10 +27,12 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
   tms context move "<path>" (--under "<path>" | --top)
                               put the context, with its members and inner contexts, inside
                               another, or at the top level; missing levels are created
-  tms context rename "<path>" "<new context key>"
+  tms context rename "<path>" "<new context key>" [--replace-archived]
                               give the context at the path another context key; its members, its
                               inner contexts, its title and its context history stay. Refused
-                              when a context beside it has that context key
+                              when a context beside it has that context key. With
+                              --replace-archived, an archived context that has it is cleared
+                              first, with the contexts inside it and their context history
   tms context release [--session <name>]
                               take the session out of its context, back to no context (the
                               default is the caller's session); one in no context is not an error
@@ -46,8 +48,9 @@ export async function context(args: string[]): Promise<boolean> {
   // title takes no flags, so it reads its arguments before the shared parsing: a text such as
   // "--json" or "--session=x" is a title like any other.
   if (args[0] === "title") return title(args.slice(1));
-  // Only move takes --under and --top, and it reads them itself. No path may start with "--", so
-  // to adopt they are refused as paths, and to release and list as extra arguments.
+  // Only move takes --under and --top, and only rename --replace-archived, and each reads its own.
+  // No path may start with "--", so to adopt they are refused as paths, and to release and list as
+  // extra arguments.
   const { values, flags, positional } = parseArgs(args, ["session"], ["json"], { unknown: "keep" });
   const [command, ...rest] = positional;
   // parseArgs reads an empty value as not given; here that would quietly mean the caller's session.
@@ -136,17 +139,22 @@ export async function context(args: string[]): Promise<boolean> {
       return true;
     }
     case "rename": {
-      // An unknown flag, such as --replace-archived, was kept as an argument, so it is one too many.
-      if (rest.length !== 2 || values.session !== undefined || flags.json) return false;
+      // Only rename takes --replace-archived, and it reads it itself, as move does --under. It may
+      // stand anywhere after "rename", and given twice it is still one flag.
+      const rename = parseArgs(args, ["session"], ["json", "replace-archived"], { unknown: "keep" });
+      const [, ...renameRest] = rename.positional;
+      // Any other flag was kept as an argument, so it is one too many.
+      if (renameRest.length !== 2 || values.session !== undefined || flags.json) return false;
       // Both are checked before the store is opened, so a refusal changes nothing.
-      const parsed = parsePath(rest[0]!);
+      const parsed = parsePath(renameRest[0]!);
       if ("problem" in parsed) fail(parsed.problem);
-      const key = parseContextKey(rest[1]!);
+      const key = parseContextKey(renameRest[1]!);
       if ("problem" in key) fail(key.problem);
+      const options = { replaceArchived: rename.flags["replace-archived"] };
       const { renameContext } = await import("../../store/contexts");
       // Refused inside withStore, so the ended members it dropped are kept too.
       const { result } = await withStore({ create: false }, (db) => {
-        const refused = renameContext(db, parsed.contextKeys, key.contextKey, Date.now());
+        const refused = renameContext(db, parsed.contextKeys, key.contextKey, Date.now(), options);
         if (refused) refuse(refused.message);
         return true;
       });
