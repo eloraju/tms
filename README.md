@@ -20,7 +20,7 @@ See `PLAN.md` for the original behaviour spec.
 | keys | action |
 | --- | --- |
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
-| `enter` | switch to the session, or fold a heading |
+| `enter` | switch to the session, or fold a heading; in the destination step, move the session to the row under the cursor |
 | `/` | search either view; in the sessions view, `enter` with no match creates a session named after the query |
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | the next sort order, in the sessions view only |
@@ -156,12 +156,14 @@ cursor on the top-level heading that held the scope. None of the three folds or 
 They do nothing in the sessions view, which always lists every session, nor while there is a query,
 also one left in place after `esc` closed the input: in the input they are typed into the query.
 They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
-and `0` at everything. Nothing else moves the scope but following a match out of it (below). A
+and `0` at everything. Nothing else moves the scope but following a match out of it (below) and
+moving a session out of it (see "Moving a session"). A
 session created while the view is narrowed is in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
 
-The scope is remembered, in the store, until a scope key or a match followed out of it moves it: the picker opens in
+The scope is remembered, in the store, until a scope key, a match followed out of it or a session
+moved out of it moves it: the picker opens in
 the scope it was left in, after closing it, restarting tmux or restarting the machine, whatever
 session it is opened from. It does not follow the session you are in. If the session you are in is
 inside the scope, the headings above it are unfolded and the cursor is on it; if it is outside the
@@ -232,10 +234,22 @@ context`. The title of the pane says which session is moved, as in `move impl-qu
 when it is shown, stays on that session. The cursor starts on where the session is: on the heading
 of the context it is a member of, or on `no context` for a session in none.
 
-The keys that move the cursor move it over these rows. `esc` goes back to the contexts view as it
-was, with its scope, folds, query and cursor, and `q` and `^c` close the picker. No other key does
-anything in the step. `m` does nothing on a heading, nor in the sessions view, which has no
-headings to show where a session is.
+The keys that move the cursor move it over these rows. `enter` moves the session into the context
+under the cursor, as `tms context adopt` does, or out of its context for `no context`, as `tms
+context release` does. A session that is already where the cursor is stays as it is. `esc` goes back
+to the contexts view as it was, with its scope, folds, query and cursor, and `q` and `^c` close the
+picker. No other key does anything in the step. `m` does nothing on a heading, nor in the sessions
+view, which has no headings to show where a session is.
+
+After the move the picker is back in the contexts view, with the cursor on the session in its new
+place. The headings on the way to the destination are unfolded, and those that were unfolded stay
+so. A query left in the view is cleared. When the destination is outside the scope, the scope is
+reset to everything, and that is remembered like a scope key's change; `no context` is outside
+every narrowed scope. A move inside the scope keeps it. When the move takes the last member out of
+the context of the scope, that context is archived and the view moves up as it does when a context
+goes. The scope is then reset only when the destination is outside the context the view moved up
+to; when it is inside, what is remembered is left as it was. A move that fails changes nothing: the picker is back in the
+contexts view as it was before `m`, with the reason in the footer.
 
 ### New sessions
 
