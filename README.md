@@ -376,6 +376,7 @@ tms context title "Atreides / Arrakis / Spice quotas" "Quota rules for the harve
 tms context release --session scratch                           # take a session out of its context
 tms context move "Spice quotas" --under "Atreides / Arrakis"    # put a context inside another
 tms context move "Atreides / Arrakis / Spice quotas" --top      # make it a top-level context
+tms context rename "Atreides / Arrakis" "Dune"                  # change a context key
 tms context clear archived "Atreides / Caladan"                # clear an archived context
 tms context clear archived                                      # clear every archived context
 tms context clear archived --unused-days 30                     # only those unused for over 30 days
@@ -421,6 +422,15 @@ refused, with nothing changed and nothing created, when the context does not exi
 destination is the context itself or lies inside it, or when the destination already holds a
 context with the same context key, archived or not: tms does not merge two contexts. Moving a
 context to where it already is changes nothing. It prints nothing.
+
+`tms context rename` gives the context at the path another context key: `"Atreides / Arrakis"`
+with `"Dune"` becomes `"Atreides / Dune"`. Its members, its inner contexts, its title and its
+context history stay as they are, and are found under the new path. The second argument is one
+context key and not a path, with the rules for a context key given above. A rename is refused, with
+nothing changed, when the context does not exist, or when another context beside it already has
+that context key, archived or not. A rename to the context key the context has changes nothing.
+Upper and lower case count: `Arrakis` and `arrakis` are two context keys, so that rename is carried
+out. It prints nothing.
 
 Nothing in tms runs when a session ends, so every `tms context` command first forgets the
 memberships of sessions that are gone. Inside tmux, with no tmux server running, every session is
