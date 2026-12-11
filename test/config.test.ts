@@ -524,7 +524,7 @@ describe("Scenario: The binding can be changed and is listed", () => {
 test("the key overview and the schema say that back leaves the destination step", async () => {
   const { config } = parseConfig(null, "/cfg.json");
   const general = helpSections(config).find((s) => s.title === "general")!;
-  expect(general.entries).toContainEqual({ keys: ["esc"], label: "leave the destination step, clear the search, or quit" });
+  expect(general.entries).toContainEqual({ keys: ["esc"], label: "clear the search or the filter of the destination step, leave the step, or quit" });
   const schema = await Bun.file(new URL("../schema/config.schema.json", import.meta.url)).json();
   expect(schema.properties.keys.properties.back.description).toContain("destination step");
 });

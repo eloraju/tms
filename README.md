@@ -21,7 +21,7 @@ See `PLAN.md` for the original behaviour spec.
 | --- | --- |
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
 | `enter` | switch to the session, or fold a heading; in the destination step, move the session to the row under the cursor |
-| `/` | search either view; in the sessions view, `enter` with no match creates a session named after the query |
+| `/` | search either view, or filter the rows of the destination step; in the sessions view, `enter` with no match creates a session named after the query |
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | the next sort order, in the sessions view only |
 | `h`/`l` (`left`/`right`, `tab`) | fold and unfold headings |
@@ -33,7 +33,7 @@ See `PLAN.md` for the original behaviour spec.
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
-| `esc` | leave the destination step, clear the search, or quit; `q` and `^c` quit |
+| `esc` | clear the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
 (`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
@@ -239,8 +239,23 @@ The keys that move the cursor move it over these rows. `enter` moves the session
 under the cursor, as `tms context adopt` does, or out of its context for `no context`, as `tms
 context release` does. A session that is already where the cursor is stays as it is. `esc` goes back
 to the contexts view as it was, with its scope, folds, query and cursor, and `q` and `^c` close the
-picker. No other key does anything in the step. `m` does nothing on a heading, nor in the sessions
-view, which has no headings to show where a session is.
+picker. `/` filters the rows, as below. No other key does anything in the step. `m` does nothing on
+a heading, nor in the sessions view, which has no headings to show where a session is.
+
+`/` (`keys.search`) opens an input in the footer, and what is typed there filters the rows of the
+step. The filter is the step's own: it starts empty whatever the query of the contexts view, and
+that query is as it was when the step is left with `esc`. A heading matches on its context key or on
+its title, as in the contexts view. One that matches is kept with the headings inside it and the
+headings above it, and `no context` is kept when what is typed matches those words. Session names
+take no part, so a context is not kept for a member that matches. After each change the
+cursor is on the first row that matches, never on a heading kept only for what is inside it; when
+nothing matches, the step says `no match` and `enter` does nothing.
+
+In the input, `enter` moves the session to the row under the cursor, `^n` and `^p` move the
+cursor, `^c` closes the picker, and `esc` closes the input and keeps the filter, which the footer
+then shows with `esc clears`. With a filter left in place, the keys of the step work on the rows it
+keeps, and `esc` clears it: all rows are back, with the cursor on the row it started on. The next
+`esc` leaves the step.
 
 After the move the picker is back in the contexts view, with the cursor on the session in its new
 place. The headings on the way to the destination are unfolded, and those that were unfolded stay
