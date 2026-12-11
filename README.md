@@ -379,6 +379,7 @@ tms context release --session scratch                           # take a session
 tms context move "Spice quotas" --under "Atreides / Arrakis"    # put a context inside another
 tms context move "Atreides / Arrakis / Spice quotas" --top      # make it a top-level context
 tms context rename "Atreides / Arrakis" "Dune"                  # change a context key
+tms context rename "Atreides / Arrakis" "Giedi" --replace-archived  # ... one an archived context has
 tms context clear archived "Atreides / Caladan"                # clear an archived context
 tms context clear archived                                      # clear every archived context
 tms context clear archived --unused-days 30                     # only those unused for over 30 days
@@ -433,6 +434,15 @@ nothing changed, when the context does not exist, or when another context beside
 that context key, archived or not. A rename to the context key the context has changes nothing.
 Upper and lower case count: `Arrakis` and `arrakis` are two context keys, so that rename is carried
 out. It prints nothing.
+
+With `--replace-archived`, an archived context that has the new context key no longer stops the
+rename: it is cleared first, with every context inside it and their context history, as
+`tms context clear archived` clears it, and the rename is carried out. Nothing is printed about the
+clear. Without the flag the refusal says that the context in the way is archived, and names the
+flag. A context in the way that is shown is refused with the flag too: tms does not merge two
+contexts. Archived means here what it means to a clear (below): no member is left in the context or
+in any context inside it, of those tms still holds. With nothing in the way, the flag changes
+nothing. It may stand anywhere after `rename`.
 
 Nothing in tms runs when a session ends, so every `tms context` command first forgets the
 memberships of sessions that are gone. Inside tmux, with no tmux server running, every session is
@@ -511,7 +521,9 @@ is refused, and listing never creates the store.
 ### Clearing
 
 Nothing is forgotten on its own: an archived context stays in the store, with its title and
-context history, until it is cleared.
+context history, until it is cleared. `tms context clear` does that, and there is one other way:
+`tms context rename` with `--replace-archived` clears an archived context that has the context key
+the renamed context is given (above).
 
 ```sh
 tms context clear archived "Atreides / Caladan"          # prints each path it cleared
