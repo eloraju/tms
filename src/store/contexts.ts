@@ -111,6 +111,54 @@ function findContext(db: Database, path: readonly string[]): number | undefined 
   return id ?? undefined;
 }
 
+/** A context among a context and every context inside it, with its depth below that context. */
+export type SubtreeRow = { id: number; parentId: number | null; contextKey: string; depth: number; recordedAt: number };
+
+/** The context with this id and every context inside it. */
+const subtreeOf = (db: Database) =>
+  db.query<SubtreeRow, [number]>(
+    `WITH RECURSIVE subtree (id, parent_id, context_key, depth, recorded_at) AS (
+       SELECT id, parent_id, context_key, 0, recorded_at FROM contexts WHERE id = ?
+       UNION ALL
+       SELECT c.id, c.parent_id, c.context_key, s.depth + 1, c.recorded_at FROM contexts c JOIN subtree s ON c.parent_id = s.id
+     )
+     SELECT id, parent_id AS parentId, context_key AS contextKey, depth, recorded_at AS recordedAt FROM subtree`,
+  );
+
+/** Whether a member row points at any of these contexts. The rows count, not which sessions are live. */
+function hasMembers(db: Database, rows: readonly { id: number }[]): boolean {
+  const count = db.query<{ n: number }, [string]>(
+    "SELECT count(*) AS n FROM members WHERE context_id IN (SELECT value FROM json_each(?))",
+  );
+  return count.get(JSON.stringify(rows.map((row) => row.id)))!.n > 0;
+}
+
+/**
+ * What sits at a parent and a context key:
+ * - `nothing`: no context is there, or the parent does not exist;
+ * - `shown`: a context is there, and a member row points at it or at a context inside it;
+ * - `archived`: a context is there, and no member row does.
+ *
+ * With a context there, `id` is its id and `rows` are it and every context inside it.
+ */
+export type InTheWay = { is: "nothing" } | { is: "shown" | "archived"; id: number; rows: SubtreeRow[] };
+
+/**
+ * What sits under the context at `parent` (context keys from the top down, empty for the top level)
+ * with the context key `contextKey`: what a context that is given that place would meet. Archived
+ * means what `clearContexts` means by it: the member rows count, not which sessions are live, so a
+ * context whose sessions have ended without tms seeing it is still shown here. Changes nothing.
+ * Inside a transaction, the answer holds until the transaction ends.
+ */
+export function inTheWay(db: Database, parent: readonly string[], contextKey: string): InTheWay {
+  const parentId = parent.length === 0 ? null : findContext(db, parent);
+  if (parentId === undefined) return { is: "nothing" };
+  const id = findChild(db).get(parentId, contextKey)?.id;
+  if (id === undefined) return { is: "nothing" };
+  const rows = subtreeOf(db).all(id);
+  return { is: hasMembers(db, rows) ? "shown" : "archived", id, rows };
+}
+
 /**
  * Sets the title of the context at `path`, or clears it for `null`, and records the context
  * at `now`. Returns false, changing nothing, when the path does not exist: unlike adopting,
@@ -198,9 +246,11 @@ export function moveContext(
 /**
  * Why `renameContext` refused, as a message naming the path involved:
  * - `missing`: the context to rename does not exist;
- * - `taken`: another context beside it already has the new context key, archived or not.
+ * - `taken`: another context beside it, one that is shown, already has the new context key;
+ * - `taken-archived`: an archived context beside it has the new context key, and clearing it was
+ *   not asked for. The message names `--replace-archived`.
  */
-export type RenameRefusal = { refused: "missing" | "taken"; message: string };
+export type RenameRefusal = { refused: "missing" | "taken" | "taken-archived"; message: string };
 
 /**
  * Gives the context at `path` (context keys from the top down) the context key `contextKey`, and
@@ -217,13 +267,22 @@ export type RenameRefusal = { refused: "missing" | "taken"; message: string };
  * shown. Any other scope, and a rename that is refused or changes nothing, leaves what the picker
  * remembers untouched. A picker that is open holds its scope in memory and is not told.
  *
- * Returns the refusal, or null. All of it or nothing, in one transaction.
+ * Another context beside it that has the new context key is in the way (see `inTheWay`). One that
+ * is shown is refused whatever is asked. An archived one is refused too, unless `replaceArchived` is
+ * given: then it is cleared first, as `clearContexts` clears it, with every context inside it, their
+ * context history and the agent sessions left with none, and the rename is carried out. With
+ * `replaceArchived` and nothing in the way, the rename is a plain rename. A remembered scope that
+ * named the cleared context is not touched, and so names the renamed one.
+ *
+ * Returns the refusal, or null. All of it or nothing, in one transaction: a failure after the clear
+ * leaves the archived context in place.
  */
 export function renameContext(
   db: Database,
   path: readonly string[],
   contextKey: string,
   now: number,
+  { replaceArchived = false }: { replaceArchived?: boolean } = {},
 ): RenameRefusal | null {
   if (path.length === 0) throw new Error("renameContext: the path has no context keys");
   const shown = (contextKeys: readonly string[]) => `"${contextKeys.join(" / ")}"`;
@@ -232,10 +291,17 @@ export function renameContext(
       const id = findContext(db, path);
       if (id === undefined) return { refused: "missing", message: `no context ${shown(path)}` };
       const parent = path.slice(0, -1);
-      // The parent exists, since the context does.
-      const beside = findChild(db).get(findContext(db, parent) ?? null, contextKey)?.id;
-      if (beside === id) return null;
-      if (beside !== undefined) return { refused: "taken", message: `${shown([...parent, contextKey])} already exists` };
+      const beside = inTheWay(db, parent, contextKey);
+      if (beside.is !== "nothing") {
+        if (beside.id === id) return null;
+        const exists = `${shown([...parent, contextKey])} already exists`;
+        if (beside.is === "shown") return { refused: "taken", message: exists };
+        if (!replaceArchived) {
+          return { refused: "taken-archived", message: `${exists}, archived; --replace-archived clears it` };
+        }
+        // Before the update: the unique index on parent and context key does not allow both rows at once.
+        removeContexts(db, beside.rows);
+      }
       db.query<null, [string, number, number]>("UPDATE contexts SET context_key = ?, recorded_at = ? WHERE id = ?").run(
         contextKey,
         now,
@@ -305,28 +371,12 @@ export function clearContexts(
 ): ClearRefusal | { cleared: string[][] } {
   if (path.length === 0) throw new Error("clearContexts: the path has no context keys");
   const shown = `"${path.join(" / ")}"`;
-  // The context and every one inside it, with each one's depth below it.
-  const subtree = db.query<
-    { id: number; parentId: number | null; contextKey: string; depth: number; recordedAt: number },
-    [number]
-  >(
-    `WITH RECURSIVE subtree (id, parent_id, context_key, depth, recorded_at) AS (
-       SELECT id, parent_id, context_key, 0, recorded_at FROM contexts WHERE id = ?
-       UNION ALL
-       SELECT c.id, c.parent_id, c.context_key, s.depth + 1, c.recorded_at FROM contexts c JOIN subtree s ON c.parent_id = s.id
-     )
-     SELECT id, parent_id AS parentId, context_key AS contextKey, depth, recorded_at AS recordedAt FROM subtree`,
-  );
-  const memberCount = db.query<{ n: number }, [string]>(
-    "SELECT count(*) AS n FROM members WHERE context_id IN (SELECT value FROM json_each(?))",
-  );
   return db
     .transaction((): ClearRefusal | { cleared: string[][] } => {
       const id = findContext(db, path);
       if (id === undefined) return { refused: "missing", message: `no context ${shown}` };
-      const rows = subtree.all(id);
-      const ids = JSON.stringify(rows.map((row) => row.id));
-      if (memberCount.get(ids)!.n > 0) return { refused: "has-members", message: `${shown} still has members` };
+      const rows = subtreeOf(db).all(id);
+      if (hasMembers(db, rows)) return { refused: "has-members", message: `${shown} still has members` };
 
       const cleared = clearable(rows, unused);
       removeContexts(db, cleared);
