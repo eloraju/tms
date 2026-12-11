@@ -1,4 +1,4 @@
-import { findAncestorIds, sessionId, type GroupNode } from "./tree";
+import { findAncestorIds, groupId, sessionId, type GroupNode } from "./tree";
 
 /** Fold state and cursor of the contexts view. */
 export interface TreeState {
@@ -24,4 +24,14 @@ export function initialTree(scope: GroupNode, current: string | null): TreeState
 /** A cursor on the renamed session follows it; a cursor elsewhere stays. */
 export function renameInTree(state: TreeState, from: string, to: string): TreeState {
   return state.cursorId === sessionId(from) ? { ...state, cursorId: sessionId(to) } : state;
+}
+
+/**
+ * The folds with every heading on the way to `destination` unfolded, and the cursor on the session `name`.
+ * Headings that were unfolded stay unfolded. `destination` is a path of context keys, empty for no context.
+ */
+export function afterMove(state: TreeState, destination: readonly string[], name: string): TreeState {
+  const expanded = new Set(state.expanded);
+  for (let i = 1; i <= destination.length; i++) expanded.add(groupId(destination.slice(0, i)));
+  return { expanded, cursorId: sessionId(name) };
 }
