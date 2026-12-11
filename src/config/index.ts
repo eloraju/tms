@@ -47,6 +47,7 @@ export type Action =
   | "previewUp"
   | "kill"
   | "rename"
+  | "move"
   | "newSession"
   | "quit"
   | "back"

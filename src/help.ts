@@ -42,20 +42,22 @@ const LABELS: Record<Action, string> = {
   kill: "kill session",
   confirm: "confirm a kill (any other key cancels)",
   rename: "rename session",
+  move: "move the session to a context, or to no context",
   newSession: "new session",
   quit: "quit",
   back: "clear the search, or quit",
   help: "toggle this help",
 };
 
-const SCOPE_ACTIONS: Action[] = ["narrow", "widen", "resetScope"];
+/** The actions of the contexts view: the scope keys and the move. They do nothing without that view. */
+const CONTEXTS_VIEW_ACTIONS: Action[] = ["narrow", "widen", "resetScope", "move"];
 
 /** Actions in display order; those in no group aren't shown. */
 const GROUPS: [string, Action[]][] = [
   ["navigation", ["down", "up", "top", "bottom"]],
   ["views", ["toggleView", "sessionsView", "contextsView", "sort", "search", "collapse", "expand", "narrow", "widen", "resetScope"]],
   ["preview", ["togglePreview", "previewDown", "previewUp"]],
-  ["session", ["select", "newSession", "rename", "kill", "confirm"]],
+  ["session", ["select", "newSession", "rename", "move", "kill", "confirm"]],
   ["general", ["help", "back", "quit"]],
 ];
 
@@ -65,13 +67,13 @@ const GROUPS: [string, Action[]][] = [
  */
 export function helpSections(config: Config): HelpSection[] {
   // Keys going straight to a view not in `views` do nothing, so they aren't shown; nor is the view key with one
-  // view, nor the sort key without the sessions view, nor the scope keys without the contexts view.
+  // view, nor the sort key without the sessions view, nor the actions of the contexts view without it.
   const offCycle = (action: Action) =>
     ((Object.values(VIEW_ACTIONS) as Action[]).includes(action) && !viewForAction(config, action)) ||
     (action === "toggleView" && config.views.length < 2) ||
-    // Sorting is the sessions view's alone, and the scope the contexts view's.
+    // Sorting is the sessions view's alone; the scope and the move are the contexts view's.
     (action === "sort" && !config.views.includes("sessions")) ||
-    (SCOPE_ACTIONS.includes(action) && !config.views.includes("contexts"));
+    (CONTEXTS_VIEW_ACTIONS.includes(action) && !config.views.includes("contexts"));
   const entry = (action: Action, keys = config.keys[action]): HelpEntry[] =>
     keys.length && !offCycle(action) ? [{ keys: keys.map(keyLabel), label: LABELS[action] }] : [];
   const sections = GROUPS.map(([title, actions]) => ({ title, entries: actions.flatMap((a) => entry(a)) }));

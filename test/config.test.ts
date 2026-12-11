@@ -496,3 +496,27 @@ test("the scope keys are not in the key overview without the contexts view", () 
   expect(labels).not.toContain("show all contexts");
   expect(labels).not.toContain("widen the contexts view by one level");
 });
+
+describe("Scenario: The binding can be changed and is listed", () => {
+  const LABEL = "move the session to a context, or to no context";
+
+  test('no configuration file: "move" is bound to "m", after "rename" in the session section', () => {
+    const { config } = parseConfig(null, "/cfg.json");
+    expect(config.keys.move).toEqual(["m"]);
+    const labels = helpSections(config).find((s) => s.title === "session")!.entries.map((e) => e.label);
+    expect(labels[labels.indexOf("rename session") + 1]).toBe(LABEL);
+  });
+
+  test('with keys.move set to ["M"], the session section lists "M" with the label for moving', () => {
+    const { config, warning } = parse({ keys: { move: ["M"] } });
+    expect(warning).toBeNull();
+    const session = helpSections(config).find((s) => s.title === "session")!;
+    expect(session.entries).toContainEqual({ keys: ["M"], label: LABEL });
+  });
+
+  test('with views set to ["sessions"], no entry for moving is listed', () => {
+    const { config } = parse({ keys: { move: ["M"] }, views: ["sessions"] });
+    const labels = helpSections(config).flatMap((s) => s.entries.map((e) => e.label));
+    expect(labels).not.toContain(LABEL);
+  });
+});
