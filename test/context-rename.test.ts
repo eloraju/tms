@@ -8,6 +8,7 @@ import type { SessionRow } from "../src/session-id";
 import { openStore } from "../src/store";
 import { adopt, readContexts, release, renameContext, setTitle } from "../src/store/contexts";
 import { type AgentSessionSeen, readHistory, recordActive } from "../src/store/history";
+import { readRemembered, remember } from "../src/store/picker";
 import { cli, type Cli, hasTmux, type Server, startServer } from "./helpers/e2e";
 
 const scratchDirs: string[] = [];
@@ -192,6 +193,121 @@ describe("Scenario: A rename to the context key the context has writes nothing",
     expect(renameContext(db, ["Atreides", "Arrakis"], "arrakis", 300)).toBeNull();
     expect(contextRow(db, "Arrakis")).toBeUndefined();
     expect(contextRow(db, "arrakis")!.recordedAt).toBe(300);
+  });
+});
+
+/** The rows of the picker table as they are stored. */
+const pickerRows = (db: Database) => db.query("SELECT key, value FROM picker ORDER BY key").all();
+
+describe("Scenario: A remembered scope at or inside the renamed context is rewritten", () => {
+  const store = () => {
+    const db = freshStore();
+    adopt(db, SIETCH, ["Atreides", "Arrakis", "Sietch"], 100);
+    return db;
+  };
+
+  test('"Atreides / Arrakis / Sietch" becomes "Atreides / Dune / Sietch"', () => {
+    const db = store();
+    remember(db, { scope: ["Atreides", "Arrakis", "Sietch"] });
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200)).toBeNull();
+    expect(readRemembered(db).scope).toEqual(["Atreides", "Dune", "Sietch"]);
+  });
+
+  test('"Atreides / Arrakis" becomes "Atreides / Dune"', () => {
+    const db = store();
+    remember(db, { scope: ["Atreides", "Arrakis"] });
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200)).toBeNull();
+    expect(readRemembered(db).scope).toEqual(["Atreides", "Dune"]);
+  });
+
+  test("a scope inside the renamed context that names no context is rewritten too: only paths are compared", () => {
+    const db = store();
+    remember(db, { scope: ["Atreides", "Arrakis", "Tabr"] });
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200)).toBeNull();
+    expect(readRemembered(db).scope).toEqual(["Atreides", "Dune", "Tabr"]);
+  });
+
+  test("the scope of a renamed top-level context follows, and the remembered preview stays", () => {
+    const db = store();
+    remember(db, { preview: true, scope: ["Atreides", "Arrakis"] });
+    expect(renameContext(db, ["Atreides"], "Corrino", 200)).toBeNull();
+    expect(readRemembered(db)).toEqual({ preview: true, scope: ["Corrino", "Arrakis"] });
+  });
+});
+
+describe("Scenario: Any other remembered scope is left as it is", () => {
+  const scopes: [string, string[] | undefined][] = [
+    ["the context above", ["Atreides"]],
+    ["the context beside", ["Atreides", "Caladan"]],
+    ["a context key that only starts with the old one", ["Atreides", "Arrakis Prime"]],
+    ["the old context key in upper case", ["Atreides", "ARRAKIS"]],
+    ["the old context key on another level", ["Arrakis"]],
+    ["empty", []],
+    ["not written at all", undefined],
+  ];
+  for (const preview of [true, false]) {
+    for (const [what, scope] of scopes) {
+      test(`${what}, with the preview ${preview ? "shown" : "hidden"}`, () => {
+        const db = freshStore();
+        adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+        adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
+        remember(db, scope === undefined ? { preview } : { preview, scope });
+        const before = { remembered: readRemembered(db), rows: pickerRows(db) };
+        expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200)).toBeNull();
+        expect(readRemembered(db)).toEqual(before.remembered);
+        expect(readRemembered(db).preview).toBe(preview);
+        expect(pickerRows(db)).toEqual(before.rows);
+      });
+    }
+  }
+
+  test("a store in which the picker has remembered nothing gets no row", () => {
+    const db = freshStore();
+    adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Dune", 200)).toBeNull();
+    expect(pickerRows(db)).toEqual([]);
+  });
+});
+
+describe("Scenario: A rename that changes nothing leaves the remembered scope alone", () => {
+  const db = freshStore();
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+  adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
+  remember(db, { scope: ["Atreides", "Arrakis"] });
+  const before = pickerRows(db);
+
+  test("a refused rename, to a context key that is taken", () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Caladan", 200)?.refused).toBe("taken");
+    expect(pickerRows(db)).toEqual(before);
+  });
+
+  test("a refused rename, of a context that is missing", () => {
+    expect(renameContext(db, ["Atreides", "Giedi"], "Dune", 200)?.refused).toBe("missing");
+    expect(pickerRows(db)).toEqual(before);
+  });
+
+  test("a rename to the context key the context has", () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Arrakis", 200)).toBeNull();
+    expect(pickerRows(db)).toEqual(before);
+    expect(before).toEqual([{ key: "scope", value: '["Atreides","Arrakis"]' }]);
+  });
+});
+
+describe("the rename and the rewrite of the remembered scope are saved together", () => {
+  test("a transaction around the rename that fails undoes both", () => {
+    const db = freshStore();
+    adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+    remember(db, { scope: ["Atreides", "Arrakis"] });
+    const before = { rows: dump(db), picker: pickerRows(db) };
+    expect(() =>
+      db.transaction(() => {
+        renameContext(db, ["Atreides", "Arrakis"], "Dune", 200);
+        expect(readRemembered(db).scope).toEqual(["Atreides", "Dune"]);
+        throw new Error("spice blow");
+      })(),
+    ).toThrow("spice blow");
+    expect(dump(db)).toEqual(before.rows);
+    expect(pickerRows(db)).toEqual(before.picker);
   });
 });
 

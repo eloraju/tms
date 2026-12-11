@@ -2,6 +2,7 @@
 import type { Database } from "bun:sqlite";
 import { byPath, type ContextRow, type MemberRow } from "../contexts";
 import { type AgentSessionRunning, recordAdoption } from "./history";
+import { readRemembered, remember } from "./picker";
 
 /** Every context and every member row, in no particular order. */
 export function readContexts(db: Database): { contexts: ContextRow[]; members: MemberRow[] } {
@@ -208,8 +209,15 @@ export type RenameRefusal = { refused: "missing" | "taken"; message: string };
  * its id, so they stay as they are and are found under the new path. A refusal changes nothing. A
  * rename to the context key the context has changes nothing either, and records nothing. Context
  * keys are compared as the store compares them, byte for byte, so one that differs only in upper
- * and lower case is another context key. Returns the refusal, or null. All of it or nothing, in
- * one transaction.
+ * and lower case is another context key.
+ *
+ * The scope the picker remembers is a path of context keys (ADR #43), so it is carried along: one
+ * that is the old path, or starts with it, level for level and compared exactly, is rewritten to
+ * start with the new path. Only the paths are compared, not whether the remembered context is
+ * shown. Any other scope, and a rename that is refused or changes nothing, leaves what the picker
+ * remembers untouched. A picker that is open holds its scope in memory and is not told.
+ *
+ * Returns the refusal, or null. All of it or nothing, in one transaction.
  */
 export function renameContext(
   db: Database,
@@ -233,6 +241,11 @@ export function renameContext(
         now,
         id,
       );
+      const { scope } = readRemembered(db);
+      if (path.every((key, level) => scope[level] === key)) {
+        // Its own transaction is a savepoint inside this one: saved or undone with the rename.
+        remember(db, { scope: [...parent, contextKey, ...scope.slice(path.length)] });
+      }
       return null;
     })
     .immediate();
