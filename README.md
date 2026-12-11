@@ -129,8 +129,9 @@ never shown. A heading keeps its row even with one member.
 The picker opens with every heading folded except those above the session you are in, so that its
 row is on screen, when that session is inside the [scope](#scope). From a session in no context, every heading is folded, and so it is with no
 session to start from, as outside tmux, where the cursor starts on the first row. What you
-unfolded last time is not remembered: the folds change when the picker opens and when you fold or
-unfold a heading, and at no other time, so a session created from the picker unfolds nothing.
+unfolded last time is not remembered: the folds change when the picker opens, when you fold or
+unfold a heading, and when a completed move unfolds the headings on the way to its destination (see
+"Moving a session"), and at no other time, so a session created from the picker unfolds nothing.
 
 Each heading shows the rolled-up state of everything under it, folded or not: the most urgent
 [agent state](#agent-state) found there, with its age where that state shows one, and then the
