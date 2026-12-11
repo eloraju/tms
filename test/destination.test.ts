@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { destinationRows, destinationTitle, NO_CONTEXT_ID, startRow } from "../src/destination";
+import { cursorIndex, destinationRows, destinationTitle, NO_CONTEXT_ID, startRow } from "../src/destination";
 import { buildTree, groupId, scopeNode, type GroupedSession } from "../src/tree";
 import { session } from "./fixtures";
 
@@ -56,6 +56,20 @@ describe("Scenario: The cursor starts on where the session is", () => {
 
   test('the empty path gives the row "no context"', () => {
     expect(startRow(rows, [])).toBe(NO_CONTEXT_ID);
+  });
+});
+
+describe("cursorIndex", () => {
+  const rows = destinationRows(whole);
+
+  test("the row of the cursor, when it is among the rows", () => {
+    expect(cursorIndex(rows, groupId(["Harkonnen"]), ["Atreides", "Arrakis"])).toBe(3);
+    expect(cursorIndex(rows, NO_CONTEXT_ID, ["Atreides", "Arrakis"])).toBe(0);
+  });
+
+  test("a row that has gone puts the cursor back on where the session is, not on \"no context\"", () => {
+    expect(cursorIndex(rows, groupId(["Corrino"]), ["Atreides", "Arrakis"])).toBe(2);
+    expect(cursorIndex(rows, groupId(["Corrino"]), [])).toBe(0);
   });
 });
 
