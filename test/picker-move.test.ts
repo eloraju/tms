@@ -87,7 +87,7 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     // "Arrakis" one level in under "Atreides", no counts, and no session among them.
     expect(await until(() => title(p) === "move caladan-docs to")).toBe(true);
     expect(shown(p)).toEqual(withCursor(1));
-    expect(footer(p)).toBe(" enter move · esc cancel");
+    expect(footer(p)).toBe(" enter move · / filter · esc cancel");
   }, 30_000);
 
   test("the cursor starts on where the session is and moves over the rows; other keys do nothing", async () => {
@@ -112,7 +112,7 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     p.press("Down");
     expect(await until(() => shown(p)[1]!.startsWith("▌"))).toBe(true);
     const before = p.screen();
-    p.press("/", "?", "m", "r", "x", "n", "l", "h", "L", "C-t", "p");
+    p.press("?", "m", "r", "x", "n", "l", "h", "L", "C-t", "p");
     p.press("Down");
     expect(await until(() => shown(p)[2]!.startsWith("▌"))).toBe(true);
     p.press("Up");
@@ -290,7 +290,7 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     await stepFor(p, "impl-quotas");
     // Only contexts, all unfolded, and a row "no context"; the cursor on where the session is.
     expect(shown(p)).toEqual(step(2));
-    expect(footer(p)).toBe(" enter move · esc cancel");
+    expect(footer(p)).toBe(" enter move · / filter · esc cancel");
 
     p.press("G");
     expect(await until(() => shown(p)[4]!.startsWith("▌"))).toBe(true);
@@ -422,5 +422,113 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     expect(await until(() => !labels(p).includes("scratch"))).toBe(true);
     expect(labels(p)).toEqual(view.filter((label) => label !== "scratch"));
     expect(await listed()).toBe(before);
+  }, 30_000);
+
+  test("Scenario: The destination is outside the scope on screen", async () => {
+    await reset();
+    const p = await open(["Atreides"], "▸ Arrakis (2)");
+    expect(title(p)).toBe("Atreides");
+    await unfold(p, "▸ Arrakis (2)", "▾ Arrakis");
+    await stepFor(p, "impl-quotas");
+
+    // The headings filtered to the one that matches, with the cursor on it.
+    p.press("/", "Harkonnen");
+    expect(await until(() => footer(p).startsWith(" /Harkonnen"))).toBe(true);
+    expect(await until(() => shown(p).length === 1)).toBe(true);
+    expect(shown(p)).toEqual(["▌▾ Harkonnen"]);
+    p.press("Enter");
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    // The title names no scope, and the way to the session is unfolded.
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual(["▸ Atreides (2)", "▾ Harkonnen", "feyd (current)", "impl-quotas", "scratch"]);
+    expect(footer(p)).not.toContain("Harkonnen");
+    expect(await until(() => rememberedScope().length === 0)).toBe(true);
+    expect(await listed()).toBe(MOVED);
+  }, 30_000);
+
+  test("Scenario: Esc leaves the step one layer at a time", async () => {
+    await reset();
+    const p = await open([], "▸ Atreides (3)");
+    // A query left in the contexts view.
+    p.press("/", "quotas");
+    expect(await p.shows("/quotas")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/quotas · esc clears")).toBe(true);
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    const view = p.screen();
+
+    // The step's filter starts empty, whatever the view's query.
+    p.press("m");
+    expect(await until(() => title(p) === "move impl-quotas to")).toBe(true);
+    expect(shown(p)).toEqual(step(2));
+    expect(footer(p)).toBe(" enter move · / filter · esc cancel");
+    p.press("/", "hark");
+    expect(await until(() => footer(p).startsWith(" /hark"))).toBe(true);
+    expect(footer(p)).toContain("esc done");
+    expect(await until(() => shown(p).length === 1)).toBe(true);
+    expect(shown(p)).toEqual(["▌▾ Harkonnen"]);
+
+    // First the input closes, with the filter kept.
+    p.press("Escape");
+    expect(await until(() => footer(p).startsWith(" /hark · esc clears"))).toBe(true);
+    expect(shown(p)).toEqual(["▌▾ Harkonnen"]);
+    expect(title(p)).toBe("move impl-quotas to");
+
+    // Then all rows are back, with the cursor on the row it started on.
+    p.press("Escape");
+    expect(await until(() => shown(p).length === 5)).toBe(true);
+    expect(shown(p)).toEqual(step(2));
+    expect(footer(p)).toBe(" enter move · / filter · esc cancel");
+
+    // Then the contexts view, with its own query as it was.
+    p.press("Escape");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(p.screen()).toBe(view);
+    expect(footer(p)).toContain("/quotas · esc clears");
+
+    // Nothing has moved.
+    expect(await listed()).toBe(START);
+  }, 30_000);
+
+  test("in the input the cursor is on the first row that matches, and a filter that keeps nothing leaves enter nothing to do", async () => {
+    await reset();
+    const p = await open([], "▸ Atreides (3)");
+    await stepFor(p, "scratch");
+    expect(shown(p)).toEqual(step(0));
+
+    // "cal" keeps "Caladan" and "Atreides" above it; the cursor is on the one that matches.
+    p.press("/", "cal");
+    expect(await until(() => shown(p).length === 2)).toBe(true);
+    expect(shown(p)).toEqual([" ▾ Atreides", "▌  ▾ Caladan"]);
+    // ^p and ^n move over the rows that are kept. The view key does nothing in the input.
+    p.press("C-p");
+    expect(await until(() => shown(p)[0]!.startsWith("▌"))).toBe(true);
+    p.press("C-t", "C-n");
+    expect(await until(() => shown(p)[1]!.startsWith("▌"))).toBe(true);
+    expect(title(p)).toBe("move scratch to");
+    expect(footer(p)).toStartWith(" /cal");
+
+    p.press("C-u", "zzz");
+    expect(await until(() => footer(p).startsWith(" /zzz"))).toBe(true);
+    expect(await until(() => shown(p).join() === "  no match")).toBe(true);
+    p.press("Enter");
+    // The step is still open once the keys after enter have been read.
+    p.press("C-u", "no");
+    expect(await until(() => shown(p).join() === "▌  no context")).toBe(true);
+    expect(title(p)).toBe("move scratch to");
+    expect(await listed()).toBe(START);
+
+    // A filter left in place: the movement keys and enter work on the rows it keeps.
+    p.press("C-u", "a");
+    expect(await until(() => shown(p).length === 4)).toBe(true);
+    expect(shown(p)).toEqual(["▌▾ Atreides", "   ▾ Arrakis", "   ▾ Caladan", " ▾ Harkonnen"]);
+    p.press("Escape");
+    expect(await until(() => footer(p).startsWith(" /a · esc clears"))).toBe(true);
+    p.press("G");
+    expect(await until(() => shown(p)[3]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    expect(await cursorOn(p, "scratch")).toBe(true);
+    expect(title(p)).toBe("");
+    expect(await listed()).toContain("Harkonnen\n  - feyd\n  - scratch\n");
   }, 30_000);
 });

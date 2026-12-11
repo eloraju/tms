@@ -12,7 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
-import { cursorIndex, destinationRows, destinationTitle, startRow, type DestinationRow } from "./destination";
+import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -89,9 +89,17 @@ type Mode =
    * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`.
    * `sessions` are what is moved, and `shown` is the name of the session the step is about: the one
    * under the cursor when it opened. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
-   * open, so going back shows the contexts view as it was. `busy` while the move is made.
+   * open, so going back shows the contexts view as it was. `query` is the step's own filter of its rows,
+   * empty for none, and `searching` while its input is open. `busy` while the move is made.
    */
-  | { kind: "destination"; subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string }; cursorId: string; busy: boolean };
+  | {
+      kind: "destination";
+      subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string };
+      cursorId: string;
+      query: string;
+      searching: boolean;
+      busy: boolean;
+    };
 
 const ConfigContext = createContext<Config>(null as unknown as Config);
 const useConfig = () => useContext(ConfigContext);
@@ -134,8 +142,13 @@ interface Derived {
   treeIndex: number;
   treeRow: Row | undefined;
   highlighted: tmux.Session | undefined;
-  /** The rows of the destination step, from the whole tree whatever the scope and the query. */
+  /**
+   * The rows of the destination step, from the whole tree whatever the scope and the view's query: all of
+   * them, or those the step's own filter keeps.
+   */
   destinations: DestinationRow[];
+  /** The first row the step's filter matches itself; none with no filter, or with nothing kept. */
+  firstDestination: string | undefined;
 }
 
 // Memoised on the inputs that change least often, so cursor moves don't rebuild the tree.
@@ -167,7 +180,7 @@ function createDerive(config: Config) {
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
-  const destinations = memo((whole: GroupNode) => destinationRows(whole));
+  const destinations = memo((whole: GroupNode, query: string) => filterDestinations(whole, query));
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -189,7 +202,21 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, outside, expanded, treeIndex, treeRow, highlighted, destinations: destinations(whole) };
+    const step = destinations(whole, ui.mode.kind === "destination" ? ui.mode.query : "");
+    return {
+      matches,
+      sessionsIndex,
+      rows: visible,
+      tree: built,
+      scope: built.path,
+      outside,
+      expanded,
+      treeIndex,
+      treeRow,
+      highlighted,
+      destinations: step.rows,
+      firstDestination: step.first,
+    };
   };
 }
 
@@ -244,13 +271,23 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
   };
 }
 
+/** The context the session the destination step is about is a member of now; empty for none. */
+function subjectContext(mode: Extract<Mode, { kind: "destination" }>, data: Data): readonly string[] {
+  return data.sessions.find((session) => session.name === mode.subject.shown)?.context ?? [];
+}
+
 /**
  * Where the cursor of the destination step is among its rows. When a reload took its row away, it is
- * back on where the session the step is about is now (see `cursorIndex`).
+ * back on where the session the step is about is now (see `cursorIndex`), or, with a filter, on the
+ * first row that matches it.
  */
-function destinationIndex(rows: readonly DestinationRow[], mode: Extract<Mode, { kind: "destination" }>, data: Data): number {
-  const context = data.sessions.find((session) => session.name === mode.subject.shown)?.context ?? [];
-  return cursorIndex(rows, mode.cursorId, context);
+function destinationIndex(
+  { destinations: rows, firstDestination: first }: Pick<Derived, "destinations" | "firstDestination">,
+  mode: Extract<Mode, { kind: "destination" }>,
+  data: Data,
+): number {
+  if (first !== undefined && !rows.some((row) => row.id === mode.cursorId)) return rows.findIndex((row) => row.id === first);
+  return cursorIndex(rows, mode.cursorId, subjectContext(mode, data));
 }
 
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
@@ -501,7 +538,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
         const { id, name, group } = treeRow.node.session;
         const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name };
-        return update({ mode: { kind: "destination", subject, cursorId: startRow(destinations, group), busy: false } });
+        const cursorId = startRow(destinations, group);
+        return update({ mode: { kind: "destination", subject, cursorId, query: "", searching: false, busy: false } });
       }
       case "newSession": {
         const value = s.view === "sessions" ? s.query : "";
@@ -546,37 +584,71 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   };
 
   /**
+   * Sets the filter of the destination step. The cursor goes to the first row that matches it, or, for
+   * no filter, back to the row it started on: where the session the step is about is.
+   */
+  const filterStep = (mode: Extract<Mode, { kind: "destination" }>, query: string) => {
+    const s = uiRef.current;
+    const next = { ...mode, query };
+    const { destinations, firstDestination } = derive({ ...s, mode: next });
+    const cursorId = firstDestination ?? startRow(destinations, subjectContext(mode, s.data));
+    update({ mode: { ...next, cursorId } });
+  };
+
+  /**
    * The destination step: the movement keys move its cursor, select moves the subject to the row under
-   * it, back returns to the contexts view as it was and quit closes the picker. Every other key does
-   * nothing, and while the move is made no key does anything.
+   * it, search opens the input of its filter and quit closes the picker. Back clears a filter left in
+   * place, and with none returns to the contexts view as it was. Every other key does nothing, and
+   * while the move is made no key does anything.
+   *
+   * In the input, keys are read as the search input of a view reads them (see `handleSearch`): what is
+   * typed goes into the step's filter, enter moves the subject to the row under the cursor, escape
+   * closes the input and keeps the filter. The view keys do nothing there.
    */
   const handleDestination = (mode: Extract<Mode, { kind: "destination" }>, key: string) => {
     if (mode.busy) return;
-    const action = keymap(key);
-    if (!action) return;
+    const action = mode.searching ? null : keymap(key);
+    if (!mode.searching && !action) return;
     const s = uiRef.current;
     if (s.message) update({ message: null });
-    const rows = derive(s).destinations;
+    const derived = derive(s);
+    const rows = derived.destinations;
     const last = rows.length - 1;
+    const at = destinationIndex(derived, mode, s.data);
     const moveTo = (index: number) => {
       const row = rows[Math.max(0, Math.min(last, index))];
       if (row) update({ mode: { ...mode, cursorId: row.id } });
     };
+    /** With a filter that keeps nothing there is no row, and nothing is moved. */
+    const moveToRow = () => {
+      const row = rows[at];
+      if (row) void moveSubject(mode, row.path);
+    };
+    if (mode.searching) {
+      if (key === "escape") return update({ mode: { ...mode, searching: false } });
+      if (key === "return") return moveToRow();
+      if (key === "ctrl+c") return onExit(null);
+      const step = searchKeymap(key);
+      if (step) return moveTo(at + (step === "down" ? 1 : -1));
+      const query = editLine(mode.query, key);
+      if (query !== null && query !== mode.query) filterStep(mode, query);
+      return;
+    }
     switch (action) {
       case "down":
-        return moveTo(destinationIndex(rows, mode, s.data) + 1);
+        return moveTo(at + 1);
       case "up":
-        return moveTo(destinationIndex(rows, mode, s.data) - 1);
+        return moveTo(at - 1);
       case "top":
         return moveTo(0);
       case "bottom":
         return moveTo(last);
-      case "select": {
-        const row = rows[destinationIndex(rows, mode, s.data)];
-        if (row) void moveSubject(mode, row.path);
-        return;
-      }
+      case "select":
+        return moveToRow();
+      case "search":
+        return update({ mode: { ...mode, searching: true } });
       case "back":
+        if (mode.query) return filterStep(mode, "");
         return update({ mode: { kind: "nav" } });
       case "quit":
         return onExit(null);
@@ -692,10 +764,12 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (mode.kind === "search") typeQuery(query + text);
     else if (mode.kind === "rename") update({ mode: { ...mode, value: mode.value + text } });
     else if (mode.kind === "newSession" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
+    else if (mode.kind === "destination" && mode.searching && !mode.busy && text) filterStep(mode, mode.query + text);
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations } = derive(ui);
+  const derived = derive(ui);
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations } = derived;
   const destination = mode.kind === "destination" ? mode : null;
   // The destination step is about one session, whatever row its cursor is on.
   const previewed = destination ? destination.subject.shown : (highlighted?.name ?? null);
@@ -711,7 +785,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   const paneWidth = (ui.preview ? leftWidth : width) - 2;
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
   // A window of the step's own, so the view's is where it was when the step closes.
-  const destinationCursor = destination ? destinationIndex(destinations, destination, data) : 0;
+  const destinationCursor = destination ? destinationIndex(derived, destination, data) : 0;
   const destinationOffset = useScrollOffset(destination ? "open" : "closed", destinationCursor, destinationHeight);
   const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
 
@@ -753,6 +827,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
                     />
                   ))
               : null}
+            {destination && destinations.length === 0 ? (
+              <text fg={theme.dim} wrapMode="none" truncate>{"  no match"}</text>
+            ) : null}
             {outside && !destination ? (
               // Not a row: the cursor never rests on it. Past the cursor's column, as a heading's text is.
               <text fg={theme.dim} wrapMode="none" truncate>{` no match in ${scope[scope.length - 1]} · all contexts shown`}</text>
@@ -1270,9 +1347,36 @@ function Footer({
         </text>
       );
     case "destination":
+      // The step's filter is shown as a view shows its query: the input while typing, then left in place.
+      if (mode.busy) {
+        return (
+          <text height={1} fg={theme.dim} wrapMode="none" truncate>
+            {" moving…"}
+          </text>
+        );
+      }
+      if (mode.searching) {
+        return (
+          <text height={1} wrapMode="none">
+            <span fg={theme.accent}> /</span>
+            {mode.query}
+            <span bg={theme.accent}> </span>
+            <span fg={theme.dim}>{"   enter move · ^n/^p up/down · esc done"}</span>
+          </text>
+        );
+      }
       return (
-        <text height={1} fg={theme.dim} wrapMode="none" truncate>
-          {mode.busy ? " moving…" : ` ${k("select")} move · ${k("back")} cancel`}
+        <text height={1} wrapMode="none" truncate>
+          {mode.query ? (
+            <>
+              <span fg={theme.accent}> /</span>
+              {mode.query}
+              <span fg={theme.dim}>{" · esc clears   "}</span>
+            </>
+          ) : (
+            " "
+          )}
+          <span fg={theme.dim}>{`${k("select")} move · ${k("search")} filter${mode.query ? "" : ` · ${k("back")} cancel`}`}</span>
         </text>
       );
     case "nav": {
