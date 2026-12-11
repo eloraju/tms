@@ -167,6 +167,11 @@
         "previewUp": { "$ref": "#/$defs/keyList", "default": ["K"] },
         "kill": { "$ref": "#/$defs/keyList", "default": ["x"] },
         "rename": { "$ref": "#/$defs/keyList", "default": ["r"] },
+        "move": {
+          "$ref": "#/$defs/keyList",
+          "default": ["m"],
+          "description": "In the contexts view, opens the destination step for the session under the cursor: a list of the contexts that are not archived and a row for no context. Does nothing on a heading and in the sessions view."
+        },
         "newSession": {
           "$ref": "#/$defs/keyList",
           "default": ["n"],
