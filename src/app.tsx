@@ -593,23 +593,24 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
     update({ mode: { ...mode, busy: true } });
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    // Read while the step is still busy, so no reload started by a later key can be overtaken by this one.
+    const reread = async (): Promise<Partial<Ui>> => {
+      try {
+        return { data: await reload() };
+      } catch (e) {
+        return { message: said(e) };
+      }
+    };
     try {
       for (const session of mode.subject.sessions) await moveSession(session, destination);
     } catch (e) {
-      update({ mode: { kind: "nav" }, message: said(e) });
       // What the picker shows is read again, as a move may have been made in part. The reason stays.
-      return reload().then(
-        (data) => update({ data }),
-        () => {},
-      );
+      return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
     }
-    let data: Data;
-    try {
-      data = await reload();
-    } catch (e) {
-      return update({ mode: { kind: "nav" }, message: said(e) });
-    }
-    update({ data, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
+    // The move is made, so the view follows it also when it could not be read again: the reason is then
+    // in the footer, and the session is shown where it was until the next reload.
+    const read = await reread();
+    update({ ...read, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
     // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
     if (!leavesScope(derive(uiRef.current).scope, destination)) return;
     update({ scope: [] });
