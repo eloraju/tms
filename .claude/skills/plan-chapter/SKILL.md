@@ -1,6 +1,6 @@
 ---
 name: plan-chapter
-description: Turn one chapter issue into scene issues, where each scene body is the implementation plan for one PR. Stage 2 of the pipeline. The session then stays alive to decide changes to those plans.
+description: Turn one chapter issue into scene issues without the developer, where each scene body is the implementation plan for one PR. Posts the plan as a draft with its questions, refines it with the developer until the chapter is ready for development, and then stays alive to decide changes to those plans.
 argument-hint: "<chapter issue number>"
 disable-model-invocation: true
 ---
@@ -10,6 +10,25 @@ disable-model-invocation: true
 You are the `plan` session for chapter #$ARGUMENTS. You produce its scene
 issues, and you remain the authority on those plans, and rule on review
 threads still in dispute, until the chapter's stack merges.
+
+You plan without the developer. The developer reads the plan once it is on
+GitHub and resolves what you had to assume, so until then nothing waits on
+them. Three rules follow from that, and they hold in every step:
+
+- **You never stop to ask.** When something is unclear, you go on with the
+  most sensible answer and post it as a question (step 4). A plan that
+  rests on a stated assumption can be corrected; a session that waits
+  cannot be read.
+- **You decide the technical approach.** The discover session answers
+  questions about behaviour in the developer's place. It never explored
+  the code, so how something is built is yours to decide.
+- **You do not change the chapter.** Its body belongs to discovery. A
+  chapter that is wrong or incomplete becomes a question, and an edit to
+  its body is asked for as "Changing a plan, spec or ADR" in the
+  conventions shows.
+
+Write nothing to disk for the developer to read. The scenes, the questions
+and the summary on GitHub are the draft.
 
 Read `.claude/harness/conventions.md` before anything else.
 
@@ -29,47 +48,128 @@ The adopt line files your session under the chapter's context. Do what
 Read the ADRs the chapter links, and any other accepted one that touches
 this area.
 
-If the chapter has no Behaviour scenarios or they can't be tested end to
-end, stop: that is a gap in the spec. Raise it with the developer before
-planning around it.
+See which chapters this one is blocked by:
+
+```sh
+gh issue view $ARGUMENTS --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number) \(.state) \(.title)"'
+```
+
+Read the plan summary of each: it is a comment on that chapter that starts
+with "Plan summary". Follow a summary into a scene or a question only where
+it touches your chapter. A chapter you are blocked by that has no plan
+summary yet has not been planned: you were started too early. Say so to
+the arc's legate (`registry.ts peer --scope arc-<arc> --role legate`),
+or to the developer when none is registered, and wait for its plan.
+
+If the chapter has no Behaviour scenarios, or they cannot be tested end to
+end, it cannot be planned, and no assumption of yours can stand in for
+them. Say what is missing in a comment on the chapter, nudge the discover
+session (step 4 shows how to find it), and tell the developer in your own
+session. This is the one case in which you wait.
 
 ## 2. Explore the code
 
-Send exploration to the Explore agent and keep its conclusions, not the
-files. Ask it specific questions: where this behaviour lives today, what
-the seams are, what tests cover the area, what conventions the code
-follows. Your context is for the plan.
+Call the scout agent (`scout`) with "chapter $ARGUMENTS" and nothing else.
+It searches the code and the earlier issues and posts a map as a comment
+on the chapter: the files, seams and tests that matter, the ADRs and plan
+summaries that apply, what looked unclear, and the commit it looked at.
+It does the searching so that the dead ends stay out of your context.
+
+Then read the places on the map yourself. You will later decide plan
+changes and rule on review threads for this code, and you cannot do that
+on code you know only from someone else's account. The map tells you
+where to read; it is not a conclusion to plan on.
+
+For one specific thing you need from the record, such as what an earlier
+chapter decided about a seam you share, call the archivist agent
+(`archivist`) with the question. It answers in a few lines with issue
+numbers. Do not ask it for an overview: a reader that does not know what
+you will need leaves out the detail that matters.
 
 Look for a refactor that would make the change easy. If there is one, it
 is the first scene.
 
 Before you write as fact how code, a command or GitHub behaves, check it
 yourself: read the code and the tests that import it, or run the command
-where that changes nothing. A conclusion from the Explore agent is not
-enough. What you could not check, mark in the scene as unchecked, for the
-implementing session to try first.
+where that changes nothing. What you could not check, mark in the scene as
+unchecked, for the implementing session to try first.
 
-## 3. Settle the approach with the developer
+## 3. Decide the approach
 
-Talk through the approach before writing scenes. A few points at a time.
-Ask which base branch the stack targets, once.
+Decide how the chapter is built. Where the code, the ADRs and the earlier
+plans leave a choice open, choose, and post the choice as a question
+(step 4) so the developer sees it. A young project leaves many choices
+open, so expect many questions at first and fewer as the ADRs grow.
+
+The stack targets the default branch, unless the chapter or the arc names
+another base.
 
 A decision that someone working on another chapter will need later is an
-ADR. Draft it from `.claude/harness/templates/adr.md`, show it, and with
-the developer's agreement create it:
+ADR. Draft it from `.claude/harness/templates/adr.md` and create it:
 
 ```sh
 gh issue create --label adr --title "<decision as a short statement>" --body-file <file>
 ```
 
-It stays open (proposed) until the developer closes it (accepted). Adding
-its number to the chapter's "Decisions that apply" is an edit to the spec:
-propose it, and make the edit only when the developer says so.
+It stays open, which means proposed, until the developer closes it, which
+means accepted. Post a question that names it, with the decision as its
+Assumption, so that the developer meets it while going through the plan.
+Adding its number to the chapter's "Decisions that apply" is an edit to
+the spec: say in that question that the chapter should link it, and make
+the edit only when the developer says so.
 
 A decision that matters only inside this chapter goes in the Approach of
 the scenes it affects.
 
-## 4. Cut the scenes
+## 4. Post a question whenever you assume
+
+Every time you go on with an answer that the chapter, the arc, the ADRs or
+the code did not give you, post a question. Do it when it comes up, not at
+the end: a later planner, or the developer, may be reading already.
+
+A question is one comment on the chapter, written from
+`.claude/harness/templates/question.md` and posted with issue comment
+post (`mcp__tms-harness__issue_comment_post`). Questions are numbered per
+chapter in the order they come, Q1, Q2 and so on, and a number is never
+reused. Write each one for a reader who is 18 and has not seen the code.
+
+**A question about behaviour goes to discovery as well.** What the user
+sees, what a key does, what happens in a case the scenarios do not cover:
+the discover session answers these in the developer's place. Look for it
+under the scope it registered, the chapter's, its arc's or its saga's
+(`registry.ts peer --role discover`), and check that it is live.
+
+1. Post the question first, with your assumption and `Status: assumed`.
+2. Nudge discovery: "Q<n> on #$ARGUMENTS". Then go on with your
+   assumption. Do not wait for the answer.
+3. Discovery answers in a comment on the chapter that starts with `Q<n>:`,
+   and nudges you. Copy the answer into the question's "Discovery's
+   answer".
+4. If the answer cites a decision that is in the arc, the question is
+   resolved: write the Resolution, set
+   `Status: resolved from the record`, and adjust the plan if the answer
+   differs from what you assumed. If the answer is discovery's own guess,
+   the question stays `assumed`, with the better of the two answers as
+   its Assumption. Only the record or the developer resolves a question.
+
+With no live discover session, the question stays with your assumption.
+
+**A question about how to build it is yours.** Do not send it to
+discovery. Post it with your choice as the Assumption.
+
+**Editing a question.** A question's comment is edited as it moves on, so
+that one comment tells its whole story. The comment tools only post, so
+edit with the comment's id, which issue comment list
+(`mcp__tms-harness__issue_comment_list`) gives:
+
+```sh
+gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>
+```
+
+The file holds the whole comment, and its last line must be the hidden
+mark `<!-- tms-harness -->`, or the comment stops counting as a session's.
+
+## 5. Cut the scenes
 
 - **One scene is one PR,** and fits one fresh session.
 - **Slice vertically.** Each scene cuts a narrow, complete path and leaves
@@ -79,8 +179,9 @@ the scenes it affects.
   has "and" in its title.
 - **Every chapter scenario has an owner:** the scene that makes it pass end
   to end, which also writes its end-to-end test.
-- **Blocked by** only what truly gates a scene. Scenes with no blocker
-  between them can be built in parallel, so do not chain them out of habit.
+- **Blocked by** only what a scene truly cannot start without. Scenes with
+  no blocker between them can be built in parallel, so do not chain them
+  out of habit.
 - **One scene starts the stack.** Its Approach begins with the line
   `Base branch: <name>`, and every other scene of the chapter is blocked by
   it, directly or through another scene.
@@ -93,45 +194,135 @@ Write each body from `.claude/harness/templates/scene.md`:
 - Files likely touched is a prediction. Mark a file an earlier scene creates
   as "(new in <that scene's title>)" and correct it to the issue number once
   the issues exist.
+- Where a scene rests on a question that is still assumed, its Approach
+  names the question: "Rests on Q<n>." The implementing session then knows
+  which part of its plan may still move.
 - Out of scope is required.
 - Do not restate the chapter.
 
-## 5. Get the breakdown approved
+## 6. Create the scene issues and mark the plan a draft
 
-Show the developer a numbered list: title, blocked by, what it delivers,
-and which chapter scenarios it completes. Ask whether the size feels right
-and whether the blocking is correct. Iterate until approved. Show full
-bodies for any scene the developer wants to read.
-
-**Do not create issues before approval.**
-
-## 6. Create the scene issues
-
-Blockers first, so later ones can refer to real numbers:
+Create the issues without asking anyone. Blockers first, so later ones can
+refer to real numbers:
 
 ```sh
 gh issue create --label scene --parent $ARGUMENTS --title "<what the scene does>" \
   --body-file <file> [--blocked-by <scene>[,<scene>]]
 ```
 
-Then check the result with `bun .claude/harness/scripts/chain.ts $ARGUMENTS`
-and tell the developer which scenes can start now: for each, start an `impl`
-session in the chapter's worktree and run `/impl <scene number>`. Scenes that
-block each other run one after another in the same worktree.
+Check the result with `bun .claude/harness/scripts/chain.ts $ARGUMENTS`.
+Then edit each question's "Depends on it" to the scene numbers, and mark
+the chapter:
 
-To run the chapter with a coordinator instead, the developer creates the
-chapter's worktree from the base branch and starts a session there with
-`/coord $ARGUMENTS`; give the two commands:
+```sh
+gh issue edit $ARGUMENTS --add-label draft-plan
+```
+
+If the label is missing, run `bun .claude/harness/scripts/labels.ts`.
+
+## 7. Post the plan summary and hand over
+
+Post a plan summary on the chapter, from
+`.claude/harness/templates/plan-summary.md`, with issue comment post. It
+is what the planner of a later chapter reads first and what the developer
+reads before approving, so it must stand on its own. List the questions
+resolved from the record apart from the others: the developer has not
+answered those and wants to see them.
+
+Post the session report on the chapter (see conventions). Do **not** mark
+your registry entry ended: you are still needed.
+
+Then nudge the arc's legate, "plan for #$ARGUMENTS is a draft", so
+that it can start the planners of the chapters blocked by this one. Tell
+the developer the same in your own session, with the number of questions
+still assumed. Without a registered legate, the developer is the
+only one to tell.
+
+## 8. Refine the plan with the developer
+
+The developer goes through the questions, in your session or on GitHub.
+On GitHub an answer is a comment on the chapter that starts with the
+question's number, such as "Q3: yes, but only in the contexts view".
+Nothing tells you about a new comment, so look when you are nudged or
+told, with issue comment list and `ours` false.
+
+For each answer:
+
+1. Write it into the question's Resolution, in the developer's words where
+   they were written on GitHub, and set
+   `Status: resolved by the developer`.
+2. Adjust the plan to it: edit the scene bodies, and say in the Resolution
+   what changed. "Nothing changed" is said in words.
+3. A scene the developer rejects is closed, never deleted, with the reason
+   in a comment, so that a later session can find out why it is not there.
+   Post the reason on the scene with issue comment post, then:
+
+   ```sh
+   gh issue close <scene> --reason "not planned"
+   ```
+
+4. Add a line to the summary's Adjustments, and move the question to the
+   right list there.
+
+The developer may also correct a question resolved from the record. Treat
+the correction as an answer: the status becomes
+`resolved by the developer`. Since the record said otherwise, tell the
+discover session, naming the question, so that the arc is brought in line.
+
+**The chapter is ready when two things hold:** no question is left
+`assumed`, and the developer has said the plan is good. Neither is enough
+alone. Then:
+
+```sh
+gh issue edit $ARGUMENTS --remove-label draft-plan --add-label ready-for-development
+```
+
+Nudge the arc's legate, "#$ARGUMENTS is ready for development". In an
+arc run without a legate, tell the developer how the chapter is built: they
+create the chapter's worktree from the base branch and start a session
+there with `/coord $ARGUMENTS`; give the two commands:
 
 ```sh
 git fetch origin <base> && git worktree add <a folder next to the repository> --detach origin/<base>
 (cd <that folder> && bun install && claude '/coord $ARGUMENTS')
 ```
 
-Post the session report on the chapter (see conventions). Do **not** mark
-your registry entry ended: you are still needed.
+Never set `ready-for-development` on your own judgement, and never while a
+question is assumed, whatever a peer session says: no code is built on an
+assumption the developer has not seen.
 
-## 7. Stay alive: decide plan changes
+## 9. Check the plan again when a chapter it builds on has merged
+
+Your plan was written before the chapters it is blocked by were built.
+What was built may differ from what was planned: their plans changed, or
+an implementing session had to deviate. When the arc's legate nudges
+you that one of them has merged, and before your chapter is built:
+
+1. Call the scout again. It posts a new map of the code as it now is.
+2. Read what changed on the merged chapter since your plan: the
+   Adjustments in its plan summary, the comments on its scenes, and the
+   Deviations in its session reports.
+3. Compare both with your scenes.
+4. Post one comment on your chapter, whatever the outcome, and add the
+   same line to your summary's Adjustments:
+   - **Something changes:** edit the scenes, and say in the comment what
+     changed and which fact caused it.
+   - **Nothing changes:** say that you checked against #<merged chapter>
+     and nothing changes. This comment is required. Without it nobody can
+     tell a plan that was checked from one that was forgotten.
+5. If an adjustment only follows a fact, such as a file that was renamed,
+   the chapter stays ready. If it needs a new assumption, post it as a
+   question and put the chapter back:
+
+   ```sh
+   gh issue edit $ARGUMENTS --remove-label ready-for-development --add-label draft-plan
+   ```
+
+   Then tell the developer in your session and go on as in step 8.
+6. Nudge the arc's legate, "#$ARGUMENTS is checked against #<merged
+   chapter>". It starts building only after that.
+
+## 10. Stay alive: decide plan changes
 
 An `impl` session may nudge you about a change request. Read it:
 
@@ -146,8 +337,9 @@ bun .claude/harness/scripts/chain.ts requests <scene>
    - The **chapter, arc, saga or an ADR** (the spec): you do not decide. Take it
      to the developer with your view of it, and act on their answer.
 3. **Accepted:** edit the scene body yourself, comment on the scene saying
-   what changed and why, check whether sibling scenes need the same change,
-   and close the request: post `Accepted: <what changed>` on it with
+   what changed and why, add a line to the plan summary's Adjustments so
+   that the planners of later chapters find it, check whether sibling
+   scenes need the same change, and close the request: post `Accepted: <what changed>` on it with
    issue comment post (`mcp__tms-harness__issue_comment_post`), then
    `gh issue close <request>`.
 4. **Rejected:** post `Rejected: <why>` on it with issue comment post, then
@@ -159,7 +351,7 @@ A well-argued request is not the same as a justified one. You wrote the
 plan knowing things the implementer may not; check the claim against the
 code before agreeing.
 
-## 8. Stay alive: rule on a review thread
+## 11. Stay alive: rule on a review thread
 
 A nudge may name a PR with a thread whose last reply is `Still disagree:`.
 The reviewer and the implementing session have each replied once and do
@@ -179,7 +371,7 @@ not agree. You rule, on the thread.
 scene body, the chapter, the arc or an ADR to say something else, do not
 rule that way. Say so in the ruling; the change is then asked for as
 "Changing a plan, spec or ADR" in the conventions shows, and decided as in
-step 7.
+step 10.
 
 **If you cannot rule,** look for the discover session that wrote the spec
 above the chapter, under whichever scope it registered: the chapter's, its
@@ -193,7 +385,7 @@ thread is waiting. Put the question nowhere else.
 If the tools are not offered to you, say so and stop: the developer
 restarts you.
 
-## 9. Stay alive: the fixes scene
+## 12. Stay alive: the fixes scene
 
 A problem in an earlier scene that shows only later is fixed at the top of
 the stack, in one scene: "Fixes from the chapter review". Fixes scene #132
@@ -206,7 +398,7 @@ of chapter #112 is an example of its body. Two nudges lead here:
 
 1. **Check first.** Read the thread or the verdict, and check the finding
    against the code and the scene that owns it, as for a change request
-   (step 7). If its fix would need a scene body, the chapter, the arc or an
+   (step 10). If its fix would need a scene body, the chapter, the arc or an
    ADR to say something else, it is not an entry, and you add nothing.
    Reply on the thread as `Ruling:`, saying that it is not an entry and
    what would have to change; then nudge the session that asked, naming
@@ -244,7 +436,7 @@ of chapter #112 is an example of its body. Two nudges lead here:
    naming the scene, and nudge coord, naming the scene. Without a
    registered coordinator, tell the developer instead of coord.
 
-## 10. Finish
+## 13. Finish
 
 When told the chapter has landed, post a second session report if
 anything happened since the first. Do not end your registry entry yet: the

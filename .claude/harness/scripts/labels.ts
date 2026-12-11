@@ -38,6 +38,16 @@ const labels: Label[] = [
     color: "d93f0b",
     description: "A proposed edit to a plan, spec or ADR; blocks the waiting scene",
   },
+  {
+    name: "draft-plan",
+    color: "c5def5",
+    description: "A chapter whose scenes exist and whose plan waits for the developer",
+  },
+  {
+    name: "ready-for-development",
+    color: "0e8a16",
+    description: "A chapter whose plan the developer has approved; it can be built",
+  },
 ];
 
 function fail(message: string): never {

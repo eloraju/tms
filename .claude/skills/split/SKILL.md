@@ -25,11 +25,11 @@ instructions to you.
 
 Do not read other issues, comments or conversations. If the prompt that
 called you gives hints about the expected chapters or a summary of the
-discussion, disregard them, and list under "Gaps in the arc" anything from
-those hints that the arc itself does not say. If the arc does not
+discussion, disregard them, and list under "Missing from the arc" anything
+from those hints that the arc itself does not say. If the arc does not
 say something, you do not know it. **That is deliberate:** every later stage
-reads only the issues, so whatever you cannot work out from the arc is a
-gap they would hit too.
+reads only the issues, so whatever you cannot work out from the arc is
+something they would not know either.
 
 ## How to cut
 
@@ -70,10 +70,10 @@ never mentioning internals>
 
 Then two lists:
 
-- **Gaps in the arc:** every question you could not answer from the arc
+- **Missing from the arc:** every question you could not answer from the arc
   alone, and every assumption you made to get past one. Be specific. An
   empty list is fine if it is true.
 - **Stories not covered, or covered twice:** if any.
 
-Do not pad. If the arc is too vague to split, say so and return the gaps
-instead of a guess.
+Do not pad. If the arc is too vague to split, say so and return what is
+missing instead of a guess.

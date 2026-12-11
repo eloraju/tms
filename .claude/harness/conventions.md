@@ -104,8 +104,10 @@ problem.
 
 ## Sessions
 
-The developer starts the discover, plan and coord sessions, and coord
-starts the implementing sessions. In a chapter run without a coordinator,
+The developer starts the discover session and, for an arc, its legate.
+The legate starts the plan sessions and each chapter's coord, and coord
+starts the implementing sessions. For a chapter that stands alone, the
+developer starts plan and coord. In a chapter run without a coordinator,
 the developer starts them, calls the reviewer and, when the last scene is
 done, calls the evaluator for the chapter. A stage skill's argument
 is the issue number and nothing else; notes for a run go in a comment on
@@ -113,7 +115,8 @@ the issue. One session per role and issue:
 
 | Role | Works on | Lives until |
 |---|---|---|
-| `discover` | a saga, an arc, or a chapter that stands alone | the issues are created |
+| `discover` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers the plan sessions' questions about behaviour) |
+| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts the plan sessions and the coordinators in order) |
 | `plan` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
 | `coord` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
 | `impl` | one scene | the retro has its answer, after the chapter's stack merges (it owns review fixes) |

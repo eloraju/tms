@@ -72,6 +72,20 @@ The adopt line files your own session under the chapter's context. Do what
 It adopts only the session it runs in: the `impl` and `retro` sessions you
 start adopt their own.
 
+Check that the developer has approved the chapter's plan:
+
+```sh
+gh issue view $ARGUMENTS --json labels --jq '[.labels[].name] | join(" ")'
+```
+
+If `ready-for-development` is not among them, start no scene. The plan
+may still rest on assumptions the developer has not seen, and nothing is
+built on those. Tell the developer, and the arc's legate if one is
+registered (`registry.ts peer --scope arc-<arc> --role legate`), that the
+chapter is not ready, and wait until the label is there. If the label goes
+away while the chapter is being built, start no further scene until it is
+back.
+
 The base branch is the `Base branch:` line in the Approach of the
 chapter's first scene. If the line is missing, nudge the chapter's `plan`
 session and wait.
@@ -563,6 +577,10 @@ this order:
 4. Post on the chapter what was closed, what stays open and why, each
    scene closed as not planned as closed without a merge, and that the
    retro has started. Then tell the developer.
+5. If the arc has a legate registered
+   (`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
+   "chapter #$ARGUMENTS has landed". It tells the planners of the
+   chapters that build on this one.
 
 ### Your own end
 

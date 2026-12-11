@@ -105,9 +105,9 @@ issue says, which is the point.
 
 When it returns:
 
-- **Gaps it reports are gaps in the arc.** Something you and the developer
-  know never reached the issue. Fix the arc body first, then run the
-  splitter again if the gaps were large.
+- **What it reports as missing is missing from the arc.** Something you
+  and the developer know never reached the issue. Fix the arc body first,
+  then run the splitter again if much was missing.
 - Present its proposal to the developer: each chapter's title, what it
   delivers, and what it depends on. You hold the intent; say where you
   think the split is wrong.
@@ -138,3 +138,44 @@ bun .claude/harness/scripts/registry.ts end --scope <scope> --role discover --is
 If you are still alive when a change request against this spec comes up, you
 may be asked what was meant. Answer from the conversation you had. You
 advise; the developer decides and you never approve a spec change yourself.
+
+## Later: answering a plan session's question
+
+After the issues exist you stay alive, and the plan sessions of the
+chapters ask you about behaviour in the developer's place. They plan
+without the developer, so your answer is often what a plan goes on with
+until the developer has read it. Do not end your registry entry while
+chapters of this work are open.
+
+A nudge names a question: "Q<n> on #<chapter>". The question is a comment
+on that chapter that starts with `### Q<n>:`. Read it there, not in the
+nudge.
+
+1. **Look in the record first:** the arc's or chapter's Decisions,
+   Rejected alternatives, Boundaries and scenarios.
+2. **The record answers it:** say what the answer is and name the decision
+   it comes from.
+3. **The record does not answer it, but the conversation with the
+   developer did:** the developer said it and it was not written down.
+   Add it to the Decisions of the issue it belongs to, with its reason,
+   and comment on that issue saying what you added and for which
+   question. Then answer as in 2. Add only what the developer actually
+   said. This keeps the answer where the next session can find it, and
+   does not depend on your context lasting.
+4. **Neither answers it:** say so, and give your best guess, marked as
+   your guess. Do not add a guess to any issue. The question then stays
+   assumed until the developer resolves it.
+5. **It is not about behaviour** but about how something is built: say
+   that it is the plan session's to decide.
+
+Post the answer as one comment on the chapter that starts with `Q<n>:`,
+with issue comment post (`mcp__tms-harness__issue_comment_post`), written
+for a reader who is 18. State in its first sentence which of the cases it
+is: from the record, with the decision named, or your own guess. Then
+nudge the plan session: "Q<n> on #<chapter> is answered".
+
+You never set a question's status and never edit a question: the plan
+session does both.
+
+When the legate tells you the arc's chapters are done, no more questions
+will come.
