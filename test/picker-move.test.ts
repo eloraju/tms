@@ -547,5 +547,18 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     p.press("/", "cal");
     expect(await until(() => shown(p).some((row) => row.includes("Caladan")) && !shown(p).some((row) => row.includes("Harkonnen")))).toBe(true);
     expect(shown(p)).toEqual([" ▾ Atreides", "▌  ▾ Caladan"]);
+    p.close();
+
+    // A match three headings in, with its row the last that fits: every heading above it is drawn.
+    expect((await tms("context", "adopt", "Atreides / Arrakis / Sietch / Tabr", "--session", "scratch")).exitCode).toBe(0);
+    const deep = picker(tms, server, { session: "feyd", width: 200, height: 7 });
+    pickers.push(deep);
+    expect(await showsContextsView(deep, 5000)).toBe(true);
+    expect(await cursorOn(deep, "feyd (current)", 5000)).toBe(true);
+    deep.press("m");
+    expect(await until(() => title(deep) === "move feyd to")).toBe(true);
+    deep.press("/", "tabr");
+    expect(await until(() => shown(deep).some((row) => row.startsWith("▌") && row.includes("Tabr")))).toBe(true);
+    expect(shown(deep)).toEqual([" ▾ Atreides", "   ▾ Arrakis", "     ▾ Sietch", "▌      ▾ Tabr"]);
   }, 30_000);
 });

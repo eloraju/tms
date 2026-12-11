@@ -786,8 +786,14 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
   // A window of the step's own, so the view's is where it was when the step closes.
   const destinationCursor = destination ? destinationIndex(derived, destination, data) : 0;
-  // A change of its filter starts the window anew: the rows are other rows, and those above a match are to be seen.
-  const destinationOffset = useScrollOffset(destination ? `open:${destination.query}` : "closed", destinationCursor, destinationHeight);
+  // A change of its filter starts the window anew, since the rows are other rows: from the top with a
+  // filter, so as many of the headings above the match as fit are seen, and around the cursor with none.
+  const destinationOffset = useScrollOffset(
+    destination ? `open:${destination.query}` : "closed",
+    destinationCursor,
+    destinationHeight,
+    destination !== null && destination.query !== "",
+  );
   const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
@@ -873,13 +879,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   );
 }
 
-/** Keeps the cursor inside a window of `size` rows, scrolling as little as possible. A change of `view` starts the window anew, around the cursor. */
-function useScrollOffset(view: string, cursor: number, size: number): number {
+/**
+ * Keeps the cursor inside a window of `size` rows, scrolling as little as possible. A change of `view`
+ * starts the window anew: around the cursor, or, with `fromTop`, as near the first row as holds the cursor.
+ */
+function useScrollOffset(view: string, cursor: number, size: number, fromTop = false): number {
   const offset = useRef(0);
   const lastView = useRef(view);
   if (lastView.current !== view) {
     lastView.current = view;
-    offset.current = Math.max(0, cursor - Math.floor(size / 2));
+    offset.current = fromTop ? 0 : Math.max(0, cursor - Math.floor(size / 2));
   }
   if (cursor < offset.current) offset.current = cursor;
   else if (cursor >= offset.current + size) offset.current = cursor - size + 1;
