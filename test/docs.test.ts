@@ -85,7 +85,7 @@ describe("Scenario: The README and the schema do not speak of auto-groups", () =
 
   test("no description speaks of a view other than the list and the contexts view", () => {
     expect(schema.properties.keys.properties.back.description).toBe(
-      "Goes back from the destination step to the contexts view. Elsewhere it clears the search, or quits when there is none.",
+      "In the destination step it clears the step's filter, or goes back to the contexts view when there is none. Elsewhere it clears the search, or quits when there is none.",
     );
     expect(descriptions(schema).join("\n")).not.toMatch(/any other view/i);
   });
