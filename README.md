@@ -438,8 +438,8 @@ out. It prints nothing.
 With `--replace-archived`, an archived context that has the new context key no longer stops the
 rename: it is cleared first, with every context inside it and their context history, as
 `tms context clear archived` clears it, and the rename is carried out. Nothing is printed about the
-clear. Without the flag the refusal says that the context in the way is archived, and names the
-flag. A context in the way that is shown is refused with the flag too: tms does not merge two
+clear. Without the flag the refusal says that the context in the way is archived, and which flag
+clears it. A context in the way that is shown is refused with the flag too: tms does not merge two
 contexts. Archived means here what it means to a clear (below): no member is left in the context or
 in any context inside it, of those tms still holds. With nothing in the way, the flag changes
 nothing. It may stand anywhere after `rename`.
