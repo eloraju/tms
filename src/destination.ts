@@ -2,7 +2,7 @@
  * The rows of the destination step: where what is moved can go. Pure: no React and no tmux.
  */
 import { cut } from "./heading";
-import type { GroupNode } from "./tree";
+import { groupIds, keepMatched, matchedNodes, matchesText, type GroupNode } from "./tree";
 
 /** The row that stands for no context. Its path is empty. */
 export const NO_CONTEXT_ID = "destination:none";
@@ -35,6 +35,33 @@ export function destinationRows(whole: GroupNode): DestinationRow[] {
   };
   walk(whole, 0);
   return rows;
+}
+
+/** The tree with its headings only: every session taken out, at every level. */
+function headingsOnly(group: GroupNode): GroupNode {
+  const children = group.children.flatMap((node) => (node.kind === "group" ? [headingsOnly(node)] : []));
+  return { ...group, children };
+}
+
+/**
+ * The rows `query` keeps, and the first of them that itself matches; all rows and no `first` for an
+ * empty query.
+ *
+ * A heading matches as in the contexts view (see `filterTree`): on its context key or on its title. One
+ * that matches keeps the headings inside it, and the headings above it are kept. No session takes part,
+ * so a context is not kept for a member whose name matches. "no context" is kept when the query matches
+ * that text. `first` is never a heading kept only for what is inside or above it.
+ */
+export function filterDestinations(whole: GroupNode, query: string): { rows: DestinationRow[]; first: string | undefined } {
+  const all = destinationRows(whole);
+  if (query === "") return { rows: all, first: undefined };
+  const headings = headingsOnly(whole);
+  const nodes = matchedNodes(headings, query);
+  const matched = new Set([...nodes].map((node) => node.id));
+  if (matchesText("no context", query)) matched.add(NO_CONTEXT_ID);
+  const kept = new Set([...matched, ...groupIds(keepMatched(headings, nodes))]);
+  const rows = all.filter((row) => kept.has(row.id));
+  return { rows, first: rows.find((row) => matched.has(row.id))?.id };
 }
 
 /**
