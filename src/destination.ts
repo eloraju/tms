@@ -49,6 +49,18 @@ export function startRow(rows: readonly DestinationRow[], context: readonly stri
 }
 
 /**
+ * Where the cursor is among `rows`: on the row `cursorId`, or, when a reload took that row away, back
+ * on the start row for `context`. Never on "no context" for a heading that has gone: that row means
+ * something else.
+ */
+export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, context: readonly string[]): number {
+  const at = rows.findIndex((row) => row.id === cursorId);
+  if (at >= 0) return at;
+  const start = startRow(rows, context);
+  return Math.max(rows.findIndex((row) => row.id === start), 0);
+}
+
+/**
  * The title of the pane during the step, " move impl-quotas to ": it names what is moved, since no row
  * does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
  */

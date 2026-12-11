@@ -12,7 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
-import { destinationRows, destinationTitle, startRow, type DestinationRow } from "./destination";
+import { cursorIndex, destinationRows, destinationTitle, startRow, type DestinationRow } from "./destination";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -242,9 +242,14 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
   };
 }
 
-/** Where the cursor of the destination step is among its rows: the first row when its row has gone. */
-const destinationIndex = (rows: readonly DestinationRow[], cursorId: string) =>
-  Math.max(rows.findIndex((row) => row.id === cursorId), 0);
+/**
+ * Where the cursor of the destination step is among its rows. When a reload took its row away, it is
+ * back on where the session the step is about is now (see `cursorIndex`).
+ */
+function destinationIndex(rows: readonly DestinationRow[], mode: Extract<Mode, { kind: "destination" }>, data: Data): number {
+  const context = data.sessions.find((session) => session.name === mode.subject.shown)?.context ?? [];
+  return cursorIndex(rows, mode.cursorId, context);
+}
 
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
@@ -555,9 +560,9 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     };
     switch (action) {
       case "down":
-        return moveTo(destinationIndex(rows, mode.cursorId) + 1);
+        return moveTo(destinationIndex(rows, mode, s.data) + 1);
       case "up":
-        return moveTo(destinationIndex(rows, mode.cursorId) - 1);
+        return moveTo(destinationIndex(rows, mode, s.data) - 1);
       case "top":
         return moveTo(0);
       case "bottom":
@@ -662,7 +667,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   const paneWidth = (ui.preview ? leftWidth : width) - 2;
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
   // A window of the step's own, so the view's is where it was when the step closes.
-  const destinationCursor = destination ? destinationIndex(destinations, destination.cursorId) : 0;
+  const destinationCursor = destination ? destinationIndex(destinations, destination, data) : 0;
   const destinationOffset = useScrollOffset(destination ? "open" : "closed", destinationCursor, destinationHeight);
   const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
 
