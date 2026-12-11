@@ -70,7 +70,7 @@ export function fitScopeTitle(scope: Scope, columns: number): string {
 }
 
 /** `text` whole if it fits in `columns`, else its first characters and an ellipsis, never splitting one. */
-function cut(text: string, columns: number): string {
+export function cut(text: string, columns: number): string {
   if (Bun.stringWidth(text) <= columns) return text;
   if (columns < 1) return "";
   return keep([...segmenter.segment(text)].map((s) => s.segment), columns - Bun.stringWidth(ELLIPSIS)).join("") + ELLIPSIS;
