@@ -213,6 +213,19 @@ export function findAncestorIds(root: GroupNode, target: string): string[] | nul
  */
 export function filterTree(root: GroupNode, query: string): GroupNode {
   if (query === "") return root;
+  return keepMatched(root, matchedNodes(root, query));
+}
+
+/** Whether `query` matches `text`, as the list matches it (fzf, smart case). */
+export function matchesText(text: string, query: string): boolean {
+  return new Fzf([text], { casing: "smart-case" }).find(query).length > 0;
+}
+
+/**
+ * The nodes of the tree that `query` matches themselves (see `filterTree`): a heading on its own name
+ * or on its title, a session on its name. Not what is kept for a match above or below it.
+ */
+export function matchedNodes(root: GroupNode, query: string): ReadonlySet<TreeNode> {
   // One entry per text: a heading with a title has two, so a query matches the one or the other, never
   // the two read as one.
   const entries: { node: TreeNode; text: string }[] = [];
@@ -229,8 +242,11 @@ export function filterTree(root: GroupNode, query: string): GroupNode {
   };
   collect(root);
   const fzf = new Fzf(entries, { selector: (entry) => entry.text, casing: "smart-case" });
-  const matched = new Set(fzf.find(query).map(({ item }) => item.node));
+  return new Set(fzf.find(query).map(({ item }) => item.node));
+}
 
+/** The tree with the nodes in `matched` as they are, and the headings above them; the root alone when none is. */
+export function keepMatched(root: GroupNode, matched: ReadonlySet<TreeNode>): GroupNode {
   const prune = (group: GroupNode): GroupNode | null => {
     const children = group.children.flatMap((node): TreeNode[] => {
       if (matched.has(node)) return [node];
