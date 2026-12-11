@@ -531,4 +531,21 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     expect(title(p)).toBe("");
     expect(await listed()).toContain("Harkonnen\n  - feyd\n  - scratch\n");
   }, 30_000);
+
+  test("a filter starts the window of the rows anew, so the headings above a match are on screen", async () => {
+    await reset();
+    inStore((db) => remember(db, { scope: ["Harkonnen"] }));
+    // Four rows fit: the step opens scrolled down to "Harkonnen", the last of its five.
+    const p = picker(tms, server, { session: "feyd", width: 200, height: 7 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await cursorOn(p, "feyd (current)", 5000)).toBe(true);
+    p.press("m");
+    expect(await until(() => title(p) === "move feyd to")).toBe(true);
+    expect(shown(p)).toEqual(step(4).slice(2));
+
+    p.press("/", "cal");
+    expect(await until(() => shown(p).some((row) => row.includes("Caladan")) && !shown(p).some((row) => row.includes("Harkonnen")))).toBe(true);
+    expect(shown(p)).toEqual([" ▾ Atreides", "▌  ▾ Caladan"]);
+  }, 30_000);
 });
