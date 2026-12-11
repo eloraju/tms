@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
-import { remember } from "../src/store/picker";
+import { readRemembered, remember } from "../src/store/picker";
 import { cli, hasTmux, picker, showsContextsView, startServer, until, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
@@ -87,10 +87,10 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     // "Arrakis" one level in under "Atreides", no counts, and no session among them.
     expect(await until(() => title(p) === "move caladan-docs to")).toBe(true);
     expect(shown(p)).toEqual(withCursor(1));
-    expect(footer(p)).toBe(" esc cancel");
+    expect(footer(p)).toBe(" enter move · esc cancel");
   }, 30_000);
 
-  test("the cursor starts on where the session is and moves over the rows; enter does nothing yet", async () => {
+  test("the cursor starts on where the session is and moves over the rows; other keys do nothing", async () => {
     const p = await open([]);
     // "scratch" is in no context: the cursor starts on "no context".
     await goTo(p, "scratch (current)");
@@ -108,11 +108,11 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     p.press("g", "g");
     expect(await until(() => shown(p)[0]!.startsWith("▌"))).toBe(true);
 
-    // Keys with no meaning in the step, enter among them, leave it as it is.
+    // Keys with no meaning in the step leave it as it is.
     p.press("Down");
     expect(await until(() => shown(p)[1]!.startsWith("▌"))).toBe(true);
     const before = p.screen();
-    p.press("Enter", "/", "?", "m", "r", "x", "n", "l", "h", "L", "C-t", "p");
+    p.press("/", "?", "m", "r", "x", "n", "l", "h", "L", "C-t", "p");
     p.press("Down");
     expect(await until(() => shown(p)[2]!.startsWith("▌"))).toBe(true);
     p.press("Up");
@@ -205,5 +205,222 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
 
     // Nothing has moved.
     expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("enter in the destination step moves the session", () => {
+  const server = startServer("tms-picker-enter");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis"],
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+  /** The rows of the destination step on this server, as `shown` gives them, with the cursor on `index`. */
+  const step = (index: number) =>
+    ["   no context", " ▾ Atreides", "   ▾ Arrakis", "   ▾ Caladan", " ▾ Harkonnen"].map((row, i) =>
+      i === index ? `▌${row.slice(1)}` : row,
+    );
+
+  const inStore = <T>(use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  /** The scope the store remembers. */
+  const rememberedScope = () => inStore((db) => readRemembered(db).scope);
+  const listed = async () => (await tms("context", "list")).stdout;
+  /** What `tms context list` prints after `reset`, and with "impl-quotas" moved to "Harkonnen". */
+  const START = ["Atreides", "  Arrakis", "    - harvest-ops", "    - impl-quotas", "  Caladan", "    - caladan-docs", "Harkonnen", "  - feyd", ""].join("\n");
+  const MOVED = ["Atreides", "  Arrakis", "    - harvest-ops", "  Caladan", "    - caladan-docs", "Harkonnen", "  - feyd", "  - impl-quotas", ""].join("\n");
+
+  /** Every session alive and where `members` says, with "scratch" in no context. */
+  const reset = async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) {
+      if (server.run("has-session", "-t", `=${name}`).exitCode !== 0) server.tmux("new-session", "-d", "-s", name, "cat");
+    }
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    expect((await tms("context", "release", "--session", "scratch")).exitCode).toBe(0);
+  };
+  /** The picker, from "feyd" under "Harkonnen", with the contexts view in `scope` and `first` as its first row. */
+  const open = async (scope: string[], first: string) => {
+    inStore((db) => remember(db, { scope }));
+    const p = picker(tms, server, { session: "feyd", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
+    return p;
+  };
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Unfolds the heading `folded`, which then reads `unfolded`. */
+  const unfold = async (p: Picker, folded: string, unfolded: string) => {
+    await goTo(p, folded);
+    p.press("l");
+    expect(await cursorOn(p, unfolded)).toBe(true);
+  };
+  /** Opens the destination step for the session on the row `label`. */
+  const stepFor = async (p: Picker, label: string, name = label) => {
+    await goTo(p, label);
+    p.press("m");
+    expect(await until(() => title(p) === `move ${name} to`)).toBe(true);
+  };
+
+  beforeAll(reset);
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: I move the session under the cursor into another context", async () => {
+    await reset();
+    const p = await open([], "▸ Atreides (3)");
+    await unfold(p, "▸ Atreides (3)", "▾ Atreides");
+    await unfold(p, "▸ Arrakis (2)", "▾ Arrakis");
+    await stepFor(p, "impl-quotas");
+    // Only contexts, all unfolded, and a row "no context"; the cursor on where the session is.
+    expect(shown(p)).toEqual(step(2));
+    expect(footer(p)).toBe(" enter move · esc cancel");
+
+    p.press("G");
+    expect(await until(() => shown(p)[4]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    // Back in the contexts view, with the session under "Harkonnen" and the cursor on it.
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual([
+      "▾ Atreides",
+      "▾ Arrakis",
+      "harvest-ops",
+      "▸ Caladan (1)",
+      "▾ Harkonnen",
+      "feyd (current)",
+      "impl-quotas",
+      "scratch",
+    ]);
+    expect(footer(p)).toContain("enter switch");
+
+    expect(await listed()).toBe(MOVED);
+  }, 30_000);
+
+  test("Scenario: I release the session under the cursor", async () => {
+    await reset();
+    expect((await tms("context", "adopt", "Atreides", "--session", "scratch")).exitCode).toBe(0);
+    expect(await listed()).toContain("scratch");
+    const p = await open([], "▸ Atreides (4)");
+    await unfold(p, "▸ Atreides (4)", "▾ Atreides");
+    await stepFor(p, "scratch");
+    expect(shown(p)).toEqual(step(1));
+
+    p.press("k");
+    expect(await until(() => shown(p)[0]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    // Among the sessions in no context, after every heading, with the cursor on it.
+    expect(await until(() => title(p) === "" && labels(p).at(-1) === "scratch")).toBe(true);
+    expect(await cursorOn(p, "scratch")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Atreides", "▸ Arrakis (2)", "▸ Caladan (1)", "▾ Harkonnen", "feyd (current)", "scratch"]);
+    expect(await listed()).toBe(START);
+  }, 30_000);
+
+  test("Scenario: A move out of the scope resets it and is remembered", async () => {
+    await reset();
+    const p = await open(["Atreides"], "▸ Arrakis (2)");
+    expect(title(p)).toBe("Atreides");
+    await unfold(p, "▸ Arrakis (2)", "▾ Arrakis");
+    await stepFor(p, "impl-quotas");
+    expect(shown(p)).toEqual(step(2));
+
+    p.press("j", "j");
+    expect(await until(() => shown(p)[4]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    // The title names no scope. "Harkonnen" is unfolded; "Atreides", which was the scope, was never unfolded.
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual(["▸ Atreides (2)", "▾ Harkonnen", "feyd (current)", "impl-quotas", "scratch"]);
+    expect(await until(() => rememberedScope().length === 0)).toBe(true);
+    expect(await listed()).toBe(MOVED);
+  }, 30_000);
+
+  test("Scenario: A move inside the scope keeps it", async () => {
+    await reset();
+    const p = await open(["Atreides"], "▸ Arrakis (2)");
+    await unfold(p, "▸ Arrakis (2)", "▾ Arrakis");
+    await stepFor(p, "harvest-ops");
+
+    p.press("j");
+    expect(await until(() => shown(p)[3]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    expect(await cursorOn(p, "harvest-ops")).toBe(true);
+    expect(title(p)).toBe("Atreides");
+    // "Arrakis" stays unfolded, and "Caladan" is unfolded for the session.
+    expect(labels(p)).toEqual(["▾ Arrakis", "impl-quotas", "▾ Caladan", "caladan-docs", "harvest-ops"]);
+    expect(rememberedScope()).toEqual(["Atreides"]);
+  }, 30_000);
+
+  test("a move that archives the context of the scope leaves the view at its fallback and what is remembered untouched", async () => {
+    await reset();
+    // "impl-quotas" is the last member of "Arrakis".
+    expect((await tms("context", "adopt", "Harkonnen", "--session", "harvest-ops")).exitCode).toBe(0);
+    const p = await open(["Atreides", "Arrakis"], "impl-quotas");
+    expect(title(p)).toBe("Atreides / Arrakis");
+    await stepFor(p, "impl-quotas");
+
+    p.press("j");
+    expect(await until(() => shown(p)[3]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    // "Arrakis" is archived, so the scope falls back to "Atreides", which holds the destination.
+    expect(await until(() => title(p) === "Atreides")).toBe(true);
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Caladan", "caladan-docs", "impl-quotas"]);
+    expect(rememberedScope()).toEqual(["Atreides", "Arrakis"]);
+  }, 30_000);
+
+  test("Scenario: A query left in the contexts view is cleared by a completed move", async () => {
+    await reset();
+    const p = await open([], "▸ Atreides (3)");
+    p.press("/", "quotas");
+    expect(await p.shows("/quotas")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/quotas · esc clears")).toBe(true);
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+
+    p.press("m");
+    expect(await until(() => title(p) === "move impl-quotas to")).toBe(true);
+    p.press("G");
+    expect(await until(() => shown(p)[4]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => title(p) === "" && !footer(p).includes("quotas"))).toBe(true);
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    expect(footer(p)).not.toContain("esc clears");
+    // The folds are what they were before the query, with the way to the destination unfolded.
+    expect(labels(p)).toEqual(["▸ Atreides (2)", "▾ Harkonnen", "feyd (current)", "impl-quotas", "scratch"]);
+  }, 30_000);
+
+  test("Scenario: A move that fails changes nothing and says why", async () => {
+    await reset();
+    const before = await listed();
+    const p = await open([], "▸ Atreides (3)");
+    const view = labels(p);
+    await stepFor(p, "scratch");
+    expect(shown(p)).toEqual(step(0));
+
+    server.tmux("kill-session", "-t", "=scratch");
+    p.press("Enter");
+    expect(await until(() => footer(p).includes('no session "scratch"'))).toBe(true);
+    // The contexts view, as it was but for the session that ended.
+    expect(title(p)).toBe("");
+    expect(await until(() => !labels(p).includes("scratch"))).toBe(true);
+    expect(labels(p)).toEqual(view.filter((label) => label !== "scratch"));
+    expect(await listed()).toBe(before);
   }, 30_000);
 });

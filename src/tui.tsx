@@ -95,6 +95,16 @@ export function inOrder<T>(write: (value: T) => Promise<void>) {
   };
 }
 
+/**
+ * Moves a session as the commands do: `tms context adopt` for a path, `tms context release` for the
+ * empty one. Loaded when first called, so a picker that moves nothing never loads the store for it.
+ */
+async function moveInStore(config: Config, session: tmux.SessionRef, destination: readonly string[]): Promise<void> {
+  const { adoptSession, releaseSession } = await import("./context-session");
+  if (destination.length) await adoptSession(session, destination, config.agent.ignoreWhenPaneRuns);
+  else await releaseSession(session);
+}
+
 /** Where the picker's data comes from; a test gives its own. */
 export interface Sources {
   snapshot: typeof tmux.snapshot;
@@ -150,6 +160,7 @@ export async function runTui() {
         remembered={remembered}
         reload={() => load(config)}
         remember={writes.write}
+        move={(session, destination) => moveInStore(config, session, destination)}
         onExit={resolve}
       />,
     );

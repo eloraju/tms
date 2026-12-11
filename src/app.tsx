@@ -35,7 +35,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import { initialTree, renameInTree, type TreeState } from "./tree-state";
+import { afterMove, initialTree, renameInTree, type TreeState } from "./tree-state";
 
 /**
  * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
@@ -65,6 +65,8 @@ interface Props {
   reload: () => Promise<Data>;
   /** Writes what the picker remembers when it changes (ADR #43). */
   remember: (patch: Partial<Remembered>) => Promise<void>;
+  /** Moves a session into the context at `destination`, or out of its context for the empty path. Throws with a message to show. */
+  move: (session: tmux.SessionRef, destination: readonly string[]) => Promise<void>;
   onExit: (result: Result) => void;
 }
 
@@ -87,9 +89,9 @@ type Mode =
    * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`.
    * `sessions` are what is moved, and `shown` is the name of the session the step is about: the one
    * under the cursor when it opened. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
-   * open, so going back shows the contexts view as it was.
+   * open, so going back shows the contexts view as it was. `busy` while the move is made.
    */
-  | { kind: "destination"; subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string }; cursorId: string };
+  | { kind: "destination"; subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string }; cursorId: string; busy: boolean };
 
 const ConfigContext = createContext<Config>(null as unknown as Config);
 const useConfig = () => useContext(ConfigContext);
@@ -254,7 +256,7 @@ function destinationIndex(rows: readonly DestinationRow[], mode: Extract<Mode, {
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, remembered, reload, remember, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -499,7 +501,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
         if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
         const { id, name, group } = treeRow.node.session;
         const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name };
-        return update({ mode: { kind: "destination", subject, cursorId: startRow(destinations, group) } });
+        return update({ mode: { kind: "destination", subject, cursorId: startRow(destinations, group), busy: false } });
       }
       case "newSession": {
         const value = s.view === "sessions" ? s.query : "";
@@ -544,10 +546,12 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   };
 
   /**
-   * The destination step: the movement keys move its cursor, back returns to the contexts view as it was
-   * and quit closes the picker. Every other key does nothing.
+   * The destination step: the movement keys move its cursor, select moves the subject to the row under
+   * it, back returns to the contexts view as it was and quit closes the picker. Every other key does
+   * nothing, and while the move is made no key does anything.
    */
   const handleDestination = (mode: Extract<Mode, { kind: "destination" }>, key: string) => {
+    if (mode.busy) return;
     const action = keymap(key);
     if (!action) return;
     const s = uiRef.current;
@@ -567,11 +571,50 @@ export function App({ config, warning, initial, remembered, reload, remember, on
         return moveTo(0);
       case "bottom":
         return moveTo(last);
+      case "select": {
+        const row = rows[destinationIndex(rows, mode, s.data)];
+        if (row) void moveSubject(mode, row.path);
+        return;
+      }
       case "back":
         return update({ mode: { kind: "nav" } });
       case "quit":
         return onExit(null);
     }
+  };
+
+  /**
+   * Moves the subject of the destination step to `destination`, the empty path for no context, while the
+   * TUI is up. Then the contexts view is back with the query cleared, the way to the destination unfolded
+   * and the cursor on the session the step was about. When the destination is outside the scope as it
+   * resolves once the move is made, the scope is reset to everything, and that is remembered. A move that
+   * fails leaves the view as it was before the step, with the reason in the footer.
+   */
+  const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
+    update({ mode: { ...mode, busy: true } });
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    try {
+      for (const session of mode.subject.sessions) await moveSession(session, destination);
+    } catch (e) {
+      update({ mode: { kind: "nav" }, message: said(e) });
+      // What the picker shows is read again, as a move may have been made in part. The reason stays.
+      return reload().then(
+        (data) => update({ data }),
+        () => {},
+      );
+    }
+    let data: Data;
+    try {
+      data = await reload();
+    } catch (e) {
+      return update({ mode: { kind: "nav" }, message: said(e) });
+    }
+    update({ data, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
+    // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
+    if (!leavesScope(derive(uiRef.current).scope, destination)) return;
+    update({ scope: [] });
+    // Not awaited: the scope moves whether or not the store takes it.
+    void remember({ scope: [] }).catch((e) => update({ message: said(e) }));
   };
 
   const handleRename = (mode: Extract<Mode, { kind: "rename" }>, key: string) => {
@@ -1228,7 +1271,7 @@ function Footer({
     case "destination":
       return (
         <text height={1} fg={theme.dim} wrapMode="none" truncate>
-          {` ${k("back")} cancel`}
+          {mode.busy ? " moving…" : ` ${k("select")} move · ${k("back")} cancel`}
         </text>
       );
     case "nav": {
