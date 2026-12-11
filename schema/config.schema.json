@@ -181,7 +181,7 @@
         "back": {
           "$ref": "#/$defs/keyList",
           "default": ["escape"],
-          "description": "Goes back from the destination step to the contexts view. Elsewhere it clears the search, or quits when there is none."
+          "description": "In the destination step it clears the step's filter, or goes back to the contexts view when there is none. Elsewhere it clears the search, or quits when there is none."
         },
         "confirm": {
           "$ref": "#/$defs/keyList",
