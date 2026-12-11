@@ -1,10 +1,12 @@
-import { existsSync } from "node:fs";
 import type { Database } from "bun:sqlite";
 import { getConfig } from "../../config";
+import { adoptSession, Refused, refuse, releaseSession, usingStore } from "../../context-session";
 import { contextTree, historyEntries, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
 import type { SessionRow } from "../../session-id";
 import * as tmux from "../../tmux";
 import { fail, parseArgs, targetSession } from "../shared";
+
+export { Refused, refuse };
 
 export const usage = `  tms context adopt "<path>" [--session <name>]
                               make the session a member of the context at the path: context keys
@@ -56,13 +58,7 @@ export async function context(args: string[]): Promise<boolean> {
       const parsed = parsePath(rest[0]!);
       if ("problem" in parsed) fail(parsed.problem);
       const session = await targetSession(values.session);
-      const tmsId = await tmux.ensureTmsId(session.name);
-      // Read before the store is opened: the agent sessions running in it now are recorded too.
-      const running = (await tmux.runningAgentSessionsIn(session.id, getConfig().config.agent.ignoreWhenPaneRuns)).map(
-        (agent) => ({ ...agent, sessionName: session.name }),
-      );
-      const { adopt } = await import("../../store/contexts");
-      await withStore({ create: true }, (db) => adopt(db, tmsId, parsed.contextKeys, Date.now(), running));
+      await failing(() => adoptSession(session, parsed.contextKeys, getConfig().config.agent.ignoreWhenPaneRuns));
       return true;
     }
     case "move": {
@@ -138,13 +134,7 @@ export async function context(args: string[]): Promise<boolean> {
     case "release": {
       if (rest.length > 0 || flags.json) return false;
       const session = await targetSession(values.session);
-      // A session with no id was never adopted, so it is in no context, and it is not given an id.
-      const tmsId = await tmux.tmsIdOf(session);
-      if (tmsId === null) fail(`no session "${session.name}"`);
-      if (!tmsId) return true;
-      const { release } = await import("../../store/contexts");
-      // A missing store holds no members, so releasing never creates it.
-      await withStore({ create: false }, (db) => release(db, tmsId, Date.now()));
+      await failing(() => releaseSession(session));
       return true;
     }
     case "history": {
@@ -205,14 +195,6 @@ async function title(args: string[]): Promise<boolean> {
   return true;
 }
 
-/** A command refused after the store was opened. Thrown inside `withStore`, so nothing is saved. */
-export class Refused extends Error {}
-
-/** Refuses the command from inside `withStore`: the store is left as it was, and tms exits 1 with `message`. */
-export function refuse(message: string): never {
-  throw new Refused(message);
-}
-
 /** The flags `tms context move` takes, as typed. None of them is a destination. */
 const MOVE_FLAGS = ["--under", "--top", "--session", "--json"];
 
@@ -221,63 +203,23 @@ const hasEmpty = (args: readonly string[], name: string) =>
   args.some((arg, i) => arg === `--${name}=` || (arg === `--${name}` && !args[i + 1]));
 
 /**
- * The one way a context command reaches the store. It reads the live sessions first, and stops the
- * command on a session id two sessions share, before the store is changed. Then it forgets the
- * memberships of sessions that have ended, and runs `use`. Without `create`, a missing store is
- * left missing and `use` does not run.
- *
- * When a membership has ended, the drop and `use` run in one transaction, and a `use` that throws,
- * or calls `refuse`, leaves the store as it was. When none has ended, `use` runs on its own, so a
- * command that only reads takes no write lock, and works on a store it can only read.
+ * The one way a context command reaches the store: `usingStore`, with a refusal turned into the
+ * command's end. A `use` that calls `refuse` leaves the store as it was, and tms exits 1 with
+ * the message.
  */
-export async function withStore<T>(
-  { create }: { create: boolean },
+export function withStore<T>(
+  options: { create: boolean },
   use: (db: Database) => T,
 ): Promise<{ result: T | undefined; live: Map<string, SessionRow> }> {
-  // Taken before the read: an adoption stamped at or after it may be for an id the read missed.
-  const seenAt = Date.now();
-  const live = await liveSessions().catch((error: unknown) =>
-    fail(error instanceof Error ? error.message : String(error)),
-  );
-  // Loaded here, so commands outside this group never load bun:sqlite.
-  const { openStore, storePath } = await import("../../store");
-  if (!create && !existsSync(storePath())) return { result: undefined, live: live.sessions };
-  const { dropEndedMembers, endedMembers } = await import("../../store/contexts");
-  const db = openStore();
-  try {
-    // With the live sessions unknown, nothing says which have ended, so no membership is dropped.
-    const ended = live.known && endedMembers(db, live.sessions.keys(), seenAt) > 0;
-    const result = ended
-      ? db.transaction(() => {
-          dropEndedMembers(db, live.sessions.keys(), seenAt);
-          return use(db);
-        }).immediate()
-      : use(db);
-    return { result, live: live.sessions };
-  } catch (error) {
-    if (error instanceof Refused) fail(error.message);
-    throw error;
-  } finally {
-    db.close();
-  }
+  return failing(() => usingStore(options, use));
 }
 
-/**
- * The live sessions by session id. With no tmux server, there are none. That says every session
- * has ended only when `$TMUX` names the server, that is, when tms runs inside tmux: outside it, tms
- * asks the default socket, and the sessions may be on another one. No tmux on the PATH says nothing
- * either. In both of those cases `known` is false. Any other failure, such as a socket tms may not
- * open, is an error: it must not read as "every session ended".
- */
-async function liveSessions(): Promise<{ sessions: Map<string, SessionRow>; known: boolean }> {
+/** Runs what a command does. A `Refused` ends tms with its message; every other error propagates. */
+async function failing<T>(run: () => Promise<T>): Promise<T> {
   try {
-    return { sessions: await tmux.liveSessionsByTmsId(), known: true };
+    return await run();
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    if (/no server running|error connecting to .*\((No such file or directory|Connection refused)\)/.test(error.message)) {
-      return { sessions: new Map(), known: Boolean(process.env.TMUX) };
-    }
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { sessions: new Map(), known: false };
+    if (error instanceof Refused) fail(error.message);
     throw error;
   }
 }
