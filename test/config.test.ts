@@ -447,7 +447,7 @@ describe("helpSections", () => {
       expect(labels.filter((l) => /group/.test(l))).toEqual([]);
       expect(labels).toEqual(
         expect.arrayContaining([
-          "switch to session, or fold a heading",
+          "switch to session, fold a heading, or move to the row of the destination step",
           "fold a heading, or go to its parent",
           "unfold a heading",
         ]),
