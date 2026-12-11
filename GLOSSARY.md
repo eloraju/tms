@@ -68,7 +68,7 @@ To remove an **Archived** **Context** from the **Store**, with the **Contexts** 
 _Avoid_: delete, purge, prune, forget
 
 **Unused**:
-How long a **Context** has gone with nothing recorded in it: no adoption, release, change of **Title**, move, or **Agent session** starting or ending in a **Member**. It counts from the **Context**'s own last record, not from the **Contexts** inside it, because no part of tms runs when a **Session** ends.
+How long a **Context** has gone with nothing recorded in it: no adoption, release, change of **Title**, change of **Context key**, move, or **Agent session** starting or ending in a **Member**. It counts from the **Context**'s own last record, not from the **Contexts** inside it, because no part of tms runs when a **Session** ends.
 _Avoid_: idle, stale, inactive
 
 **Store**:
