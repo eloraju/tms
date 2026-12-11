@@ -44,7 +44,7 @@ The picker's view that shows **Sessions** under the **Contexts** they are **Memb
 _Avoid_: context tree, work view
 
 **Scope**:
-What the **Contexts view** shows: one **Context**, as its own **Sessions** and the **Contexts** inside it with no heading for itself, or everything. Narrow, widen and reset move it. It is held as the path of **Context keys** from the top-level **Context** down, and a path that leads nowhere falls back to its longest leading part that is shown. It is one of **What the picker remembers**: the picker opens in the **Scope** it was left in, and a fallback is not remembered. The **Sessions view** has none.
+What the **Contexts view** shows: one **Context**, as its own **Sessions** and the **Contexts** inside it with no heading for itself, or everything. Narrow, widen and reset move it. It is held as the path of **Context keys** from the top-level **Context** down, and a path that leads nowhere falls back to its longest leading part that is shown. A change of a **Context key** rewrites a path that is the renamed **Context**'s or starts with it, so the **Scope** follows a rename; it does not follow a move. It is one of **What the picker remembers**: the picker opens in the **Scope** it was left in, and a fallback is not remembered. The **Sessions view** has none.
 _Avoid_: focus, selector, filter
 
 **Sessions view**:

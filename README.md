@@ -169,10 +169,12 @@ the scope it was left in, after closing it, restarting tmux or restarting the ma
 session it is opened from. It does not follow the session you are in. If the session you are in is
 inside the scope, the headings above it are unfolded and the cursor is on it; if it is outside the
 scope, in no context, or there is none, every heading is folded and the cursor is on the scope's
-first row. When the remembered context is no longer shown, because it was archived or cleared, or
-renamed or moved, which the scope does not follow, the picker opens on the nearest context above it
-that is shown, or on everything. That fallback is not remembered: if the context is shown again, it
-is the scope again. A scope key moves the scope from what is on screen, so `H` from a fallback goes
+first row. A change of context key with `tms context rename` carries the scope along: a scope that
+is the renamed context, or one inside it, is that context under its new path the next time the
+picker opens. When the remembered context is no longer shown, because it was archived or cleared, or
+moved, which the scope does not follow, the picker opens on the nearest context above it that is
+shown, or on everything. That fallback is not remembered: if the context is shown again, it is the
+scope again. A scope key moves the scope from what is on screen, so `H` from a fallback goes
 one level up from the context shown.
 
 The title of the view says the scope. At everything it says nothing. Narrowed, it shows the path to
