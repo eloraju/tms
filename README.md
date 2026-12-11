@@ -33,7 +33,7 @@ See `PLAN.md` for the original behaviour spec.
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
-| `esc` | clear the search, or quit; `q` and `^c` quit |
+| `esc` | leave the destination step, clear the search, or quit; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
 (`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
