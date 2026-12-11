@@ -45,7 +45,7 @@ const LABELS: Record<Action, string> = {
   move: "move the session to a context, or to no context",
   newSession: "new session",
   quit: "quit",
-  back: "clear the search, or quit",
+  back: "leave the destination step, clear the search, or quit",
   help: "toggle this help",
 };
 
