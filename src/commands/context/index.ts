@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { getConfig } from "../../config";
 import { adoptSession, Refused, refuse, releaseSession, usingStore } from "../../context-session";
-import { contextTree, historyEntries, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
+import { contextTree, historyEntries, parseContextKey, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
 import type { SessionRow } from "../../session-id";
 import * as tmux from "../../tmux";
 import { fail, parseArgs, targetSession } from "../shared";
@@ -27,6 +27,10 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
   tms context move "<path>" (--under "<path>" | --top)
                               put the context, with its members and inner contexts, inside
                               another, or at the top level; missing levels are created
+  tms context rename "<path>" "<new context key>"
+                              give the context at the path another context key; its members, its
+                              inner contexts, its title and its context history stay. Refused
+                              when a context beside it has that context key
   tms context release [--session <name>]
                               take the session out of its context, back to no context (the
                               default is the caller's session); one in no context is not an error
@@ -129,6 +133,25 @@ export async function context(args: string[]): Promise<boolean> {
       if (flags.json) console.log(JSON.stringify({ cleared: result }, null, 2));
       // By age, a path may clear nothing, which prints nothing.
       else if (result.length > 0) console.log(result.map((contextKeys) => contextKeys.join(" / ")).join("\n"));
+      return true;
+    }
+    case "rename": {
+      // An unknown flag, such as --replace-archived, was kept as an argument, so it is one too many.
+      if (rest.length !== 2 || values.session !== undefined || flags.json) return false;
+      // Both are checked before the store is opened, so a refusal changes nothing.
+      const parsed = parsePath(rest[0]!);
+      if ("problem" in parsed) fail(parsed.problem);
+      const key = parseContextKey(rest[1]!);
+      if ("problem" in key) fail(key.problem);
+      const { renameContext } = await import("../../store/contexts");
+      // Refused inside withStore, so the ended members it dropped are kept too.
+      const { result } = await withStore({ create: false }, (db) => {
+        const refused = renameContext(db, parsed.contextKeys, key.contextKey, Date.now());
+        if (refused) refuse(refused.message);
+        return true;
+      });
+      // A missing store holds no contexts, and renaming never creates it.
+      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
       return true;
     }
     case "release": {
