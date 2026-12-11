@@ -12,6 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
+import { destinationRows, destinationTitle, startRow, type DestinationRow } from "./destination";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -81,7 +82,14 @@ type Mode =
   /** `directory` is fixed when the prompt opens; `busy` while tmux creates the session. */
   | { kind: "newSession"; value: string; directory: string; error: string | null; busy: boolean }
   /** `then`: tree row to put the cursor on after the kill. */
-  | { kind: "confirmKill"; target: string; then?: string };
+  | { kind: "confirmKill"; target: string; then?: string }
+  /**
+   * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`.
+   * `sessions` are what is moved, and `shown` is the name of the session the step is about: the one
+   * under the cursor when it opened. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
+   * open, so going back shows the contexts view as it was.
+   */
+  | { kind: "destination"; subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string }; cursorId: string };
 
 const ConfigContext = createContext<Config>(null as unknown as Config);
 const useConfig = () => useContext(ConfigContext);
@@ -124,6 +132,8 @@ interface Derived {
   treeIndex: number;
   treeRow: Row | undefined;
   highlighted: tmux.Session | undefined;
+  /** The rows of the destination step, from the whole tree whatever the scope and the query. */
+  destinations: DestinationRow[];
 }
 
 // Memoised on the inputs that change least often, so cursor moves don't rebuild the tree.
@@ -155,6 +165,7 @@ function createDerive(config: Config) {
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
+  const destinations = memo((whole: GroupNode) => destinationRows(whole));
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -176,7 +187,7 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, outside, expanded, treeIndex, treeRow, highlighted };
+    return { matches, sessionsIndex, rows: visible, tree: built, scope: built.path, outside, expanded, treeIndex, treeRow, highlighted, destinations: destinations(whole) };
   };
 }
 
@@ -230,6 +241,10 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
     message: warning,
   };
 }
+
+/** Where the cursor of the destination step is among its rows: the first row when its row has gone. */
+const destinationIndex = (rows: readonly DestinationRow[], cursorId: string) =>
+  Math.max(rows.findIndex((row) => row.id === cursorId), 0);
 
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
@@ -397,7 +412,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     // Nothing to do: the key is bound to no action, or starts a sequence still pending.
     if (!action) return;
     const s = uiRef.current;
-    const { treeRow, highlighted, rows, treeIndex, expanded, scope } = derive(s);
+    const { treeRow, highlighted, rows, treeIndex, expanded, scope, destinations } = derive(s);
     if (s.message) update({ message: null });
     switch (action) {
       case "down":
@@ -474,6 +489,13 @@ export function App({ config, warning, initial, remembered, reload, remember, on
       case "rename":
         if (highlighted) update({ mode: { kind: "rename", target: highlighted.name, value: highlighted.name } });
         return;
+      case "move": {
+        // A session in the contexts view only: a heading has no move yet, and the sessions view no headings.
+        if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
+        const { id, name, group } = treeRow.node.session;
+        const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name };
+        return update({ mode: { kind: "destination", subject, cursorId: startRow(destinations, group) } });
+      }
       case "newSession": {
         const value = s.view === "sessions" ? s.query : "";
         // On a heading, its first session.
@@ -514,6 +536,37 @@ export function App({ config, warning, initial, remembered, reload, remember, on
     const action = searchKeymap(key);
     if (action) return move(action === "down" ? 1 : -1);
     typeQuery(editLine(uiRef.current.query, key));
+  };
+
+  /**
+   * The destination step: the movement keys move its cursor, back returns to the contexts view as it was
+   * and quit closes the picker. Every other key does nothing.
+   */
+  const handleDestination = (mode: Extract<Mode, { kind: "destination" }>, key: string) => {
+    const action = keymap(key);
+    if (!action) return;
+    const s = uiRef.current;
+    if (s.message) update({ message: null });
+    const rows = derive(s).destinations;
+    const last = rows.length - 1;
+    const moveTo = (index: number) => {
+      const row = rows[Math.max(0, Math.min(last, index))];
+      if (row) update({ mode: { ...mode, cursorId: row.id } });
+    };
+    switch (action) {
+      case "down":
+        return moveTo(destinationIndex(rows, mode.cursorId) + 1);
+      case "up":
+        return moveTo(destinationIndex(rows, mode.cursorId) - 1);
+      case "top":
+        return moveTo(0);
+      case "bottom":
+        return moveTo(last);
+      case "back":
+        return update({ mode: { kind: "nav" } });
+      case "quit":
+        return onExit(null);
+    }
   };
 
   const handleRename = (mode: Extract<Mode, { kind: "rename" }>, key: string) => {
@@ -579,6 +632,8 @@ export function App({ config, warning, initial, remembered, reload, remember, on
         return handleNewSession(mode, key);
       case "confirmKill":
         return handleConfirmKill(mode, key);
+      case "destination":
+        return handleDestination(mode, key);
     }
   });
 
@@ -591,24 +646,34 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   });
 
   const { view, sortKey, mode, query, message, data } = ui;
-  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside } = derive(ui);
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations } = derive(ui);
+  const destination = mode.kind === "destination" ? mode : null;
+  // The destination step is about one session, whatever row its cursor is on.
+  const previewed = destination ? destination.subject.shown : (highlighted?.name ?? null);
   // Hidden, the preview is given no name, so nothing is captured from tmux.
-  const preview = usePreview(ui.preview ? (highlighted?.name ?? null) : null, data, config.preview, ui.preview);
+  const preview = usePreview(ui.preview ? previewed : null, data, config.preview, ui.preview);
 
   // Borders take two rows, the footer one, and the line saying all contexts are shown one more.
   const listHeight = Math.max(height - 3 - (outside ? 1 : 0), 1);
+  // The destination step has no such line.
+  const destinationHeight = Math.max(height - 3, 1);
   const leftWidth = Math.max(Math.min(Math.floor(width * 0.4), 60), 24);
   // Inside the session pane's border: the whole width when the preview is hidden.
   const paneWidth = (ui.preview ? leftWidth : width) - 2;
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
+  // A window of the step's own, so the view's is where it was when the step closes.
+  const destinationCursor = destination ? destinationIndex(destinations, destination.cursorId) : 0;
+  const destinationOffset = useScrollOffset(destination ? "open" : "closed", destinationCursor, destinationHeight);
+  const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
   // The sessions view says what it lists and its sort order. The contexts view has no sort order: it
   // says its scope, and nothing at everything.
-  const title =
-    view === "sessions"
-      ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
-      : scopeTitle(scope, data.titles, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
+  const title = destination
+    ? destinationTitle(destination.subject.shown, paneWidth - TITLE_MARGIN)
+    : view === "sessions"
+        ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
+        : scopeTitle(scope, data.titles, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
 
   const { theme } = config;
   return (
@@ -625,11 +690,27 @@ export function App({ config, warning, initial, remembered, reload, remember, on
             flexDirection="column"
             overflow="hidden"
           >
-            {outside ? (
+            {/* The destination step draws its own rows in place of the view's. */}
+            {destination
+              ? destinations
+                  .slice(destinationOffset, destinationOffset + destinationHeight)
+                  .map((row, i) => (
+                    <DestinationRowView
+                      key={row.id}
+                      row={row}
+                      paneWidth={paneWidth}
+                      headingIds={headingIds}
+                      selected={destinationOffset + i === destinationCursor}
+                    />
+                  ))
+              : null}
+            {outside && !destination ? (
               // Not a row: the cursor never rests on it. Past the cursor's column, as a heading's text is.
               <text fg={theme.dim} wrapMode="none" truncate>{` no match in ${scope[scope.length - 1]} · all contexts shown`}</text>
             ) : null}
-            {view === "sessions"
+            {destination
+              ? null
+              : view === "sessions"
               ? matches
                   .slice(offset, offset + listHeight)
                   .map((match, i) => (
@@ -656,7 +737,7 @@ export function App({ config, warning, initial, remembered, reload, remember, on
               <text fg={theme.dim} wrapMode="none" truncate>{query ? `  no match · enter creates "${tmux.sanitizeName(query)}"` : "  no other sessions"}</text>
             ) : null}
           </box>
-          {ui.preview ? <PreviewPane name={highlighted?.name ?? null} preview={preview} scrollRef={previewRef} /> : null}
+          {ui.preview ? <PreviewPane name={previewed} preview={preview} scrollRef={previewRef} /> : null}
           {mode.kind === "help" ? <HelpOverlay width={width} height={height - 1} scrollRef={helpRef} /> : null}
         </box>
         <Footer mode={mode} view={view} next={nextView(view)} query={query} preview={ui.preview} message={message} />
@@ -665,8 +746,8 @@ export function App({ config, warning, initial, remembered, reload, remember, on
   );
 }
 
-/** Keeps the cursor inside a window of `size` rows, scrolling as little as possible. */
-function useScrollOffset(view: ViewName, cursor: number, size: number): number {
+/** Keeps the cursor inside a window of `size` rows, scrolling as little as possible. A change of `view` starts the window anew, around the cursor. */
+function useScrollOffset(view: string, cursor: number, size: number): number {
   const offset = useRef(0);
   const lastView = useRef(view);
   if (lastView.current !== view) {
@@ -926,6 +1007,45 @@ function TreeRow({
   );
 }
 
+/**
+ * A row of the destination step. A heading is drawn as the contexts view draws one, unfolded and so
+ * with no count; "no context" is a plain row at the left edge, its text in line with the headings'.
+ */
+function DestinationRowView({
+  row,
+  paneWidth,
+  headingIds,
+  selected,
+}: {
+  row: DestinationRow;
+  /** The columns inside the session pane's border. */
+  paneWidth: number;
+  /** The ids of every heading of the step: all are unfolded. */
+  headingIds: ReadonlySet<string>;
+  selected: boolean;
+}) {
+  const { theme } = useConfig();
+  if (row.group) {
+    return (
+      <TreeRow
+        row={{ node: row.group, depth: row.depth, parent: null }}
+        paneWidth={paneWidth}
+        expanded={headingIds}
+        current={null}
+        selected={selected}
+      />
+    );
+  }
+  return (
+    <box flexDirection="row" height={1} backgroundColor={selected ? theme.selectedBg : undefined}>
+      <text flexGrow={1} wrapMode="none" truncate>
+        <span fg={selected ? theme.accent : undefined}>{selected ? "▌" : " "}</span>
+        <span fg={theme.dim}>{`  ${row.label}`}</span>
+      </text>
+    </box>
+  );
+}
+
 function PreviewPane({
   name,
   preview,
@@ -1100,6 +1220,12 @@ function Footer({
           {` kill session ${mode.target}? (${k("confirm")}/n)`}
         </text>
       );
+    case "destination":
+      return (
+        <text height={1} fg={theme.dim} wrapMode="none" truncate>
+          {` ${k("back")} cancel`}
+        </text>
+      );
     case "nav": {
       // Hidden: the key that shows it. Shown: the key that hides it, and the scroll keys.
       const bound = keys.togglePreview.length > 0;
@@ -1112,7 +1238,9 @@ function Footer({
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
       // Sorting is the sessions view's alone.
       const sort = view === "sessions" && keys.sort.length > 0 ? `${k("sort")} sort · ` : "";
-      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
+      // Moving is the contexts view's alone.
+      const moving = view === "contexts" && keys.move.length > 0 ? `${k("move")} move · ` : "";
+      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${moving}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
       const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
