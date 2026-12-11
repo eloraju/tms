@@ -195,6 +195,50 @@ export function moveContext(
 }
 
 /**
+ * Why `renameContext` refused, as a message naming the path involved:
+ * - `missing`: the context to rename does not exist;
+ * - `taken`: another context beside it already has the new context key, archived or not.
+ */
+export type RenameRefusal = { refused: "missing" | "taken"; message: string };
+
+/**
+ * Gives the context at `path` (context keys from the top down) the context key `contextKey`, and
+ * records the context at `now`: only it, since its members did not come or go. This is the one
+ * place a context key changes. Members, inner contexts and context history refer to the context by
+ * its id, so they stay as they are and are found under the new path. A refusal changes nothing. A
+ * rename to the context key the context has changes nothing either, and records nothing. Context
+ * keys are compared as the store compares them, byte for byte, so one that differs only in upper
+ * and lower case is another context key. Returns the refusal, or null. All of it or nothing, in
+ * one transaction.
+ */
+export function renameContext(
+  db: Database,
+  path: readonly string[],
+  contextKey: string,
+  now: number,
+): RenameRefusal | null {
+  if (path.length === 0) throw new Error("renameContext: the path has no context keys");
+  const shown = (contextKeys: readonly string[]) => `"${contextKeys.join(" / ")}"`;
+  return db
+    .transaction((): RenameRefusal | null => {
+      const id = findContext(db, path);
+      if (id === undefined) return { refused: "missing", message: `no context ${shown(path)}` };
+      const parent = path.slice(0, -1);
+      // The parent exists, since the context does.
+      const beside = findChild(db).get(findContext(db, parent) ?? null, contextKey)?.id;
+      if (beside === id) return null;
+      if (beside !== undefined) return { refused: "taken", message: `${shown([...parent, contextKey])} already exists` };
+      db.query<null, [string, number, number]>("UPDATE contexts SET context_key = ?, recorded_at = ? WHERE id = ?").run(
+        contextKey,
+        now,
+        id,
+      );
+      return null;
+    })
+    .immediate();
+}
+
+/**
  * Why `clearContexts` refused, as a message naming the path:
  * - `missing`: no context is at the path;
  * - `has-members`: a member row points at the context or at a context inside it.

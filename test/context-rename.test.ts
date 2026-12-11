@@ -1,0 +1,412 @@
+import type { Database } from "bun:sqlite";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { contextTree, type HistoryEntry, historyEntries, renderTree } from "../src/contexts";
+import type { SessionRow } from "../src/session-id";
+import { openStore } from "../src/store";
+import { adopt, readContexts, release, renameContext, setTitle } from "../src/store/contexts";
+import { type AgentSessionSeen, readHistory, recordActive } from "../src/store/history";
+import { cli, type Cli, hasTmux, type Server, startServer } from "./helpers/e2e";
+
+const scratchDirs: string[] = [];
+afterAll(() => {
+  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+});
+const freshStore = (): Database => {
+  const dir = mkdtempSync(join(tmpdir(), "tms-rename-"));
+  scratchDirs.push(dir);
+  return openStore({ TMS_STATE_PATH: join(dir, "tms.db") });
+};
+
+const QUOTAS = "11111111-1111-4111-8111-111111111111";
+const REVIEW = "22222222-2222-4222-8222-222222222222";
+const SIETCH = "33333333-3333-4333-8333-333333333333";
+const CALADAN = "44444444-4444-4444-8444-444444444444";
+const GIEDI = "55555555-5555-4555-8555-555555555555";
+const AGENT_A = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const AGENT_B = "8d0f7780-8536-41ef-a55c-f18ad2a01bf8";
+
+const seen = (tmsId: string, agentId: string): AgentSessionSeen => ({
+  agentId,
+  tmsId,
+  sessionName: "impl-quotas",
+  directory: "/home/paul/sietch",
+  configDir: "/home/paul/.claude",
+});
+
+/** Every row of every table, to compare a store before and after. */
+const dump = (db: Database) =>
+  Object.fromEntries(
+    ["contexts", "members", "agent_sessions", "context_history"].map((table) => [
+      table,
+      db.query(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
+    ]),
+  );
+/** The tree as `tms context list` prints it, with members shown by their session id. */
+const rendered = (db: Database) => {
+  const rows = readContexts(db);
+  const live = new Map<string, SessionRow>(
+    rows.members.map((m) => [m.tmsId, { id: "$0", name: m.tmsId.slice(0, 8), tmsId: m.tmsId }]),
+  );
+  return renderTree(contextTree(rows.contexts, rows.members, live));
+};
+const contextRows = (db: Database) =>
+  db
+    .query<{ id: number; contextKey: string; title: string | null; recordedAt: number }, []>(
+      "SELECT id, context_key AS contextKey, title, recorded_at AS recordedAt FROM contexts ORDER BY id",
+    )
+    .all();
+const contextRow = (db: Database, contextKey: string) => contextRows(db).find((row) => row.contextKey === contextKey);
+const history = (db: Database, path: string[]) => historyEntries(readContexts(db).contexts, readHistory(db), path);
+
+describe("Scenario: The store changes a context key and nothing else", () => {
+  const db = freshStore();
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+  adopt(db, REVIEW, ["Atreides", "Arrakis"], 100);
+  adopt(db, SIETCH, ["Atreides", "Arrakis", "Sietch"], 100);
+  setTitle(db, ["Atreides", "Arrakis"], "Spice quotas", 100);
+  recordActive(db, seen(QUOTAS, AGENT_A), 150);
+  recordActive(db, seen(SIETCH, AGENT_B), 150);
+  const before = { arrakis: contextRow(db, "Arrakis")!, history: history(db, ["Atreides", "Arrakis"])!, rows: dump(db) };
+  const refused = renameContext(db, ["Atreides", "Arrakis"], "Dune", 200);
+
+  test("it returns null", () => {
+    expect(refused).toBeNull();
+  });
+
+  test('the rows show "Atreides / Dune" with the same id, title and members, and "Sietch" inside it', () => {
+    expect(contextRow(db, "Arrakis")).toBeUndefined();
+    expect(contextRow(db, "Dune")).toEqual({ ...before.arrakis, contextKey: "Dune", recordedAt: 200 });
+    expect(rendered(db)).toBe(
+      [
+        "Atreides",
+        "  Dune — Spice quotas",
+        "    - 11111111",
+        "    - 22222222",
+        "    Sietch",
+        "      - 33333333",
+        "",
+      ].join("\n"),
+    );
+    const after = dump(db);
+    expect(after.members).toEqual(before.rows.members);
+    expect(after.context_history).toEqual(before.rows.context_history);
+    expect(after.agent_sessions).toEqual(before.rows.agent_sessions);
+  });
+
+  test("the context history is found under the new path, and none under the old", () => {
+    expect(before.history).toHaveLength(2);
+    const moved = (entry: HistoryEntry): HistoryEntry => ({
+      ...entry,
+      context: ["Atreides", "Dune", ...entry.context.slice(2)],
+    });
+    expect(history(db, ["Atreides", "Dune"])).toEqual(before.history.map(moved));
+    expect(history(db, ["Atreides", "Arrakis"])).toBeNull();
+  });
+
+  test("only the renamed context has recorded_at 200", () => {
+    // "Sietch" was recorded at 150, when its agent session was seen.
+    expect(contextRows(db).map((row) => [row.contextKey, row.recordedAt])).toEqual([
+      ["Atreides", 100],
+      ["Dune", 200],
+      ["Sietch", 150],
+    ]);
+    expect(before.rows.contexts).toEqual(
+      (dump(db).contexts as { id: number }[]).map((row) =>
+        row.id === before.arrakis.id ? { ...row, context_key: "Arrakis", recorded_at: 150 } : row,
+      ),
+    );
+  });
+});
+
+describe("Scenario: The store refuses a context key that is taken, and a context that is missing", () => {
+  const db = freshStore();
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+  adopt(db, CALADAN, ["Atreides", "Caladan"], 100);
+  adopt(db, GIEDI, ["Atreides", "Giedi"], 100);
+  release(db, GIEDI, 100);
+  const before = dump(db);
+
+  test('a context key that a context with a member row has is refused as "taken", naming the path that exists', () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Caladan", 200)).toEqual({
+      refused: "taken",
+      message: '"Atreides / Caladan" already exists',
+    });
+    expect(dump(db)).toEqual(before);
+  });
+
+  test("so is one that a context with no member row has", () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Giedi", 200)).toEqual({
+      refused: "taken",
+      message: '"Atreides / Giedi" already exists',
+    });
+    expect(dump(db)).toEqual(before);
+  });
+
+  test('a path that does not exist is refused as "missing"', () => {
+    expect(renameContext(db, ["Atreides", "Kaitain"], "Dune", 200)).toEqual({
+      refused: "missing",
+      message: 'no context "Atreides / Kaitain"',
+    });
+    expect(renameContext(db, ["Corrino", "Kaitain"], "Dune", 200)).toEqual({
+      refused: "missing",
+      message: 'no context "Corrino / Kaitain"',
+    });
+    expect(dump(db)).toEqual(before);
+  });
+
+  test("a context key that is taken only on another level is free", () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Atreides", 200)).toBeNull();
+    expect(rendered(db)).toBe(
+      ["Atreides", "  Atreides", "    - 11111111", "  Caladan", "    - 44444444", "  Giedi (archived)", ""].join("\n"),
+    );
+  });
+
+  test("a top-level context is renamed among the top-level contexts", () => {
+    const top = freshStore();
+    adopt(top, QUOTAS, ["Atreides", "Arrakis"], 100);
+    adopt(top, CALADAN, ["Harkonnen"], 100);
+    expect(renameContext(top, ["Atreides"], "Harkonnen", 200)).toEqual({
+      refused: "taken",
+      message: '"Harkonnen" already exists',
+    });
+    expect(renameContext(top, ["Atreides"], "Arrakis", 200)).toBeNull();
+    expect(rendered(top)).toBe(["Arrakis", "  Arrakis", "    - 11111111", "Harkonnen", "  - 44444444", ""].join("\n"));
+  });
+});
+
+describe("Scenario: A rename to the context key the context has writes nothing", () => {
+  const db = freshStore();
+  adopt(db, QUOTAS, ["Atreides", "Arrakis"], 100);
+
+  test("it returns null and recorded_at is still 100", () => {
+    const before = dump(db);
+    expect(renameContext(db, ["Atreides", "Arrakis"], "Arrakis", 200)).toBeNull();
+    expect(contextRow(db, "Arrakis")!.recordedAt).toBe(100);
+    expect(dump(db)).toEqual(before);
+  });
+
+  test("one that differs only in upper and lower case is another context key, and is recorded", () => {
+    expect(renameContext(db, ["Atreides", "Arrakis"], "arrakis", 300)).toBeNull();
+    expect(contextRow(db, "Arrakis")).toBeUndefined();
+    expect(contextRow(db, "arrakis")!.recordedAt).toBe(300);
+  });
+});
+
+describe.skipIf(!hasTmux)("tms context rename", () => {
+  let server: Server;
+
+  beforeAll(() => {
+    server = startServer("context-rename");
+    for (const name of ["impl-quotas", "review-quotas", "impl-sietch", "impl-caladan"]) {
+      server.tmux("new-session", "-d", "-s", name);
+    }
+  });
+  afterAll(() => server.kill());
+
+  const storeOf = (stateHome: string) => join(stateHome, "tms", "tms.db");
+  const ok = async (ran: Promise<{ exitCode: number; stderr: string }>) => {
+    const { exitCode, stderr } = await ran;
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+  };
+  const listed = async (tms: Cli) => (await tms("context", "list")).stdout;
+  const payload = (agentId: string) =>
+    JSON.stringify({ v: 1, mod: "0.1.0", session_id: agentId, config_dir: "/home/paul/.claude", cwd: "/home/paul/sietch" });
+  /** A `tms` from inside `name`, sharing the state and config of `admin`. */
+  const from = (name: string, admin: Cli) =>
+    cli(server, { session: name, env: { XDG_STATE_HOME: admin.stateHome, TMS_CONFIG_PATH: admin.configPath } });
+
+  /** "Atreides / Arrakis" with a title, two members, "Sietch" inside it with one, and context history. */
+  async function arrakis(): Promise<Cli> {
+    const tms = cli(server);
+    await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+    await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "review-quotas"));
+    await ok(tms("context", "adopt", "Atreides / Arrakis / Sietch", "--session", "impl-sietch"));
+    await ok(tms("context", "title", "Atreides / Arrakis", "Spice quotas"));
+    await ok(from("impl-quotas", tms).withStdin(payload(AGENT_A), "agent", "start"));
+    await ok(from("impl-sietch", tms).withStdin(payload(AGENT_B), "agent", "start"));
+    return tms;
+  }
+
+  describe("Scenario: I change a context key and everything inside stays", () => {
+    test('the list shows "Atreides / Dune" with the same title and members and "Sietch" inside it, and the history is under the new path', async () => {
+      const tms = await arrakis();
+      const before = {
+        list: await listed(tms),
+        history: (await tms("context", "history", "Atreides / Arrakis")).stdout,
+        json: (await tms("context", "history", "Atreides / Arrakis", "--json")).stdout,
+      };
+      expect(before.list).toBe(
+        [
+          "Atreides",
+          "  Arrakis — Spice quotas",
+          "    - impl-quotas",
+          "    - review-quotas",
+          "    Sietch",
+          "      - impl-sietch",
+          "",
+        ].join("\n"),
+      );
+      expect(before.history).toContain(AGENT_A);
+      expect(before.history).toContain(AGENT_B);
+
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Dune")).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+
+      expect(await listed(tms)).toBe(before.list.replace("Arrakis", "Dune"));
+      // What the history showed, with the context key in each path and nothing else changed.
+      const after = await tms("context", "history", "Atreides / Dune");
+      expect(after.exitCode).toBe(0);
+      expect(after.stdout).toBe(before.history.replaceAll("Atreides / Arrakis", "Atreides / Dune"));
+      const entries = (text: string) => (JSON.parse(text) as { entries: HistoryEntry[] }).entries;
+      expect(entries((await tms("context", "history", "Atreides / Dune", "--json")).stdout)).toEqual(
+        entries(before.json).map((entry) => ({ ...entry, context: ["Atreides", "Dune", ...entry.context.slice(2)] })),
+      );
+      expect(await tms("context", "history", "Atreides / Arrakis")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: no context "Atreides / Arrakis"\n',
+      });
+    });
+  });
+
+  describe("Scenario: I rename a context to the context key it has", () => {
+    test("it exits 0, prints nothing, and the list is as it was", async () => {
+      const tms = await arrakis();
+      const before = await listed(tms);
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Arrakis")).toEqual({
+        exitCode: 0,
+        stdout: "",
+        stderr: "",
+      });
+      expect(await tms("context", "rename", "Atreides/Arrakis", "  Arrakis ")).toEqual({
+        exitCode: 0,
+        stdout: "",
+        stderr: "",
+      });
+      expect(await listed(tms)).toBe(before);
+    });
+  });
+
+  describe("Scenario: The command refuses before it changes anything", () => {
+    let tms: Cli;
+    beforeAll(async () => {
+      tms = cli(server);
+      await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      await ok(tms("context", "adopt", "Atreides / Caladan", "--session", "impl-caladan"));
+    });
+
+    test("with one argument, with three, with --json, --session or --replace-archived, it prints the usage and exits 2", async () => {
+      const fresh = cli(server);
+      const before = await listed(tms);
+      for (const args of [
+        [],
+        ["Atreides / Arrakis"],
+        ["Atreides / Arrakis", "Dune", "Kaitain"],
+        ["Atreides / Arrakis", "Dune", "--json"],
+        ["Atreides / Arrakis", "--json"],
+        ["Atreides / Arrakis", "Dune", "--session", "impl-quotas"],
+        ["Atreides / Arrakis", "Dune", "--session"],
+        ["Atreides / Arrakis", "Dune", "--replace-archived"],
+        ["--replace-archived", "Atreides / Arrakis", "Dune"],
+        ["Atreides / Arrakis", "Dune", "--top"],
+      ]) {
+        for (const run of [tms, fresh]) {
+          const ran = await run("context", "rename", ...args);
+          expect({ args, exitCode: ran.exitCode, stdout: ran.stdout }).toEqual({ args, exitCode: 2, stdout: "" });
+          expect(ran.stderr).toContain('tms context rename "<path>" "<new context key>"');
+        }
+      }
+      expect(await listed(tms)).toBe(before);
+      expect(existsSync(storeOf(fresh.stateHome))).toBe(false);
+    });
+
+    test("a new context key that is not one context key exits 1 with one line, before anything is read", async () => {
+      const fresh = cli(server);
+      const before = await listed(tms);
+      for (const [contextKey, stderr] of [
+        ["A / B", 'tms: invalid context key "A / B": it contains "/"\n'],
+        ["", 'tms: invalid context key "": it is empty\n'],
+        ["  ", 'tms: invalid context key "  ": it is empty\n'],
+        ["--top", 'tms: invalid context key "--top": it starts with "--"\n'],
+        ["Du\nne", 'tms: invalid context key "Du\\u{a}ne": it contains a control or invisible character\n'],
+      ] as const) {
+        for (const run of [tms, fresh]) {
+          expect({ contextKey, ...(await run("context", "rename", "Atreides / Arrakis", contextKey)) }).toEqual({
+            contextKey,
+            exitCode: 1,
+            stdout: "",
+            stderr,
+          });
+        }
+      }
+      expect(await tms("context", "rename", "Atreides / / Arrakis", "Dune")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: invalid path "Atreides / / Arrakis": context key 2 is empty\n',
+      });
+      expect(await listed(tms)).toBe(before);
+      expect(existsSync(storeOf(fresh.stateHome))).toBe(false);
+    });
+
+    test("a path that does not exist exits 1 naming it, and creates nothing", async () => {
+      const before = await listed(tms);
+      expect(await tms("context", "rename", "Atreides / Kaitain", "Dune")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: no context "Atreides / Kaitain"\n',
+      });
+      expect(await listed(tms)).toBe(before);
+    });
+
+    test("with no store, it exits 1 naming the path, and creates no store", async () => {
+      const fresh = cli(server);
+      expect(await fresh("context", "rename", "Atreides / Arrakis", "Dune")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: no context "Atreides / Arrakis"\n',
+      });
+      expect(existsSync(storeOf(fresh.stateHome))).toBe(false);
+    });
+
+    test('a context key that is taken exits 1 with \'"Atreides / Caladan" already exists\', and the list is as it was', async () => {
+      const before = await listed(tms);
+      expect(before).toBe(["Atreides", "  Arrakis", "    - impl-quotas", "  Caladan", "    - impl-caladan", ""].join("\n"));
+      expect(await tms("context", "rename", "Atreides / Arrakis", "Caladan")).toEqual({
+        exitCode: 1,
+        stdout: "",
+        stderr: 'tms: "Atreides / Caladan" already exists\n',
+      });
+      expect(await listed(tms)).toBe(before);
+    });
+
+    test("a refusal leaves the store as it was, the membership of a session that has ended included", async () => {
+      const ENDED = "66666666-6666-4666-8666-666666666666";
+      const members = () => {
+        const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+        try {
+          return readContexts(db).members.map((row) => row.tmsId);
+        } finally {
+          db.close();
+        }
+      };
+      const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+      try {
+        adopt(db, ENDED, ["Atreides", "Arrakis"], 100);
+      } finally {
+        db.close();
+      }
+      for (const args of [
+        ["Atreides / Kaitain", "Dune"],
+        ["Atreides / Arrakis", "Caladan"],
+      ]) {
+        expect({ args, exitCode: (await tms("context", "rename", ...args)).exitCode }).toEqual({ args, exitCode: 1 });
+        expect({ args, members: members() }).toEqual({ args, members: expect.arrayContaining([ENDED]) });
+      }
+      // The next command that is not refused drops it.
+      await ok(tms("context", "rename", "Atreides / Arrakis", "Arrakis"));
+      expect(members()).not.toContain(ENDED);
+    });
+  });
+});
