@@ -27,7 +27,8 @@ export interface Deps {
 const defaultDeps = (): Deps => ({ tmux: realTmux, env: process.env });
 
 /**
- * The one way the store is reached for contexts. It reads the live sessions first, and throws
+ * How the functions here, and the context commands through `withStore`, reach the store. It
+ * reads the live sessions first, and throws
  * `Refused` on a session id two sessions share, before the store is changed. Then it forgets the
  * memberships of sessions that have ended, and runs `use`. Without `create`, a missing store is
  * left missing and `use` does not run.
