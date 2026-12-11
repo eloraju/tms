@@ -786,7 +786,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   const offset = useScrollOffset(view, view === "sessions" ? sessionsIndex : treeIndex, listHeight);
   // A window of the step's own, so the view's is where it was when the step closes.
   const destinationCursor = destination ? destinationIndex(derived, destination, data) : 0;
-  const destinationOffset = useScrollOffset(destination ? "open" : "closed", destinationCursor, destinationHeight);
+  // A change of its filter starts the window anew: the rows are other rows, and those above a match are to be seen.
+  const destinationOffset = useScrollOffset(destination ? `open:${destination.query}` : "closed", destinationCursor, destinationHeight);
   const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
