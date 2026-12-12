@@ -1676,8 +1676,8 @@ function Footer({
       const sort = view === "sessions" && keys.sort.length > 0 ? `${k("sort")} sort · ` : "";
       // Selecting and moving are the contexts view's alone.
       const selecting = view === "contexts" && keys.toggleSelection.length > 0 ? `${k("toggleSelection")} select · ` : "";
-      const moving = view === "contexts" && keys.move.length > 0 ? `${selecting}${k("move")} move · ` : selecting;
-      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${moving}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
+      const moving = view === "contexts" && keys.move.length > 0 ? `${k("move")} move · ` : "";
+      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${selecting}${moving}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
       const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;
