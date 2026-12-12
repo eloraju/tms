@@ -378,6 +378,7 @@ tms context title "Atreides / Arrakis / Spice quotas" "Quota rules for the harve
 tms context release --session scratch                           # take a session out of its context
 tms context move "Spice quotas" --under "Atreides / Arrakis"    # put a context inside another
 tms context move "Atreides / Arrakis / Spice quotas" --top      # make it a top-level context
+tms context move "Atreides / Arrakis" --under "Fremen" --replace-archived  # ... where an archived context has its context key
 tms context rename "Atreides / Arrakis" "Dune"                  # change a context key
 tms context rename "Atreides / Arrakis" "Giedi" --replace-archived  # ... one an archived context has
 tms context clear archived "Atreides / Caladan"                # clear an archived context
@@ -423,8 +424,17 @@ and exits 0, so a script can call it without checking first. A missing session i
 with it. Levels of the destination that don't exist yet are created, as in adopting. A move is
 refused, with nothing changed and nothing created, when the context does not exist, when the
 destination is the context itself or lies inside it, or when the destination already holds a
-context with the same context key, archived or not: tms does not merge two contexts. Moving a
-context to where it already is changes nothing. It prints nothing.
+context with the same context key: tms does not merge two contexts. Moving a context to where it
+already is changes nothing. It prints nothing.
+
+With `--replace-archived`, an archived context with the same context key at the destination no
+longer stops the move: it is cleared first, with every context inside it and their context history,
+as `tms context clear archived` clears it, and the move is made. Nothing is printed about the
+clear. Without the flag the refusal says that the context in the way is archived, and which flag
+clears it. A context in the way that is shown is refused with the flag too, and so is one that
+holds the context to move, archived or not: clearing it would clear what is moved. Archived means
+here what it means to a clear (below). With nothing in the way, the flag changes nothing. It may
+stand anywhere after `move`.
 
 `tms context rename` gives the context at the path another context key: `"Atreides / Arrakis"`
 with `"Dune"` becomes `"Atreides / Dune"`. Its members, its inner contexts, its title and its
@@ -522,8 +532,9 @@ is refused, and listing never creates the store.
 
 Nothing is forgotten on its own: an archived context stays in the store, with its title and
 context history, until it is cleared. `tms context clear` does that, and there is one other way:
-`tms context rename` with `--replace-archived` clears an archived context that has the context key
-the renamed context is given (above).
+`tms context rename` and `tms context move` with `--replace-archived` clear an archived context
+that has the context key the renamed context is given, or that is in the way of the moved one
+(above).
 
 ```sh
 tms context clear archived "Atreides / Caladan"          # prints each path it cleared
