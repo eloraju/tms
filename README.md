@@ -20,7 +20,7 @@ See `PLAN.md` for the original behaviour spec.
 | keys | action |
 | --- | --- |
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
-| `enter` | switch to the session, or fold a heading; in the destination step, move the session to the row under the cursor |
+| `enter` | switch to the session, or fold a heading; in the destination step, move the sessions to the row under the cursor |
 | `/` | search either view, or filter the rows of the destination step; in the sessions view, `enter` with no match creates a session named after the query |
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | the next sort order, in the sessions view only |
@@ -34,7 +34,7 @@ See `PLAN.md` for the original behaviour spec.
 | `r` | rename the session; on a heading of the contexts view, edit its context (see [Editing a context from its heading](#editing-a-context-from-its-heading)) |
 | `x` | kill the session (`y` confirms a kill) |
 | `space` | in the contexts view, select the session under the cursor, or take it out of the selection |
-| `m` | in the contexts view, open the destination step for the session under the cursor |
+| `m` | in the contexts view, open the destination step for the selected sessions, or with none selected for the session under the cursor |
 | `esc` | clear the selection first, then the search, or quit; in the destination step, clear its filter or leave the step; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
@@ -243,7 +243,8 @@ unfolding, and narrowing, widening and resetting the scope. A selected session t
 stays selected, and one that ends drops out of the selection and the count. The selection is kept
 only while the picker is open, and is not among what the picker remembers.
 
-The selection ends when you switch to the sessions view, and when the picker closes. `esc` clears
+The selection ends when a move completes, when you switch to the sessions view, and when the
+picker closes. `esc` clears
 it first: with sessions selected, `esc` leaves nothing selected and the picker open, and only the
 next `esc` clears the query or closes the picker. `esc` in the search input still only closes the
 input, and keeps the query and the selection; `q` and `^c` close the picker whatever is selected.
@@ -251,6 +252,10 @@ input, and keeps the query and the selection; `q` and `^c` close the picker what
 `space` does nothing on a heading, since a context is never selected, nor in the sessions view. In
 the search input it is typed into the query like any other character; with a query left in place,
 it selects.
+
+With sessions selected, `m` moves all of them, wherever the cursor is, also on a heading (see
+[Moving a session](#moving-a-session)). `esc` in the destination step goes back with the selection
+kept.
 
 #### Moving a session
 
@@ -262,12 +267,19 @@ context`. The title of the pane says which session is moved, as in `move impl-qu
 when it is shown, stays on that session. The cursor starts on where the session is: on the heading
 of the context it is a member of, or on `no context` for a session in none.
 
+With sessions selected, `m` opens the step for all of them, whatever row the cursor is on, also a
+heading. The step is then about the last one selected: with one selected the title names it, as
+above, and with more it counts them, as in `move 3 sessions to`. The preview stays on the last one
+selected, and the cursor starts on where that one is. `enter` moves every selected session into
+the context under the cursor, or releases every one of them for `no context`, and a selected
+session that ended in the meantime is left out.
+
 The keys that move the cursor move it over these rows. `enter` moves the session into the context
 under the cursor, as `tms context adopt` does, or out of its context for `no context`, as `tms
 context release` does. A session that is already where the cursor is stays as it is. `esc` goes back
 to the contexts view as it was, with its scope, folds, query and cursor, and `q` and `^c` close the
-picker. `/` filters the rows, as below. No other key does anything in the step. `m` does nothing on
-a heading, nor in the sessions view, which has no headings to show where a session is.
+picker. `/` filters the rows, as below. No other key does anything in the step. With nothing selected, `m` does nothing on
+a heading; it does nothing in the sessions view, which has no headings to show where a session is.
 
 `/` (`keys.search`) opens an input in the footer, and what is typed there filters the rows of the
 step. The filter is the step's own: it starts empty whatever the query of the contexts view, and
@@ -285,14 +297,16 @@ keeps, and `esc` clears it: all rows are back, with the cursor on the row it sta
 `esc` leaves the step.
 
 After the move the picker is back in the contexts view, with the cursor on the session in its new
-place. The headings on the way to the destination are unfolded, and those that were unfolded stay
+place, or on the last one selected, and nothing selected. The headings on the way to the destination are unfolded, and those that were unfolded stay
 so. A query left in the view is cleared. When the destination is outside the scope, the scope is
 reset to everything, and that is remembered like a scope key's change; `no context` is outside
 every narrowed scope. A move inside the scope keeps it. When the move takes the last member out of
 the context of the scope, that context is archived and the view moves up as it does when a context
 goes. The scope is then reset only when the destination is outside the context the view moved up
 to; when it is inside, what is remembered is left as it was. A move that fails changes nothing: the picker is back in the
-contexts view as it was before `m`, with the reason in the footer.
+contexts view as it was before `m`, with the reason in the footer and the selection kept. Of
+several selected sessions, those moved before the failure stay moved and stay selected, and `m`
+again moves the rest.
 
 #### Editing a context from its heading
 
