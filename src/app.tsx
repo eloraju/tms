@@ -115,13 +115,14 @@ type Mode =
   /**
    * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`.
    * `sessions` are what is moved, and `shown` is the name of the session the step is about: the one
-   * under the cursor when it opened. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
+   * under the cursor when it opened, or the last selected when `selection` says the step was opened for
+   * the selection. `Ui.selection` cannot tell: it may hold only sessions that have ended. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
    * open, so going back shows the contexts view as it was. `query` is the step's own filter of its rows,
    * empty for none, and `searching` while its input is open. `busy` while the move is made.
    */
   | {
       kind: "destination";
-      subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string };
+      subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string; selection: boolean };
       cursorId: string;
       query: string;
       searching: boolean;
@@ -505,7 +506,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // Nothing to do: the key is bound to no action, or starts a sequence still pending.
     if (!action) return;
     const s = uiRef.current;
-    const { treeRow, highlighted, rows, treeIndex, expanded, scope, destinations } = derive(s);
+    const { treeRow, highlighted, rows, treeIndex, expanded, scope, destinations, selected } = derive(s);
     if (s.message) update({ message: null });
     switch (action) {
       case "down":
@@ -591,10 +592,20 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
         return update({ selection: toggleSelection(s.selection, treeRow.node.session.id) });
       case "move": {
-        // A session in the contexts view only: a heading has no move yet, and the sessions view no headings.
-        if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
+        // The contexts view only: the sessions view has no headings.
+        if (s.view !== "contexts") return;
+        // A selection wins over the cursor, also on a heading: the step is about the last selected.
+        const last = selected.at(-1);
+        if (last) {
+          const sessions = selected.map(({ id, name }) => ({ id, name }));
+          const subject = { kind: "sessions" as const, sessions, shown: last.name, selection: true };
+          const cursorId = startRow(destinations, last.context);
+          return update({ mode: { kind: "destination", subject, cursorId, query: "", searching: false, busy: false } });
+        }
+        // With nothing selected, the session under the cursor: a heading has no move yet.
+        if (treeRow?.node.kind !== "session") return;
         const { id, name, group } = treeRow.node.session;
-        const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name };
+        const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name, selection: false };
         const cursorId = startRow(destinations, group);
         return update({ mode: { kind: "destination", subject, cursorId, query: "", searching: false, busy: false } });
       }
@@ -610,7 +621,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       case "back":
         // A selection is cleared first. Only a selected session that is still there counts, so a
         // selection of ended sessions does not take an escape.
-        if (derive(s).selected.length) return update({ selection: [] });
+        if (selected.length) return update({ selection: [] });
         if (s.query) return typeQuery("");
         return onExit(null);
       case "help":
@@ -717,10 +728,15 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   /**
    * Moves the subject of the destination step to `destination`, the empty path for no context, while the
-   * TUI is up. Then the contexts view is back with the query cleared, the way to the destination unfolded
-   * and the cursor on the session the step was about. When the destination is outside the scope as it
-   * resolves once the move is made, the scope is reset to everything, and that is remembered. A move that
-   * fails leaves the view as it was before the step, with the reason in the footer.
+   * TUI is up. Then the contexts view is back with the query cleared, nothing selected, the way to the
+   * destination unfolded and the cursor on the session the step was about. When the destination is
+   * outside the scope as it resolves once the move is made, the scope is reset to everything, and that is
+   * remembered. A move that fails leaves the view as it was before the step, with the reason in the
+   * footer and the selection kept.
+   *
+   * A step opened for the selection reads the sessions again first, and moves the selected sessions that
+   * are still there: one that has ended is left out without a message, and the last one left is the one
+   * the step is about. With none left, nothing is moved.
    */
   const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
     update({ mode: { ...mode, busy: true } });
@@ -733,16 +749,27 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return { message: said(e) };
       }
     };
+    let { sessions, shown } = mode.subject;
+    if (mode.subject.selection) {
+      const before = await reread();
+      if (!before.data) return update({ ...before, mode: { kind: "nav" } });
+      const still = selectedOf(uiRef.current.selection, before.data.sessions);
+      const last = still.at(-1);
+      if (!last) return update({ ...before, mode: { kind: "nav" } });
+      sessions = still.map(({ id, name }) => ({ id, name }));
+      shown = last.name;
+    }
     try {
-      for (const session of mode.subject.sessions) await moveSession(session, destination);
+      for (const session of sessions) await moveSession(session, destination);
     } catch (e) {
       // What the picker shows is read again, as a move may have been made in part. The reason stays.
       return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
     }
     // The move is made, so the view follows it also when it could not be read again: the reason is then
-    // in the footer, and the session is shown where it was until the next reload.
+    // in the footer, and the session is shown where it was until the next reload. The selection ends.
     const read = await reread();
-    update({ ...read, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
+    const tree = afterMove(uiRef.current.tree, destination, shown);
+    update({ ...read, mode: { kind: "nav" }, query: "", selection: [], tree });
     // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
     if (leavesScope(derive(uiRef.current).scope, destination)) resetScope();
   };
@@ -1019,7 +1046,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   // The sessions view says what it lists and its sort order. The contexts view has no sort order: it
   // says its scope, and nothing at everything, and how many sessions are selected while any is.
   const title = destination
-    ? destinationTitle(destination.subject.shown, paneWidth - TITLE_MARGIN)
+    ? destinationTitle(destination.subject.shown, destination.subject.sessions.length, paneWidth - TITLE_MARGIN)
     : view === "sessions"
         ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
         : scopeTitle(scope, data.titles, selected.length, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
