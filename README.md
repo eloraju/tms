@@ -303,10 +303,11 @@ reset to everything, and that is remembered like a scope key's change; `no conte
 every narrowed scope. A move inside the scope keeps it. When the move takes the last member out of
 the context of the scope, that context is archived and the view moves up as it does when a context
 goes. The scope is then reset only when the destination is outside the context the view moved up
-to; when it is inside, what is remembered is left as it was. A move that fails changes nothing: the picker is back in the
-contexts view as it was before `m`, with the reason in the footer and the selection kept. Of
-several selected sessions, those moved before the failure stay moved and stay selected, and `m`
-again moves the rest.
+to; when it is inside, what is remembered is left as it was. A move that fails stops at the
+session it failed on: the picker is back in the contexts view, with the reason in the footer and
+the selection kept. For one session it changes nothing, and the view is as it was before `m`. Of
+several selected sessions, those moved before the failure stay moved and are shown in their new
+place, still selected, and `m` again moves the rest.
 
 #### Editing a context from its heading
 
