@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+import { cli, type Cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -340,17 +340,20 @@ describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading"
     await Bun.sleep(300);
     expect(footer(p)).toBe(" context key of Atreides / Arrakis →     enter save · esc cancel");
 
+    // The line is there as it is typed, before enter, and enter leaves it there.
     type(p, "A / B");
-    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → A / B "))).toBe(true);
-    p.press("Enter");
     expect(await until(() => footer(p).startsWith(' context key of Atreides / Arrakis → A / B    invalid context key "A / B"'))).toBe(true);
     expect(footer(p)).not.toContain("enter save");
+    p.press("Enter");
+    await Bun.sleep(300);
+    expect(footer(p).startsWith(' context key of Atreides / Arrakis → A / B    invalid context key "A / B"')).toBe(true);
 
     p.press("C-u");
     type(p, "Caladan");
-    expect(await until(() => footer(p).includes("→ Caladan    enter save"))).toBe(true);
-    p.press("Enter");
     expect(await until(() => footer(p) === ' context key of Atreides / Arrakis → Caladan    "Atreides / Caladan" already exists')).toBe(true);
+    p.press("Enter");
+    await Bun.sleep(300);
+    expect(footer(p)).toBe(' context key of Atreides / Arrakis → Caladan    "Atreides / Caladan" already exists');
 
     p.press("Escape");
     expect(await until(() => footer(p).includes("r rename"))).toBe(true);
@@ -399,5 +402,139 @@ describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading"
     p.press("L");
     expect(await until(() => title(p) === "Atreides / Dune")).toBe(true);
     expect(await until(() => rememberedScope().join(" / ") === "Atreides / Dune")).toBe(true);
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("the context key prompt says when the context key is taken", () => {
+  const server = startServer("tms-picker-key-taken");
+  const pickers: Picker[] = [];
+  const AGENT = "0f2b99a2-a758-4301-877e-b3acf4c23d1a";
+  const members = [
+    ["impl-quotas", ARRAKIS],
+    ["caladan-docs", "Atreides / Caladan"],
+  ] as const;
+
+  const ok = async (ran: Promise<{ exitCode: number; stderr: string }>) => {
+    const { exitCode, stderr } = await ran;
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+  };
+  const payload = (agentId: string) =>
+    JSON.stringify({ v: 1, mod: "0.1.0", session_id: agentId, config_dir: "/home/paul/.claude", cwd: "/home/paul/giedi" });
+  const type = (p: Picker, text: string) => {
+    for (const key of text) p.press(key === " " ? "Space" : key);
+  };
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+
+  /**
+   * A store of its own: "Atreides" holds "Arrakis" and "Caladan", both shown, and "Giedi", archived, with
+   * the context history of `AGENT` from the session "giedi-ops" while it was a member.
+   */
+  const fresh = async () => {
+    const tms = cli(server);
+    for (const [name, path] of members) await ok(tms("context", "adopt", path, "--session", name));
+    await ok(tms("context", "adopt", "Atreides / Giedi", "--session", "giedi-ops"));
+    const inside = cli(server, { session: "giedi-ops", env: { XDG_STATE_HOME: tms.stateHome, TMS_CONFIG_PATH: tms.configPath } });
+    await ok(inside.withStdin(payload(AGENT), "agent", "start"));
+    await ok(tms("context", "release", "--session", "giedi-ops"));
+    return tms;
+  };
+  /** The picker on `tms`'s store, from "scratch" in no context, with every heading unfolded and the context key prompt open on "Arrakis". */
+  const prompt = async (tms: Cli) => {
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("scratch (current)", 5000)).toBe(true);
+    await unfoldAll(p);
+    await goTo(p, "▾ Arrakis");
+    p.press("r", "k");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Arrakis "))).toBe(true);
+    return p;
+  };
+
+  beforeAll(() => {
+    for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: The context key I type is taken", async () => {
+    const tms = await fresh();
+    expect((await tms("context", "list")).stdout).toContain("  Giedi (archived)\n");
+    expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT);
+    const p = await prompt(tms);
+
+    // A context that is shown: the line says so, and enter leaves the prompt open.
+    p.press("C-u");
+    type(p, "Caladan");
+    expect(await until(() => footer(p) === ' context key of Atreides / Arrakis → Caladan    "Atreides / Caladan" already exists')).toBe(true);
+    p.press("Enter");
+    await Bun.sleep(300);
+    expect(footer(p)).toBe(' context key of Atreides / Arrakis → Caladan    "Atreides / Caladan" already exists');
+
+    // An archived one: the line is on screen before enter.
+    p.press("C-u");
+    type(p, "Giedi");
+    expect(await until(() => footer(p) === " context key of Atreides / Arrakis → Giedi    replaces an archived context")).toBe(true);
+    expect((await tms("context", "list")).stdout).toContain("  Giedi (archived)\n");
+
+    p.press("Enter");
+    expect(await cursorOn(p, "▾ Giedi")).toBe(true);
+    expect(heading(p, "Arrakis")).toBe("");
+    expect((await tms("context", "list")).stdout).toBe(["Atreides", "  Caladan", "    - caladan-docs", "  Giedi", "    - impl-quotas", ""].join("\n"));
+    const history = await tms("context", "history", "Atreides / Giedi");
+    expect(history.exitCode).toBe(0);
+    expect(history.stdout).not.toContain(AGENT);
+  }, 30_000);
+
+  test("Scenario: Data that is out of date is read again, and nothing is cleared unannounced", async () => {
+    const tms = await fresh();
+    const p = await prompt(tms);
+    p.press("C-u");
+    type(p, "Giedi");
+    expect(await until(() => footer(p) === " context key of Atreides / Arrakis → Giedi    replaces an archived context")).toBe(true);
+
+    await ok(tms("context", "adopt", "Atreides / Giedi", "--session", "giedi-ops"));
+    const before = (await tms("context", "list")).stdout;
+    expect(before).toBe(
+      ["Atreides", "  Arrakis", "    - impl-quotas", "  Caladan", "    - caladan-docs", "  Giedi", "    - giedi-ops", ""].join("\n"),
+    );
+    p.press("Enter");
+
+    expect(await until(() => footer(p) === ' context key of Atreides / Arrakis → Giedi    "Atreides / Giedi" already exists')).toBe(true);
+    // The view was read again: "Giedi" is a heading now.
+    expect(await until(() => heading(p, "Giedi") !== "")).toBe(true);
+    expect((await tms("context", "list")).stdout).toBe(before);
+    expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT);
+  }, 30_000);
+
+  test("a context archived since the last read gets its line, and only a second enter clears it", async () => {
+    const tms = await fresh();
+    const p = await prompt(tms);
+    p.press("C-u");
+    type(p, "Ix");
+    expect(await until(() => footer(p) === " context key of Atreides / Arrakis → Ix    enter save · esc cancel")).toBe(true);
+
+    await ok(tms("context", "adopt", "Atreides / Ix", "--session", "giedi-ops"));
+    await ok(tms("context", "release", "--session", "giedi-ops"));
+    const before = (await tms("context", "list")).stdout;
+    expect(before).toContain("  Ix (archived)\n");
+    p.press("Enter");
+
+    // The store's own message, which names a flag, is never shown.
+    expect(await until(() => footer(p) === " context key of Atreides / Arrakis → Ix    replaces an archived context")).toBe(true);
+    await Bun.sleep(300);
+    expect(footer(p)).not.toContain("--replace-archived");
+    expect((await tms("context", "list")).stdout).toBe(before);
+
+    p.press("Enter");
+    expect(await cursorOn(p, "▾ Ix")).toBe(true);
+    expect((await tms("context", "list")).stdout).not.toContain("Arrakis");
   }, 30_000);
 });
