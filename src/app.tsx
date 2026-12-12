@@ -851,6 +851,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (refusal?.refused === "taken-archived") {
       const read = await reread();
       const open = { ...mode, busy: false, error: null };
+      // A read that failed says why in the footer; the data it did not bring cannot say what is beside.
+      if (!read.data) return update({ ...read, mode: open });
       const still = derive({ ...uiRef.current, ...read, mode: open }).keyLine.kind === "none";
       return update({ ...read, mode: still ? { ...open, error: exists } : open });
     }
