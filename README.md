@@ -31,7 +31,8 @@ See `PLAN.md` for the original behaviour spec.
 | `p` | show or hide the preview of the session under the cursor |
 | `J`/`K` | scroll the preview while it is shown |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
-| `r`, `x` | rename or kill the session (`y` confirms a kill) |
+| `r` | rename the session; on a heading of the contexts view, edit its context (see [Editing a context from its heading](#editing-a-context-from-its-heading)) |
+| `x` | kill the session (`y` confirms a kill) |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
 | `esc` | clear the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
 
@@ -268,6 +269,26 @@ the context of the scope, that context is archived and the view moves up as it d
 goes. The scope is then reset only when the destination is outside the context the view moved up
 to; when it is inside, what is remembered is left as it was. A move that fails changes nothing: the picker is back in the
 contexts view as it was before `m`, with the reason in the footer.
+
+#### Editing a context from its heading
+
+`r` (`keys.rename`) on a heading asks what to edit of its context, in the footer: `rename Arrakis:
+(k)ey/(t)itle`, with the context key of the heading. It asks the same on every heading, with a title
+or without, and with a query in place too. `t` edits the title. `esc` and `^c` leave the choice, and
+every other key does nothing there. `k` and `t` are part of the question and are not set under
+`keys`. On a session, `r` renames the session as it does in the sessions view.
+
+`t` opens a prompt filled in with the title the context has, as in `title of Atreides / Arrakis →
+Spice quotas`, and empty for a context with none. `enter` saves what is typed, as `tms context
+title` does, with the spaces around it dropped; an empty text removes the title. A text that cannot
+be a title, such as one with a control character, keeps the prompt open with a line that says why.
+Confirming the title the context has changes nothing, and `esc` and `^c` leave the prompt with
+nothing changed. Text can be pasted into the prompt.
+
+After the change the picker is back in the contexts view with the cursor on the heading, wherever
+its new text sorts it. The scope and the folds are as they were. When the context is gone by the
+time `enter` is pressed, because something outside the picker changed it, the prompt closes with
+the reason in the footer.
 
 ### New sessions
 

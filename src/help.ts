@@ -41,7 +41,7 @@ const LABELS: Record<Action, string> = {
   previewUp: "scroll preview up",
   kill: "kill session",
   confirm: "confirm a kill (any other key cancels)",
-  rename: "rename session",
+  rename: "rename a session, or a context from its heading",
   move: "move the session to a context, or to no context",
   newSession: "new session",
   quit: "quit",
