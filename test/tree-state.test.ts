@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
-import { afterMove, initialTree, renameContextInTree, renameInTree } from "../src/tree-state";
+import { afterContextEdit, afterMove, initialTree, renameContextInTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({
@@ -97,6 +97,25 @@ describe("tree state", () => {
     const after = afterMove(state, [], "scratch");
     expect([...after.expanded]).toEqual([groupId(["Atreides"])]);
     expect(after.cursorId).toBe(sessionId("scratch"));
+  });
+
+  test("Scenario: The way to the heading is unfolded and the cursor is on it", () => {
+    const state = { expanded: new Set([groupId(["Harkonnen"])]), cursorId: sessionId("impl-quotas") };
+    const after = afterContextEdit(state, ["Atreides", "Dune", "Sietch"]);
+    expect(new Set(after.expanded)).toEqual(
+      new Set([groupId(["Harkonnen"]), groupId(["Atreides"]), groupId(["Atreides", "Dune"])]),
+    );
+    expect(after.expanded.has(groupId(["Atreides", "Dune", "Sietch"]))).toBe(false);
+    expect(after.cursorId).toBe(groupId(["Atreides", "Dune", "Sietch"]));
+    // The state given is left as it was.
+    expect([...state.expanded]).toEqual([groupId(["Harkonnen"])]);
+  });
+
+  test("an edited heading that was unfolded stays unfolded", () => {
+    const state = { expanded: new Set([groupId(["Atreides"]), groupId(["Atreides", "Dune"])]), cursorId: sessionId("impl-quotas") };
+    const after = afterContextEdit(state, ["Atreides", "Dune"]);
+    expect(new Set(after.expanded)).toEqual(new Set([groupId(["Atreides"]), groupId(["Atreides", "Dune"])]));
+    expect(after.cursorId).toBe(groupId(["Atreides", "Dune"]));
   });
 
   test("Scenario: Folds and cursor follow a renamed context", () => {
