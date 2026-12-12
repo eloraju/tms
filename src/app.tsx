@@ -56,6 +56,8 @@ export interface Data {
   current: string | null;
   /** Each context's title, by its path joined with "/" (see `contextPaths`). */
   titles: ReadonlyMap<string, string>;
+  /** Every context in the store, archived ones too, by its path joined with "/". Empty with no store. */
+  contexts: ReadonlySet<string>;
 }
 
 interface Props {

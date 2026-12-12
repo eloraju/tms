@@ -319,6 +319,11 @@ describe("contextPaths", () => {
     expect(paths.pathOf.has("ccc")).toBe(false);
   });
 
+  test("every context is held by its path, with members or not, and one whose parents loop is left out", () => {
+    const rows = [context(1, null, "Atreides"), context(2, 1, "Arrakis"), context(3, 1, "Giedi"), context(4, 5, "Ix"), context(5, 4, "Richese")];
+    expect(contextPaths(rows, [{ tmsId: "aaa", contextId: 2 }]).contexts).toEqual(new Set(["Atreides", "Atreides/Arrakis", "Atreides/Giedi"]));
+  });
+
   test("titles are held for contexts with no members too", () => {
     const paths = contextPaths([context(1, null, "Atreides", "The great house"), context(2, 1, "Caladan", "Home")], []);
     expect(paths.titles).toEqual(

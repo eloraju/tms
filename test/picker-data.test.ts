@@ -22,8 +22,8 @@ function store() {
     if (wanted.contexts) reads++;
     return {
       paths: wanted.contexts
-        ? { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map() }
-        : { pathOf: new Map(), titles: new Map() },
+        ? { pathOf: new Map([["id-quotas", ["Atreides", "Arrakis"]]]), titles: new Map(), contexts: new Set(["Atreides", "Atreides/Arrakis"]) }
+        : { pathOf: new Map(), titles: new Map(), contexts: new Set<string>() },
       remembered: { preview: false, scope: [] },
       problem: null,
     };
@@ -130,6 +130,28 @@ describe("what the picker remembers, read with its data", () => {
     expect(data.sessions.map((x) => x.context)).toEqual([["Atreides"], []]);
   });
 
+  describe("Scenario: The picker's data holds every context, archived ones too", () => {
+    test('given a store where "Atreides / Arrakis" has a member row and "Atreides / Giedi" has none, its contexts hold all three', async () => {
+      const path = storeAt();
+      const db = openStore({ TMS_STATE_PATH: path });
+      try {
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (2, 1, 'Arrakis', 0)");
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (3, 1, 'Giedi', 0)");
+        db.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('id-quotas', 2, 0)");
+      } finally {
+        db.close();
+      }
+      const { data } = await read(config(["contexts", "sessions"]), sources(path));
+      expect([...data.contexts].toSorted()).toEqual(["Atreides", "Atreides/Arrakis", "Atreides/Giedi"]);
+    });
+
+    test("given no store, its contexts are empty", async () => {
+      const { data } = await read(config(["contexts", "sessions"]), sources(storeAt()));
+      expect(data.contexts).toEqual(new Set());
+    });
+  });
+
   test("a reload leaves what is remembered unread, and without the contexts view does not open the store", async () => {
     const asked: Wanted[] = [];
     const s = store();
@@ -146,7 +168,7 @@ describe("what the picker remembers, read with its data", () => {
     // The real store, asked for nothing, does not look for the file.
     const path = storeAt();
     expect(await readStore({ contexts: false, remembered: false }, { TMS_STATE_PATH: path })).toEqual({
-      paths: { pathOf: new Map(), titles: new Map() },
+      paths: { pathOf: new Map(), titles: new Map(), contexts: new Set() },
       remembered: NOTHING_REMEMBERED,
       problem: null,
     });

@@ -11,7 +11,7 @@ import { storePath } from "./store/path";
 import { NOTHING_REMEMBERED, type Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 
-const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map() };
+const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map(), contexts: new Set() };
 
 /** What the picker reads from the store: what is asked for, the defaults for what is not. */
 export interface FromStore {
@@ -154,7 +154,7 @@ export async function read(
   ]);
   const { paths, problem } = fromStore;
   return {
-    data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles },
+    data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles, contexts: paths.contexts },
     status,
     remembered: fromStore.remembered,
     problem,
