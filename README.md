@@ -648,7 +648,7 @@ are pinned on top of the sessions view, in the order of their most urgent pane: 
 one waiting longest (or finished longest ago) first. The other sessions follow in the chosen sort,
 and their agent state plays no part in it. The contexts view pins nothing: its rows keep their
 alphabetical order, and the colour and the mark of the state show a session that needs you, and the heading
-holding it. While you search, the best match comes first as usual. Selecting a pinned session
+holding it. While you search, the best match comes first as usual. Switching to a pinned session
 lands on the pane that needs you, in whichever window it is, and marks that pane seen. Turn pinning
 off with:
 
