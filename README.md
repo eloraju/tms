@@ -35,7 +35,7 @@ See `PLAN.md` for the original behaviour spec.
 | `x` | kill the session (`y` confirms a kill) |
 | `space` | in the contexts view, select the session under the cursor, or take it out of the selection |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
-| `esc` | clear the selection first, then the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
+| `esc` | clear the selection first, then the search, or quit; in the destination step, clear its filter or leave the step; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
 (`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
