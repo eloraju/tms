@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, until, type Picker } from "./helpers/e2e";
+import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -681,5 +681,128 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
 
     // Nothing has moved.
     expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("enter in the destination step moves the context", () => {
+  const server = startServer("tms-picker-enter-context");
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis / Spice quotas"],
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["stilgar", "Fremen"],
+  ] as const;
+  /** What `tms context list` prints for `members`. */
+  const START = [
+    "Atreides",
+    "  Arrakis",
+    "    - harvest-ops",
+    "    Spice quotas",
+    "      - impl-quotas",
+    "  Caladan",
+    "    - caladan-docs",
+    "Fremen",
+    "  - stilgar",
+    "",
+  ].join("\n");
+
+  /** `tms` with a store of its own, holding `members`, with "scratch" in no context. */
+  const fresh = async () => {
+    const tms = cli(server);
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    expect((await tms("context", "list")).stdout).toBe(START);
+    return tms;
+  };
+  const inStore = <T>(tms: Cli, use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  /** The picker, from "scratch", with the contexts view in `scope` and `first` as its first row. */
+  const open = async (tms: Cli, scope: string[], first: string) => {
+    inStore(tms, (db) => remember(db, { scope }));
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
+    return p;
+  };
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Moves the cursor of the destination step to the row `row`, as `shown` gives it without the cursor. */
+  const stepTo = async (p: Picker, row: string) => {
+    p.press("g", "g");
+    for (let i = 0; i < 12 && !shown(p).includes(`▌${row.slice(1)}`); i++) {
+      p.press("j");
+      await until(() => false, 150);
+    }
+    expect(await until(() => shown(p).includes(`▌${row.slice(1)}`))).toBe(true);
+  };
+
+  beforeAll(() => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: I move a context under another", async () => {
+    const tms = await fresh();
+    expect((await tms("context", "title", "Atreides / Arrakis", "Desert planet")).exitCode).toBe(0);
+    const p = await open(tms, [], "▸ Atreides (3)");
+    await goTo(p, "▸ Atreides (3)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    // "Arrakis" unfolded, with "Spice quotas" inside it folded.
+    await goTo(p, "▸ Desert planet · Arrakis (2)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Desert planet · Arrakis")).toBe(true);
+    expect(labels(p)).toContain("▸ Spice quotas (1)");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Desert planet to")).toBe(true);
+    // The contexts and "top level", without "Arrakis" and "Spice quotas" inside it.
+    expect(shown(p)).toEqual(["   top level", "▌▾ Atreides", "   ▾ Caladan", " ▾ Fremen"]);
+    await stepTo(p, " ▾ Fremen");
+    p.press("Enter");
+
+    // "Arrakis" is under "Fremen", unfolded as it was, with its session and "Spice quotas" folded inside it.
+    expect(await cursorOn(p, "▾ Desert planet · Arrakis")).toBe(true);
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual([
+      "▾ Atreides",
+      "▸ Caladan (1)",
+      "▾ Fremen",
+      "stilgar",
+      "▾ Desert planet · Arrakis",
+      "harvest-ops",
+      "▸ Spice quotas (1)",
+      "scratch (current)",
+    ]);
+    expect(footer(p)).toContain("enter switch");
+    expect((await tms("context", "list")).stdout).toBe(
+      [
+        "Atreides",
+        "  Caladan",
+        "    - caladan-docs",
+        "Fremen",
+        "  - stilgar",
+        "  Arrakis — Desert planet",
+        "    - harvest-ops",
+        "    Spice quotas",
+        "      - impl-quotas",
+        "",
+      ].join("\n"),
+    );
   }, 30_000);
 });
