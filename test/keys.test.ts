@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createKeymap, editLine } from "../src/keys";
+import { parseConfig } from "../src/config";
+import { createKeymap, editLine, keyName } from "../src/keys";
 
 describe("createKeymap", () => {
   const resolve = createKeymap({ top: ["gg"], bottom: ["G"], down: ["j"], tree: ["ctrl+t"] });
@@ -38,5 +39,26 @@ describe("named keys aren't sequences", () => {
     expect(resolve("d")).toBeNull();
     expect(resolve("g")).toBeNull();
     expect(resolve("g")).toBe("top");
+  });
+});
+
+describe("the space key", () => {
+  const SPACE = keyName({ name: "space", sequence: " ", ctrl: false, meta: false, shift: false });
+  const parse = (config: unknown) => parseConfig(JSON.stringify(config), "/cfg.json");
+
+  test('Scenario: A key written "space" is matched', () => {
+    const { config, warning } = parse({ keys: { kill: ["space"] } });
+    expect(warning).toBeNull();
+    expect(createKeymap(config.keys)(SPACE)).toBe("kill");
+  });
+
+  test("Scenario: A literal space keeps working", () => {
+    const { config, warning } = parse({ keys: { kill: [" "] } });
+    expect(warning).toBeNull();
+    expect(createKeymap(config.keys)(SPACE)).toBe("kill");
+  });
+
+  test("Scenario: A space is still typed into an input", () => {
+    expect(editLine("impl", SPACE)).toBe("impl ");
   });
 });
