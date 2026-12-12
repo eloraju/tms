@@ -21,7 +21,7 @@ import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
 import { landingPane, needsMe, needyOutside, pinOrder, type NeedyPane, type Pins } from "./needs";
-import { contextsInside } from "./new-context";
+import { contextsInside, placeLabel } from "./new-context";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
 import { selectedOf, toggleSelection, type Selection } from "./selection";
 import type { Remembered } from "./store/picker";
@@ -110,6 +110,22 @@ type Mode =
    * context key; `busy` while the store renames the context.
    */
   | { kind: "contextKey"; path: string[]; value: string; error: string | null; busy: boolean }
+  /**
+   * The prompts for a new context: first its context key, then its title. `ids`: tmux's ids of the
+   * sessions the context is for, in the order of selecting. `place` is fixed when the prompt opens.
+   * `contextKey` is the one confirmed at the first step; `value` the text of the step open. `error` is
+   * why the text typed cannot be a context key; `busy` while the store creates the context.
+   */
+  | {
+      kind: "newContext";
+      step: "contextKey" | "title";
+      ids: readonly string[];
+      place: readonly string[];
+      contextKey: string;
+      value: string;
+      error: string | null;
+      busy: boolean;
+    }
   /** `then`: tree row to put the cursor on after the kill. */
   | { kind: "confirmKill"; target: string; then?: string }
   /**
@@ -609,6 +625,18 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         const cursorId = startRow(destinations, group);
         return update({ mode: { kind: "destination", subject, cursorId, query: "", searching: false, busy: false } });
       }
+      case "newContext": {
+        // The contexts view only: the sessions view has no headings.
+        if (s.view !== "contexts") return;
+        // A selection wins over the cursor, also on a heading: the place is that of the last selected.
+        const last = selected.at(-1);
+        const prompt = { kind: "newContext" as const, step: "contextKey" as const, contextKey: "", value: "", error: null, busy: false };
+        if (last) return update({ mode: { ...prompt, ids: selected.map((session) => session.id), place: last.context } });
+        // With nothing selected, the session under the cursor: a context is never created without a member.
+        if (treeRow?.node.kind !== "session") return;
+        const { id, group } = treeRow.node.session;
+        return update({ mode: { ...prompt, ids: [id], place: group } });
+      }
       case "newSession": {
         const value = s.view === "sessions" ? s.query : "";
         // On a heading, its first session.
@@ -967,6 +995,24 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     focusSession(name);
   };
 
+  const handleNewContext = (mode: Extract<Mode, { kind: "newContext" }>, key: string) => {
+    if (mode.busy) return;
+    // As in the rename prompts: the prompt is never left hidden behind a message.
+    if (uiRef.current.message) update({ message: null });
+    // Either step cancels the whole create; the selection, the query, the folds and the cursor stay as they were.
+    if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
+    if (key === "return") {
+      // Creating the context on the title's enter is not built yet.
+      if (mode.step === "title") return;
+      if (mode.value.trim() === "") return;
+      const parsed = parseContextKey(mode.value);
+      if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
+      return update({ mode: { ...mode, step: "title", contextKey: parsed.contextKey, value: "", error: null } });
+    }
+    const value = editLine(mode.value, key);
+    if (value !== null) update({ mode: { ...mode, value, error: null } });
+  };
+
   const handleConfirmKill = (mode: Extract<Mode, { kind: "confirmKill" }>, key: string) => {
     update({ mode: { kind: "nav" } });
     if (!config.keys.confirm.includes(key)) return;
@@ -994,6 +1040,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return handleContextTitle(mode, key);
       case "contextKey":
         return handleContextKey(mode, key);
+      case "newContext":
+        return handleNewContext(mode, key);
       case "confirmKill":
         return handleConfirmKill(mode, key);
       case "destination":
@@ -1006,7 +1054,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     const { mode, query } = uiRef.current;
     if (mode.kind === "search") typeQuery(query + text);
     else if (mode.kind === "rename") update({ mode: { ...mode, value: mode.value + text } });
-    else if (mode.kind === "newSession" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
+    else if ((mode.kind === "newSession" || mode.kind === "newContext") && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
     else if ((mode.kind === "contextTitle" || mode.kind === "contextKey") && !mode.busy) {
       update({ mode: { ...mode, value: mode.value + text, error: null } });
     }
@@ -1618,6 +1666,26 @@ function Footer({
           )}
         </text>
       );
+    case "newContext":
+      return mode.step === "contextKey" ? (
+        <text height={1} wrapMode="none">
+          <span fg={theme.accent}>{` ${placeLabel(mode.place)} → `}</span>
+          {mode.value}
+          <span bg={theme.accent}> </span>
+          {mode.error ? (
+            <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : (
+            <span fg={theme.dim}>{"   enter next · esc cancel"}</span>
+          )}
+        </text>
+      ) : (
+        <text height={1} wrapMode="none">
+          <span fg={theme.accent}>{` title for ${[...mode.place, mode.contextKey].join(" / ")} → `}</span>
+          {mode.value}
+          <span bg={theme.accent}> </span>
+          <span fg={theme.dim}>{mode.busy ? "   creating…" : "   enter create · esc cancel"}</span>
+        </text>
+      );
     case "editContext":
       return (
         <text height={1} wrapMode="none" truncate>
@@ -1711,7 +1779,8 @@ function Footer({
       // Selecting and moving are the contexts view's alone.
       const selecting = view === "contexts" && keys.toggleSelection.length > 0 ? `${k("toggleSelection")} select · ` : "";
       const moving = view === "contexts" && keys.move.length > 0 ? `${k("move")} move · ` : "";
-      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${selecting}${moving}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
+      const creating = view === "contexts" && keys.newContext.length > 0 ? `${k("newContext")} context · ` : "";
+      const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${selecting}${moving}${creating}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
       const fold = view === "sessions" || query ? "" : `${k("collapse")}/${k("expand")} fold · `;

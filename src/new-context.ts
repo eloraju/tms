@@ -23,3 +23,8 @@ export function contextsInside(
   }
   return inside;
 }
+
+/** What the first prompt says before the arrow: "new context in Atreides / Arrakis", or "new context at the top level" for the empty path. */
+export function placeLabel(place: readonly string[]): string {
+  return place.length ? `new context in ${place.join(" / ")}` : "new context at the top level";
+}

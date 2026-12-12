@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextsInside } from "../src/new-context";
+import { contextsInside, placeLabel } from "../src/new-context";
 import { buildTree, type GroupedSession } from "../src/tree";
 import { session } from "./fixtures";
 
@@ -36,5 +36,15 @@ describe("contextsInside", () => {
       { contextKey: "Arrakis", archived: false },
       { contextKey: "Caladan", archived: false },
     ]);
+  });
+});
+
+describe("placeLabel", () => {
+  test("a place inside a context is named by its context keys", () => {
+    expect(placeLabel(["Atreides", "Arrakis"])).toBe("new context in Atreides / Arrakis");
+  });
+
+  test("the empty path is the top level", () => {
+    expect(placeLabel([])).toBe("new context at the top level");
   });
 });

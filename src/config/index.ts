@@ -49,6 +49,7 @@ export type Action =
   | "rename"
   | "toggleSelection"
   | "move"
+  | "newContext"
   | "newSession"
   | "quit"
   | "back"

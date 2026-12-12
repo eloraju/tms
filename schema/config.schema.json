@@ -177,6 +177,11 @@
           "default": ["m"],
           "description": "In the contexts view, opens the destination step for the selected sessions, wherever the cursor is, or with nothing selected for the session under the cursor: a list of the contexts that are not archived and a row for no context. With nothing selected it does nothing on a heading. Does nothing in the sessions view."
         },
+        "newContext": {
+          "$ref": "#/$defs/keyList",
+          "default": ["c"],
+          "description": "In the contexts view, opens the prompts for a new context, first its context key and then its title, for the selected sessions, wherever the cursor is, or with nothing selected for the session under the cursor. The context is created inside the context of the last selected session. With nothing selected it does nothing on a heading. Does nothing in the sessions view; in the search input the key is typed into the query."
+        },
         "newSession": {
           "$ref": "#/$defs/keyList",
           "default": ["n"],

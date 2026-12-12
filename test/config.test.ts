@@ -565,6 +565,32 @@ describe("Scenario: The binding for selecting can be changed and is listed", () 
   });
 });
 
+describe("Scenario: The binding for creating a context can be changed and is listed", () => {
+  const LABEL = "create a context for the session, or for the selected sessions";
+
+  test('no configuration file: "newContext" is bound to "c", right after "move" in the session section', () => {
+    const { config } = parseConfig(null, "/cfg.json");
+    expect(config.keys.newContext).toEqual(["c"]);
+    const session = helpSections(config).find((s) => s.title === "session")!;
+    expect(session.entries).toContainEqual({ keys: ["c"], label: LABEL });
+    const labels = session.entries.map((e) => e.label);
+    expect(labels[labels.indexOf(LABEL) - 1]).toBe("move the selected sessions, or the session, to a context or to no context");
+  });
+
+  test('with keys.newContext set to ["C"], the session section lists "C" with the label for creating a context', () => {
+    const { config, warning } = parse({ keys: { newContext: ["C"] } });
+    expect(warning).toBeNull();
+    const session = helpSections(config).find((s) => s.title === "session")!;
+    expect(session.entries).toContainEqual({ keys: ["C"], label: LABEL });
+  });
+
+  test('with views set to ["sessions"], no entry for creating a context is listed', () => {
+    const { config } = parse({ keys: { newContext: ["C"] }, views: ["sessions"] });
+    const labels = helpSections(config).flatMap((s) => s.entries.map((e) => e.label));
+    expect(labels).not.toContain(LABEL);
+  });
+});
+
 test("the key overview and the schema say that back leaves the destination step", async () => {
   const { config } = parseConfig(null, "/cfg.json");
   const general = helpSections(config).find((s) => s.title === "general")!;
