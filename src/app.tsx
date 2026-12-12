@@ -15,7 +15,7 @@ import {
 import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
 import { keyLine, type KeyLine } from "./context-key-line";
 import { parseContextKey, parseTitle } from "./contexts";
-import type { RenameRefusal } from "./store/contexts";
+import type { CreateRefusal, RenameRefusal } from "./store/contexts";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -75,6 +75,13 @@ interface Props {
   remember: (patch: Partial<Remembered>) => Promise<void>;
   /** Moves a session into the context at `destination`, or out of its context for the empty path. Throws with a message to show. */
   move: (session: tmux.SessionRef, destination: readonly string[]) => Promise<void>;
+  /** Creates the context at `path` with these sessions as its members. Gives back the store's refusal, or null; throws with a message to show for anything else. */
+  createContext: (
+    sessions: readonly tmux.SessionRef[],
+    path: readonly string[],
+    title: string | null,
+    options: { replaceArchived: boolean },
+  ) => Promise<CreateRefusal | null>;
   /** The changes the picker makes to a context from its heading. */
   edit: {
     /** Sets the title, or removes it for null. Throws with a message to show. */
@@ -356,7 +363,7 @@ function destinationIndex(
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, edit, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, createContext: createInStore, edit, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -1002,8 +1009,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // Either step cancels the whole create; the selection, the query, the folds and the cursor stay as they were.
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
     if (key === "return") {
-      // Creating the context on the title's enter is not built yet.
-      if (mode.step === "title") return;
+      if (mode.step === "title") return void createNewContext(mode);
       if (mode.value.trim() === "") return;
       const parsed = parseContextKey(mode.value);
       if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
@@ -1011,6 +1017,57 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     }
     const value = editLine(mode.value, key);
     if (value !== null) update({ mode: { ...mode, value, error: null } });
+  };
+
+  /**
+   * Creates the context the prompt is for, at the place it named, with the title typed, while the TUI is up.
+   * A text that is not a title keeps the prompt open with the reason. The sessions are read again first,
+   * and those of the prompt that are still there become the members, in the order of selecting: one that
+   * has ended is left out without a message, and with none left nothing is created. The place stays the
+   * one the prompt named, also when the session that decided it has ended.
+   *
+   * A create that the store refuses, or that fails, reads the view again and goes back to the context key,
+   * as typed, with the reason under it; the selection, the query, the folds, the cursor and the scope are
+   * left as they are. A completed create is followed as a move is: in one update with the data read again,
+   * the query cleared, the selection ended, the way to the new heading unfolded and the cursor on the last
+   * of the sessions; and the scope is reset to everything when the new context is outside it.
+   */
+  const createNewContext = async (mode: Extract<Mode, { kind: "newContext" }>) => {
+    const parsed = parseTitle(mode.value);
+    if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
+    update({ mode: { ...mode, busy: true } });
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    // Read while the prompt is still busy, so no reload started by a later key can be overtaken by this one.
+    const reread = async (): Promise<Partial<Ui>> => {
+      try {
+        return { data: await reload() };
+      } catch (e) {
+        return { message: said(e) };
+      }
+    };
+    const before = await reread();
+    if (!before.data) return update({ ...before, mode: { kind: "nav" } });
+    const sessions = selectedOf(mode.ids, before.data.sessions).map(({ id, name }) => ({ id, name }));
+    const last = sessions.at(-1);
+    if (!last) return update({ ...before, mode: { kind: "nav" } });
+    const path = [...mode.place, mode.contextKey];
+    let failure: string | null;
+    try {
+      failure = (await createInStore(sessions, path, parsed.title, { replaceArchived: false }))?.message ?? null;
+    } catch (e) {
+      failure = said(e);
+    }
+    if (failure !== null) {
+      const back = { ...mode, step: "contextKey" as const, value: mode.contextKey, busy: false, error: failure };
+      return update({ ...(await reread()), mode: back });
+    }
+    // The context is created, so the view follows it also when it could not be read again: the reason is
+    // then in the footer. The selection ends.
+    const read = await reread();
+    const tree = afterMove(uiRef.current.tree, path, last.name);
+    update({ ...read, mode: { kind: "nav" }, query: "", selection: [], tree });
+    // Against the scope as it resolves now, as after a move.
+    if (leavesScope(derive(uiRef.current).scope, path)) resetScope();
   };
 
   const handleConfirmKill = (mode: Extract<Mode, { kind: "confirmKill" }>, key: string) => {
@@ -1683,7 +1740,11 @@ function Footer({
           <span fg={theme.accent}>{` title for ${[...mode.place, mode.contextKey].join(" / ")} → `}</span>
           {mode.value}
           <span bg={theme.accent}> </span>
-          <span fg={theme.dim}>{mode.busy ? "   creating…" : "   enter create · esc cancel"}</span>
+          {mode.error ? (
+            <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : (
+            <span fg={theme.dim}>{mode.busy ? "   creating…" : "   enter create · esc cancel"}</span>
+          )}
         </text>
       );
     case "editContext":
