@@ -13,7 +13,8 @@ import {
   type ViewName,
 } from "./config";
 import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
-import { parseTitle } from "./contexts";
+import { parseContextKey, parseTitle } from "./contexts";
+import type { RenameRefusal } from "./store/contexts";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -29,6 +30,7 @@ import {
   groupId,
   groupIds,
   leavesScope,
+  renamedPath,
   scopeNode,
   sessionAt,
   sessionId,
@@ -36,7 +38,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import { afterMove, initialTree, renameInTree, type TreeState } from "./tree-state";
+import { afterMove, initialTree, renameContextInTree, renameInTree, type TreeState } from "./tree-state";
 
 /**
  * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
@@ -72,6 +74,8 @@ interface Props {
   edit: {
     /** Sets the title, or removes it for null. Throws with a message to show. */
     title(path: readonly string[], title: string | null): Promise<void>;
+    /** Changes the context key. Returns the store's refusal, or null. */
+    rename(path: readonly string[], contextKey: string, options?: { replaceArchived?: boolean }): Promise<RenameRefusal | null>;
   };
   onExit: (result: Result) => void;
 }
@@ -96,6 +100,11 @@ type Mode =
    * `error` is why the text typed is not a title; `busy` while the store takes the title.
    */
   | { kind: "contextTitle"; path: string[]; current: string | null; value: string; error: string | null; busy: boolean }
+  /**
+   * The prompt for the context key of the context at `path`. `error` is why the text typed cannot be its
+   * context key; `busy` while the store renames the context.
+   */
+  | { kind: "contextKey"; path: string[]; value: string; error: string | null; busy: boolean }
   /** `then`: tree row to put the cursor on after the kill. */
   | { kind: "confirmKill"; target: string; then?: string }
   /**
@@ -722,7 +731,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   };
 
   /**
-   * The choice on a heading. "t" opens the prompt for the title, filled in with the one the context has.
+   * The choice on a heading. "k" opens the prompt for the context key, and "t" the one for the title, each
+   * filled in with what the context has.
    * The letters are part of the question, not actions under `keys`. Every other key does nothing, so a
    * slip of the finger costs nothing.
    */
@@ -730,6 +740,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // A message that came while the choice was open is drawn in its place: any key takes it away.
     if (uiRef.current.message) update({ message: null });
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
+    if (key === "k") {
+      return update({ mode: { kind: "contextKey", path: mode.path, value: mode.path.at(-1)!, error: null, busy: false } });
+    }
     if (key !== "t") return;
     const current = uiRef.current.data.titles.get(mode.path.join("/")) ?? null;
     update({ mode: { kind: "contextTitle", path: mode.path, current, value: current ?? "", error: null, busy: false } });
@@ -771,6 +784,62 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       read = { message: said(e) };
     }
     update({ ...read, mode: { kind: "nav" }, ...(failure !== null && { message: failure }) });
+  };
+
+  const handleContextKey = (mode: Extract<Mode, { kind: "contextKey" }>, key: string) => {
+    if (mode.busy) return;
+    // As at the choice: the prompt is never left hidden behind a message.
+    if (uiRef.current.message) update({ message: null });
+    if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
+    if (key === "return") return void saveContextKey(mode);
+    const value = editLine(mode.value, key);
+    if (value !== null) update({ mode: { ...mode, value, error: null } });
+  };
+
+  /**
+   * Renames the context to the context key typed, while the TUI is up. An empty text does nothing, and
+   * one that cannot be a context key, or is taken beside it, keeps the prompt open with the reason. The
+   * context key it has changes nothing. After the rename the folds, the cursor and the scope follow the
+   * context to its new path, in one update with the data read again, so that no frame is drawn with the
+   * cursor fallen to the first row. A scope that moved is remembered. A context that is gone, or a store
+   * that fails, closes the prompt with the reason in the footer and reads the view again.
+   */
+  const saveContextKey = async (mode: Extract<Mode, { kind: "contextKey" }>) => {
+    if (mode.value.trim() === "") return;
+    const parsed = parseContextKey(mode.value);
+    if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
+    const from = mode.path;
+    if (parsed.contextKey === from.at(-1)) return update({ mode: { kind: "nav" } });
+    update({ mode: { ...mode, busy: true } });
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    // Read while the prompt is still busy, so no reload started by a later key can be overtaken by this one.
+    const reread = async (): Promise<Partial<Ui>> => {
+      try {
+        return { data: await reload() };
+      } catch (e) {
+        return { message: said(e) };
+      }
+    };
+    let refusal: RenameRefusal | null;
+    try {
+      refusal = await edit.rename(from, parsed.contextKey);
+    } catch (e) {
+      return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
+    }
+    if (refusal?.refused === "taken" || refusal?.refused === "taken-archived") {
+      return update({ mode: { ...mode, busy: false, error: refusal.message } });
+    }
+    if (refusal) return update({ ...(await reread()), mode: { kind: "nav" }, message: refusal.message });
+    // The rename is made, so the view follows it also when it could not be read again: the reason is then
+    // in the footer.
+    const read = await reread();
+    const to = [...from.slice(0, -1), parsed.contextKey];
+    const { tree, scope } = uiRef.current;
+    const followed = renamedPath(scope, from, to);
+    update({ ...read, mode: { kind: "nav" }, tree: renameContextInTree(tree, from, to), scope: followed });
+    // The store has rewritten the scope it remembers already. This write goes through the queue after any
+    // write still waiting, so the old path cannot be the last one written.
+    if (followed !== scope) void remember({ scope: followed }).catch((e) => update({ message: said(e) }));
   };
 
   const handleNewSession = (mode: Extract<Mode, { kind: "newSession" }>, key: string) => {
@@ -824,6 +893,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return handleEditContext(mode, key);
       case "contextTitle":
         return handleContextTitle(mode, key);
+      case "contextKey":
+        return handleContextKey(mode, key);
       case "confirmKill":
         return handleConfirmKill(mode, key);
       case "destination":
@@ -837,7 +908,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (mode.kind === "search") typeQuery(query + text);
     else if (mode.kind === "rename") update({ mode: { ...mode, value: mode.value + text } });
     else if (mode.kind === "newSession" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
-    else if (mode.kind === "contextTitle" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
+    else if ((mode.kind === "contextTitle" || mode.kind === "contextKey") && !mode.busy) {
+      update({ mode: { ...mode, value: mode.value + text, error: null } });
+    }
     else if (mode.kind === "destination" && mode.searching && !mode.busy && text) filterStep(mode, mode.query + text);
   });
 
@@ -1429,6 +1502,19 @@ function Footer({
         <text height={1} wrapMode="none" truncate>
           <span fg={theme.accent}>{` rename ${mode.path.at(-1)}: (k)ey/(t)itle`}</span>
           <span fg={theme.dim}>{" · esc cancel"}</span>
+        </text>
+      );
+    case "contextKey":
+      return (
+        <text height={1} wrapMode="none">
+          <span fg={theme.accent}>{` context key of ${mode.path.join(" / ")} → `}</span>
+          {mode.value}
+          <span bg={theme.accent}> </span>
+          {mode.error ? (
+            <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : (
+            <span fg={theme.dim}>{mode.busy ? "   saving…" : "   enter save · esc cancel"}</span>
+          )}
         </text>
       );
     case "contextTitle":

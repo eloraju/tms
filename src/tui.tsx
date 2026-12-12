@@ -6,6 +6,7 @@ import { App, type Data, type Result } from "./app";
 import { rebuildStatus, statusToWrite } from "./commands/agent/summary";
 import { getConfig, type Config } from "./config";
 import { contextPaths, withContexts, type ContextPaths } from "./contexts";
+import type { RenameRefusal } from "./store/contexts";
 import { storePath } from "./store/path";
 import { NOTHING_REMEMBERED, type Remembered } from "./store/picker";
 import * as tmux from "./tmux";
@@ -114,6 +115,19 @@ async function retitleInStore(path: readonly string[], title: string | null): Pr
   await retitleContext(path, title);
 }
 
+/**
+ * Changes a context's context key as `tms context rename` does, and gives back the store's refusal.
+ * Loaded when first called, as `retitleInStore` is.
+ */
+async function renameInStore(
+  path: readonly string[],
+  contextKey: string,
+  options?: { replaceArchived?: boolean },
+): Promise<RenameRefusal | null> {
+  const { renameContextKey } = await import("./context-edit");
+  return renameContextKey(path, contextKey, options);
+}
+
 /** Where the picker's data comes from; a test gives its own. */
 export interface Sources {
   snapshot: typeof tmux.snapshot;
@@ -170,7 +184,7 @@ export async function runTui() {
         reload={() => load(config)}
         remember={writes.write}
         move={(session, destination) => moveInStore(config, session, destination)}
-        edit={{ title: retitleInStore }}
+        edit={{ title: retitleInStore, rename: renameInStore }}
         onExit={resolve}
       />,
     );
