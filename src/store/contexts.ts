@@ -195,9 +195,12 @@ export function release(db: Database, tmsId: string, now: number): void {
  * Why `moveContext` refused, as a message naming the paths involved:
  * - `missing`: the context to move does not exist;
  * - `into-itself`: the destination is the context itself or lies inside it;
- * - `taken`: the destination already holds a context with the same context key, archived or not.
+ * - `taken`: the destination already holds a context with the same context key, one that is shown
+ *   or that holds the context to move;
+ * - `taken-archived`: an archived context is in the way, and clearing it was not asked for. The
+ *   message names `--replace-archived`.
  */
-export type MoveRefusal = { refused: "missing" | "into-itself" | "taken"; message: string };
+export type MoveRefusal = { refused: "missing" | "into-itself" | "taken" | "taken-archived"; message: string };
 
 /**
  * Moves the context at `path` (context keys from the top down) under the context at `destination`, or to
@@ -206,13 +209,23 @@ export type MoveRefusal = { refused: "missing" | "into-itself" | "taken"; messag
  * adopting, and the moved context is recorded at `now`: only it, and the levels created, since
  * its members did not come or go. A refusal is checked before anything is
  * created, and changes nothing. A move to where the context already is changes nothing either.
- * Returns the refusal, or null. All of it or nothing, in one transaction.
+ *
+ * Another context at the destination that has the same context key is in the way (see `inTheWay`).
+ * One that holds the context to move is refused whatever is asked: clearing it would clear what is
+ * moved. So is one that is shown. Any other is archived, and is refused too, unless
+ * `replaceArchived` is given: then it is cleared first, as `clearContexts` clears it, with every
+ * context inside it, their context history and the agent sessions left with none, and the move is
+ * made. With `replaceArchived` and nothing in the way, the move is a plain move.
+ *
+ * Returns the refusal, or null. All of it or nothing, in one transaction: a failure after the clear
+ * leaves the archived context in place.
  */
 export function moveContext(
   db: Database,
   path: readonly string[],
   destination: readonly string[] | null,
   now: number,
+  { replaceArchived = false }: { replaceArchived?: boolean } = {},
 ): MoveRefusal | null {
   if (path.length === 0) throw new Error("moveContext: the path has no context keys");
   const shown = (contextKeys: readonly string[]) => `"${contextKeys.join(" / ")}"`;
@@ -228,10 +241,17 @@ export function moveContext(
         const why = under.length === path.length ? "that is the context itself" : "that is inside it";
         return { refused: "into-itself", message: `cannot move ${shown(path)} under ${shown(under)}: ${why}` };
       }
-      const target = [...under, contextKey];
-      const existing = findContext(db, target);
-      if (existing === id) return null;
-      if (existing !== undefined) return { refused: "taken", message: `${shown(target)} already exists` };
+      const there = inTheWay(db, under, contextKey);
+      if (there.is !== "nothing") {
+        if (there.id === id) return null;
+        const exists = `${shown([...under, contextKey])} already exists`;
+        if (there.is === "shown" || there.rows.some((row) => row.id === id)) return { refused: "taken", message: exists };
+        if (!replaceArchived) {
+          return { refused: "taken-archived", message: `${exists}, archived; --replace-archived clears it` };
+        }
+        // Before the update: the unique index on parent and context key does not allow both rows at once.
+        removeContexts(db, there.rows);
+      }
       const parentId = ensureContext(db, under, now);
       db.query<null, [number | null, number, number]>("UPDATE contexts SET parent_id = ?, recorded_at = ? WHERE id = ?").run(
         parentId,
