@@ -23,6 +23,7 @@ import { filterSessions, sortSessions, type Match } from "./list";
 import { landingPane, needsMe, needyOutside, pinOrder, type NeedyPane, type Pins } from "./needs";
 import { contextsInside } from "./new-context";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
+import { selectedOf, toggleSelection, type Selection } from "./selection";
 import type { Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 import {
@@ -150,6 +151,11 @@ interface Ui {
    * top-level one down; empty for everything. Resolved against the tree on every derive (see `Derived.scope`).
    */
   scope: readonly string[];
+  /**
+   * The sessions selected with `toggleSelection`, as they were selected. It may hold a session that has
+   * ended: what shows or uses the selection reads `Derived.selected`. Never remembered.
+   */
+  selection: Selection;
   message: string | null;
 }
 
@@ -168,6 +174,8 @@ interface Derived {
   treeIndex: number;
   treeRow: Row | undefined;
   highlighted: tmux.Session | undefined;
+  /** The selected sessions that still exist, in the order of selecting: the last one is the last selected. */
+  selected: PickerSession[];
   /**
    * The rows of the destination step, from the whole tree whatever the scope and the view's query: all of
    * them, or those the step's own filter keeps.
@@ -209,6 +217,7 @@ function createDerive(config: Config) {
   const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
   const destinations = memo((whole: GroupNode, query: string) => filterDestinations(whole, query));
+  const selected = memo((selection: Selection, sessions: PickerSession[]) => selectedOf(selection, sessions));
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -248,6 +257,7 @@ function createDerive(config: Config) {
       treeIndex,
       treeRow,
       highlighted,
+      selected: selected(ui.selection, ui.data.sessions),
       destinations: step.rows,
       firstDestination: step.first,
       keyLine: line,
@@ -302,6 +312,7 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
     tree: initialTree(scopeNode(buildContextTree(data), remembered.scope), data.current),
     preview: remembered.preview,
     scope: remembered.scope,
+    selection: [],
     message: warning,
   };
 }
@@ -572,6 +583,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         }
         if (highlighted) update({ mode: { kind: "rename", target: highlighted.name, value: highlighted.name } });
         return;
+      case "toggleSelection":
+        // A session in the contexts view only: a context is never selected, and the sessions view has no headings.
+        if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
+        return update({ selection: toggleSelection(s.selection, treeRow.node.session.id) });
       case "move": {
         // A session in the contexts view only: a heading has no move yet, and the sessions view no headings.
         if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
@@ -966,7 +981,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   const { view, sortKey, mode, query, message, data } = ui;
   const derived = derive(ui);
-  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations } = derived;
+  const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations, selected } = derived;
   const destination = mode.kind === "destination" ? mode : null;
   // The destination step is about one session, whatever row its cursor is on.
   const previewed = destination ? destination.subject.shown : (highlighted?.name ?? null);
@@ -992,15 +1007,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     destination !== null && destination.query !== "",
   );
   const headingIds = useMemo(() => new Set(destinations.map((row) => row.id)), [destinations]);
+  const markedIds = useMemo(() => new Set(selected.map((session) => session.id)), [selected]);
 
   const others = data.sessions.length - (data.current && config.sessions.excludeCurrentSession ? 1 : 0);
   // The sessions view says what it lists and its sort order. The contexts view has no sort order: it
-  // says its scope, and nothing at everything.
+  // says its scope, and nothing at everything, and how many sessions are selected while any is.
   const title = destination
     ? destinationTitle(destination.subject.shown, paneWidth - TITLE_MARGIN)
     : view === "sessions"
         ? ` all sessions · ${SORT_LABELS[sortKey]}${query ? ` · ${matches.length}/${others}` : ""} `
-        : scopeTitle(scope, data.titles, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
+        : scopeTitle(scope, data.titles, selected.length, needyOutside(data.sessions, needsOf(data).needy, scope), paneWidth - TITLE_MARGIN);
 
   const { theme } = config;
   return (
@@ -1061,6 +1077,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
                       expanded={expanded}
                       current={data.current}
                       selected={offset + i === treeIndex}
+                      marked={row.node.kind === "session" && markedIds.has(row.node.session.id)}
                     />
                   ))}
             {view === "sessions" && matches.length === 0 ? (
@@ -1145,18 +1162,27 @@ function usePreview(name: string | null, data: Data, options: Config["preview"],
 const TITLE_MARGIN = 4;
 
 /**
- * The title of the contexts view: the path to its scope, the scope's title and how many sessions
- * outside the scope need attention; empty at everything. The count is never cut here: path and title
- * give way to it, and the rest is fitted to `columns` so that the border cuts nothing. On a pane too
- * narrow even for the count alone, the count is still given whole, and the border cuts what does not
- * fit.
+ * The title of the contexts view: the path to its scope, the scope's title, how many sessions are
+ * selected and how many outside the scope need attention; empty at everything with none selected. The
+ * two counts are never cut here: path and title give way to them, and the rest is fitted to `columns`
+ * so that the border cuts nothing. On a pane too narrow even for the counts alone, they are still given
+ * whole, and the border cuts what does not fit.
  */
-function scopeTitle(scope: readonly string[], titles: ReadonlyMap<string, string>, outside: number, columns: number): string {
-  const count = outside > 0 ? `${outside} outside need${outside === 1 ? "s" : ""} you` : null;
-  const suffix = count === null ? undefined : MARK + count;
+function scopeTitle(
+  scope: readonly string[],
+  titles: ReadonlyMap<string, string>,
+  selected: number,
+  outside: number,
+  columns: number,
+): string {
+  const counts = [
+    ...(selected > 0 ? [`${selected} selected`] : []),
+    ...(outside > 0 ? [`${outside} outside need${outside === 1 ? "s" : ""} you`] : []),
+  ].join(MARK);
+  const suffix = counts === "" ? undefined : MARK + counts;
   const text = fitScopeTitle({ path: scope, title: titles.get(scope.join("/")), suffix }, columns);
-  // With no room left for the path, the count stands alone, without a mark before it.
-  return text ? ` ${text === suffix ? count : text} ` : "";
+  // With no path, at everything or with no room left for it, the counts stand alone, without a mark before them.
+  return text ? ` ${text === suffix ? counts : text} ` : "";
 }
 
 /**
@@ -1275,19 +1301,26 @@ function SessionsRow({
   );
 }
 
+/** What a selected session's row has before its name, in place of two spaces. */
+const SELECTED_MARK = "● ";
+
 function TreeRow({
   row,
   paneWidth,
   expanded,
   current,
   selected,
+  marked = false,
 }: {
   row: Row;
   /** The columns inside the session pane's border. */
   paneWidth: number;
   expanded: ReadonlySet<string>;
   current: string | null;
+  /** The cursor is on this row. */
   selected: boolean;
+  /** The session of this row is in the selection. Never set for a heading. */
+  marked?: boolean;
 }) {
   const { theme, agent: agentConfig } = useConfig();
   const { node, depth } = row;
@@ -1331,7 +1364,8 @@ function TreeRow({
       <text flexGrow={1} wrapMode="none" truncate>
         {marker}
         {indent}
-        {"  "}
+        {/* The mark takes the two columns before the name, so names stay in one column. */}
+        {marked ? <span fg={theme.accent}>{SELECTED_MARK}</span> : "  "}
         <span fg={textColor}>{node.session.name}</span>
         {isCurrent ? <span fg={theme.dim}> (current)</span> : ""}
       </text>
@@ -1640,8 +1674,9 @@ function Footer({
       const toggle = next === view ? "" : `${k("toggleView")} ${VIEW_LABELS[next]} · `;
       // Sorting is the sessions view's alone.
       const sort = view === "sessions" && keys.sort.length > 0 ? `${k("sort")} sort · ` : "";
-      // Moving is the contexts view's alone.
-      const moving = view === "contexts" && keys.move.length > 0 ? `${k("move")} move · ` : "";
+      // Selecting and moving are the contexts view's alone.
+      const selecting = view === "contexts" && keys.toggleSelection.length > 0 ? `${k("toggleSelection")} select · ` : "";
+      const moving = view === "contexts" && keys.move.length > 0 ? `${selecting}${k("move")} move · ` : selecting;
       const common = `${toggle}${sort}${previewHint}${k("rename")} rename · ${moving}${k("newSession")} new · ${k("kill")} kill · ${k("quit")} quit · ${k("help")} help`;
       const search = `${k("search")} search · `;
       // Folds are off while a query filters the contexts view.
