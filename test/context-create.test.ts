@@ -114,8 +114,8 @@ describe("Scenario: A context is created with its members and its title", () => 
   });
 
   test("the members are adopted in their order", () => {
-    // Two sessions with no member row yet, given in the reverse of their id order: each adopt
-    // inserts a row, so the rows' order is the order of the adopts.
+    // Three sessions with no member row yet, given in neither their id order nor its reverse: each
+    // adopt inserts a row, so the rows' order is the order of the adopts.
     const ordered = freshStore();
     const members = [CALADAN, QUOTAS, HARKONNEN].map((tmsId) => ({ tmsId, running: [] }));
     expect(createContext(ordered, ["Sietch"], members, null, 100)).toBeNull();
