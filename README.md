@@ -274,7 +274,8 @@ contexts view as it was before `m`, with the reason in the footer.
 
 `r` (`keys.rename`) on a heading asks what to edit of its context, in the footer: `rename Arrakis:
 (k)ey/(t)itle`, with the context key of the heading. It asks the same on every heading, with a title
-or without, and with a query in place too. `t` edits the title. `esc` and `^c` leave the choice, and
+or without, and with a query in place too. `k` edits the context key and `t` the title. `esc` and
+`^c` leave the choice, and
 every other key does nothing there. `k` and `t` are part of the question and are not set under
 `keys`. On a session, `r` renames the session as it does in the sessions view.
 
@@ -285,10 +286,21 @@ be a title, such as one with a control character, keeps the prompt open with a l
 Confirming the title the context has changes nothing, and `esc` and `^c` leave the prompt with
 nothing changed. Text can be pasted into the prompt.
 
+`k` opens a prompt filled in with the context key, as in `context key of Atreides / Arrakis →
+Arrakis`. `enter` changes the context key, as `tms context rename` does, with the spaces around it
+dropped. Everything inside the context stays as it is: its sessions, the contexts inside it, its
+title and its context history, and the headings under it are as unfolded as they were. When the
+scope is the renamed context or one inside it, it follows the rename, on screen and in what the
+picker remembers. An empty text does nothing. A text that cannot be one context key, such as
+`A / B`, and a context key that a context beside it already has, as in `"Atreides / Caladan"
+already exists`, keep the prompt open with a line that says why. Confirming the context key the
+context has changes nothing, and `esc` and `^c` leave the prompt with nothing changed. Text can be
+pasted into the prompt.
+
 After the change the picker is back in the contexts view with the cursor on the heading, wherever
-its new text sorts it. The scope and the folds are as they were. When the context is gone by the
-time `enter` is pressed, because something outside the picker changed it, the prompt closes with
-the reason in the footer.
+its new text sorts it. A new title leaves the scope and the folds as they were. When the context is
+gone by the time `enter` is pressed, because something outside the picker changed it, the prompt
+closes with the reason in the footer.
 
 ### New sessions
 
