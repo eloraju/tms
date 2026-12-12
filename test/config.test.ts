@@ -373,7 +373,7 @@ describe("helpSections", () => {
 
   test("shows the keys actually bound and leaves unbound actions out", () => {
     const session = find({ keys: { kill: ["d", "delete"], rename: [] } }, "session")!;
-    expect(session.entries.map((e) => e.label)).not.toContain("rename session");
+    expect(session.entries.map((e) => e.label)).not.toContain("rename a session, or a context from its heading");
     expect(session.entries.find((e) => e.label === "kill session")!.keys).toEqual(["d", "delete"]);
   });
 
@@ -504,7 +504,7 @@ describe("Scenario: The binding can be changed and is listed", () => {
     const { config } = parseConfig(null, "/cfg.json");
     expect(config.keys.move).toEqual(["m"]);
     const labels = helpSections(config).find((s) => s.title === "session")!.entries.map((e) => e.label);
-    expect(labels[labels.indexOf("rename session") + 1]).toBe(LABEL);
+    expect(labels[labels.indexOf("rename a session, or a context from its heading") + 1]).toBe(LABEL);
   });
 
   test('with keys.move set to ["M"], the session section lists "M" with the label for moving', () => {

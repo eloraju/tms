@@ -214,4 +214,24 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     expect(await until(() => p.screen() === screen)).toBe(true);
     expect(await list()).toBe(before);
   }, 30_000);
+
+  test("a context that is gone when enter is pressed closes the prompt with the reason, and the view is read again", async () => {
+    await setTitle("");
+    const p = await open();
+    await goTo(p, "▾ Arrakis");
+    p.press("r", "t", "x");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → x "))).toBe(true);
+    // Changed outside the picker while the prompt is open.
+    expect((await tms("context", "rename", ARRAKIS, "Dune")).exitCode).toBe(0);
+    try {
+      p.press("Enter");
+      expect(await until(() => footer(p) === ' no context "Atreides / Arrakis"')).toBe(true);
+      // Under its new context key the heading is another row, folded as a new one is.
+      expect(heading(p, "Dune")).toBe("▸ Dune (1)");
+      expect(heading(p, "Arrakis")).toBe("");
+      expect(await list()).not.toContain("— x");
+    } finally {
+      expect((await tms("context", "rename", "Atreides / Dune", "Arrakis")).exitCode).toBe(0);
+    }
+  }, 30_000);
 });
