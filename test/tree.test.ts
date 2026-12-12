@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, leavesScope, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, leavesScope, renamedPath, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];
@@ -558,5 +558,18 @@ describe("leavesScope", () => {
     expect(leavesScope(["Atreides"], ["Atreides", "Arrakis"])).toBe(false);
     // With the empty scope no session does.
     for (const context of [[], ["Harkonnen"], ["Atreides", "Arrakis"]]) expect(leavesScope([], context)).toBe(false);
+  });
+});
+
+describe("renamedPath", () => {
+  const from = ["Atreides", "Arrakis"];
+  const to = ["Atreides", "Dune"];
+
+  test("Scenario: A path follows a rename only when it starts with the old path", () => {
+    expect(renamedPath(["Atreides", "Arrakis", "Sietch"], from, to)).toEqual(["Atreides", "Dune", "Sietch"]);
+    expect(renamedPath(["Atreides", "Arrakis"], from, to)).toEqual(["Atreides", "Dune"]);
+    for (const path of [["Atreides"], ["Atreides", "Arrakis Prime"], []]) {
+      expect(renamedPath(path, from, to)).toBe(path);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
-import { afterMove, initialTree, renameInTree } from "../src/tree-state";
+import { afterMove, initialTree, renameContextInTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({
@@ -97,5 +97,27 @@ describe("tree state", () => {
     const after = afterMove(state, [], "scratch");
     expect([...after.expanded]).toEqual([groupId(["Atreides"])]);
     expect(after.cursorId).toBe(sessionId("scratch"));
+  });
+
+  test("Scenario: Folds and cursor follow a renamed context", () => {
+    const from = ["Atreides", "Arrakis"];
+    const to = ["Atreides", "Dune"];
+    const unfolded = [["Atreides"], ["Atreides", "Arrakis"], ["Atreides", "Arrakis", "Sietch"], ["Harkonnen"]];
+    const state = { expanded: new Set(unfolded.map(groupId)), cursorId: groupId(from) };
+    const after = renameContextInTree(state, from, to);
+    expect(new Set(after.expanded)).toEqual(
+      new Set([groupId(["Atreides"]), groupId(to), groupId([...to, "Sietch"]), groupId(["Harkonnen"])]),
+    );
+    expect(after.cursorId).toBe(groupId(to));
+
+    const onSession = { ...state, cursorId: sessionId("impl-quotas") };
+    expect(renameContextInTree(onSession, from, to).cursorId).toBe(sessionId("impl-quotas"));
+  });
+
+  test("a heading whose context key only begins like the renamed one is left alone", () => {
+    const state = { expanded: new Set([groupId(["Atreides", "Arrakis Prime"])]), cursorId: groupId(["Atreides", "Arrakis Prime"]) };
+    const after = renameContextInTree(state, ["Atreides", "Arrakis"], ["Atreides", "Dune"]);
+    expect([...after.expanded]).toEqual([groupId(["Atreides", "Arrakis Prime"])]);
+    expect(after.cursorId).toBe(groupId(["Atreides", "Arrakis Prime"]));
   });
 });
