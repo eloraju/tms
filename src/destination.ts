@@ -2,7 +2,7 @@
  * The rows of the destination step: where what is moved can go. Pure: no React and no tmux.
  */
 import { cut } from "./heading";
-import { groupIds, keepMatched, matchedNodes, matchesText, type GroupNode, type TreeNode } from "./tree";
+import { groupId, groupIds, keepMatched, matchedNodes, matchesText, scopeNode, type GroupNode, type TreeNode } from "./tree";
 
 /** The first row, which stands for the empty path: "no context" for sessions, "top level" for a context. */
 export const NO_CONTEXT_ID = "destination:none";
@@ -20,6 +20,8 @@ export interface DestinationRow {
   group: GroupNode | null;
   /** Context keys from the top-level context down; empty for the first row. */
   path: readonly string[];
+  /** For a moved context only: what it would meet here (see `meets`). Absent when sessions are moved. */
+  meets?: Meeting;
 }
 
 /**
@@ -114,10 +116,48 @@ export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, c
 }
 
 /**
+ * The line above the rows of the step for a context, about the row under the cursor: empty when the
+ * context can go there, why it cannot when a context with its context key is shown there, and that the
+ * archived one is replaced when only an archived one is.
+ */
+export function meetingLine(row: DestinationRow | undefined, moved: readonly string[]): string {
+  if (!row?.meets || row.meets === "free") return "";
+  const there = [...row.path, moved[moved.length - 1]].join(" / ");
+  return row.meets === "shown" ? `"${there}" already exists` : `replaces the archived context "${there}"`;
+}
+
+/**
  * The title of the pane during the step, " move impl-quotas to " or " move Arrakis to ": it names what
  * is moved, since no row does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
  */
 export function destinationTitle(shown: string, columns: number): string {
   const [before, after] = ["move ", " to"];
   return ` ${before}${cut(shown, columns - before.length - after.length)}${after} `;
+}
+
+/** What a moved context would meet in a destination: see `meets`. */
+export type Meeting = "free" | "shown" | "archived";
+
+/**
+ * What the context at `moved` would meet under `destination`:
+ * "free" when no context with its context key is there, or only the moved context itself;
+ * "shown" when one is there that has a heading in `whole`;
+ * "archived" when one is there only in `contexts`.
+ *
+ * `whole` is the tree before the moved context is taken out; `contexts` holds every context of the
+ * store, archived ones too, by its path joined with "/". The picker's answer is as old as its last
+ * reload: the store decides again when the move is made.
+ */
+export function meets(
+  whole: GroupNode,
+  contexts: ReadonlySet<string>,
+  moved: readonly string[],
+  destination: readonly string[],
+): Meeting {
+  const key = moved[moved.length - 1];
+  if (key === undefined) return "free";
+  const target = [...destination, key];
+  if (target.length === moved.length && target.every((k, i) => k === moved[i])) return "free";
+  if (scopeNode(whole, target).id === groupId(target)) return "shown";
+  return contexts.has(target.join("/")) ? "archived" : "free";
 }

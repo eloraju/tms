@@ -12,7 +12,16 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
-import { cursorIndex, destinationTitle, filterDestinations, startRow, withoutContext, type DestinationRow } from "./destination";
+import {
+  cursorIndex,
+  destinationTitle,
+  filterDestinations,
+  meetingLine,
+  meets,
+  startRow,
+  withoutContext,
+  type DestinationRow,
+} from "./destination";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -53,6 +62,8 @@ export interface Data {
   current: string | null;
   /** Each context's title, by its path joined with "/" (see `contextPaths`). */
   titles: ReadonlyMap<string, string>;
+  /** Every context in the store, archived ones too, by its path joined with "/". Empty with no store. */
+  contexts: ReadonlySet<string>;
 }
 
 interface Props {
@@ -192,11 +203,12 @@ function createDerive(config: Config) {
   const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
   // For a context, the rows are made from the tree without it, so it and the contexts inside it are no rows.
-  const destinations = memo((whole: GroupNode, query: string, subject: Subject | null) =>
-    subject?.kind === "context"
-      ? filterDestinations(withoutContext(whole, subject.path), query, "top level")
-      : filterDestinations(whole, query, "no context"),
-  );
+  // Each row for a context carries what the context would meet there, judged on the tree with it.
+  const destinations = memo((whole: GroupNode, contexts: ReadonlySet<string>, query: string, subject: Subject | null) => {
+    if (subject?.kind !== "context") return filterDestinations(whole, query, "no context");
+    const step = filterDestinations(withoutContext(whole, subject.path), query, "top level");
+    return { ...step, rows: step.rows.map((row) => ({ ...row, meets: meets(whole, contexts, subject.path, row.path) })) };
+  });
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -218,7 +230,10 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    const step = ui.mode.kind === "destination" ? destinations(whole, ui.mode.query, ui.mode.subject) : destinations(whole, "", null);
+    const step =
+      ui.mode.kind === "destination"
+        ? destinations(whole, ui.data.contexts, ui.mode.query, ui.mode.subject)
+        : destinations(whole, ui.data.contexts, "", null);
     return {
       matches,
       sessionsIndex,
@@ -659,10 +674,12 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
      */
     const moveToRow = () => {
       const row = rows[at];
-      if (!row) return;
+      // A row where a context with the same context key is shown refuses the move: the line says why.
+      if (!row || row.meets === "shown") return;
       const { subject } = mode;
       if (subject.kind === "context" && samePath(row.path, subject.path.slice(0, -1))) return update({ mode: { kind: "nav" } });
-      void moveSubject(mode, row.path);
+      // A replacement is asked for only where the line said so.
+      void moveSubject(mode, row.path, { replaceArchived: row.meets === "archived" });
     };
     if (mode.searching) {
       if (key === "escape") return update({ mode: { ...mode, searching: false } });
@@ -703,9 +720,14 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * the scope as it resolves once the move is made, the scope is reset to everything, and that is
    * remembered; so it is when the scope, as it resolved before, was the moved context or one inside it,
    * since its path then leads nowhere. A move that fails leaves the view as it was before the step, with
-   * the reason in the footer.
+   * the reason in the footer. `replaceArchived`, for a context, clears an archived context in the way: it
+   * is asked for only where the step's line said so, and the store decides again.
    */
-  const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
+  const moveSubject = async (
+    mode: Extract<Mode, { kind: "destination" }>,
+    destination: readonly string[],
+    options: { replaceArchived: boolean } = { replaceArchived: false },
+  ) => {
     const { subject } = mode;
     const scopeBefore = derive(uiRef.current).scope;
     update({ mode: { ...mode, busy: true } });
@@ -719,7 +741,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       }
     };
     try {
-      if (subject.kind === "context") await moveContext(subject.path, destination, { replaceArchived: false });
+      if (subject.kind === "context") await moveContext(subject.path, destination, options);
       else for (const session of subject.sessions) await moveSession(session, destination);
     } catch (e) {
       // What the picker shows is read again, as a move may have been made in part. The reason stays.
@@ -836,8 +858,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   // Borders take two rows, the footer one, and the line saying all contexts are shown one more.
   const listHeight = Math.max(height - 3 - (outside ? 1 : 0), 1);
-  // The destination step has no such line.
-  const destinationHeight = Math.max(height - 3, 1);
+  // The destination step has no such line. For a context its first line is kept for the line that says
+  // what is in the way, so the rows stay where they are as the cursor moves.
+  const movedContext = destination?.subject.kind === "context" ? destination.subject.path : null;
+  const destinationHeight = Math.max(height - 3 - (movedContext ? 1 : 0), 1);
   const leftWidth = Math.max(Math.min(Math.floor(width * 0.4), 60), 24);
   // Inside the session pane's border: the whole width when the preview is hidden.
   const paneWidth = (ui.preview ? leftWidth : width) - 2;
@@ -878,6 +902,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
             flexDirection="column"
             overflow="hidden"
           >
+            {movedContext ? (
+              // Not a row: about the row under the cursor, empty when nothing is in the way.
+              <text fg={theme.dim} wrapMode="none" truncate>{` ${meetingLine(destinations[destinationCursor], movedContext)}`}</text>
+            ) : null}
             {/* The destination step draws its own rows in place of the view's. */}
             {destination
               ? destinations
@@ -1142,6 +1170,7 @@ function TreeRow({
   expanded,
   current,
   selected,
+  dim = false,
 }: {
   row: Row;
   /** The columns inside the session pane's border. */
@@ -1149,6 +1178,8 @@ function TreeRow({
   expanded: ReadonlySet<string>;
   current: string | null;
   selected: boolean;
+  /** Drawn in the dim colour, cursor on it or not: a heading of the destination step that is refused. */
+  dim?: boolean;
 }) {
   const { theme, agent: agentConfig } = useConfig();
   const { node, depth } = row;
@@ -1160,10 +1191,11 @@ function TreeRow({
   const agent = node.kind === "group" ? node.agent : node.session.agent;
   const isCurrent = node.kind === "session" && node.session.name === current;
   // A heading's text has the heading colour, a session's none of its own; a state that colours names wins.
-  const textColor = useNameColor(
+  const nameColor = useNameColor(
     agent,
     node.kind === "group" ? theme.heading : isCurrent ? theme.current : undefined,
   );
+  const textColor = dim ? theme.dim : nameColor;
 
   if (node.kind === "group") {
     // What is left for the heading's text: the pane less the marker, the indent, the fold mark and the status column.
@@ -1175,7 +1207,7 @@ function TreeRow({
         <text flexGrow={1} wrapMode="none" truncate>
           {marker}
           {indent}
-          <span fg={theme.accent}>{open ? "▾ " : "▸ "}</span>
+          <span fg={dim ? theme.dim : theme.accent}>{open ? "▾ " : "▸ "}</span>
           <strong>
             <span fg={textColor}>{heading.text}</span>
           </strong>
@@ -1203,7 +1235,8 @@ function TreeRow({
 
 /**
  * A row of the destination step. A heading is drawn as the contexts view draws one, unfolded and so
- * with no count; "no context" is a plain row at the left edge, its text in line with the headings'.
+ * with no count, and dim where a context with the moved context's key is shown; "no context" is a plain
+ * row at the left edge, its text in line with the headings'.
  */
 function DestinationRowView({
   row,
@@ -1227,6 +1260,7 @@ function DestinationRowView({
         expanded={headingIds}
         current={null}
         selected={selected}
+        dim={row.meets === "shown"}
       />
     );
   }

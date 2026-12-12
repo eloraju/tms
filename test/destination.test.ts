@@ -4,6 +4,8 @@ import {
   destinationRows,
   destinationTitle,
   filterDestinations,
+  meetingLine,
+  meets,
   NO_CONTEXT_ID,
   startRow,
   withoutContext,
@@ -217,5 +219,67 @@ describe("withoutContext", () => {
     expect(names(destinationRows(withoutContext(dune, ["Corrino"]), "top level"))).toEqual(
       names(destinationRows(dune, "top level")),
     );
+  });
+});
+
+describe("Scenario: What is in the way is told apart", () => {
+  // Sessions in "Atreides / Arrakis", "Fremen / Arrakis" and "Harkonnen"; the store also holds an
+  // archived "Harkonnen / Arrakis" and an archived top-level "Arrakis".
+  const tree = buildTree([
+    member("impl-quotas", ["Atreides", "Arrakis"]),
+    member("stilgar", ["Fremen", "Arrakis"]),
+    member("feyd", ["Harkonnen"]),
+  ]);
+  const contexts = new Set([
+    "Atreides",
+    "Atreides/Arrakis",
+    "Fremen",
+    "Fremen/Arrakis",
+    "Harkonnen",
+    "Harkonnen/Arrakis",
+    "Arrakis",
+  ]);
+  const moved = ["Atreides", "Arrakis"];
+
+  test('it is "shown" for "Fremen"', () => {
+    expect(meets(tree, contexts, moved, ["Fremen"])).toBe("shown");
+  });
+
+  test('it is "archived" for "Harkonnen" and for the top level', () => {
+    expect(meets(tree, contexts, moved, ["Harkonnen"])).toBe("archived");
+    expect(meets(tree, contexts, moved, [])).toBe("archived");
+  });
+
+  test('it is "free" for "Atreides", where the context is now', () => {
+    expect(meets(tree, contexts, moved, ["Atreides"])).toBe("free");
+  });
+
+  test('it is "free" where no context has its context key, shown or archived', () => {
+    expect(meets(tree, contexts, moved, ["Fremen", "Arrakis"])).toBe("free");
+    expect(meets(tree, new Set(), moved, ["Harkonnen"])).toBe("free");
+  });
+});
+
+describe("meetingLine", () => {
+  const row = (path: string[], meets?: "free" | "shown" | "archived"): DestinationRow => ({
+    id: groupId(path),
+    depth: 0,
+    label: null,
+    group: null,
+    path,
+    meets,
+  });
+  const moved = ["Atreides", "Arrakis"];
+
+  test("it names the context in the way, and why the move is refused or what it replaces", () => {
+    expect(meetingLine(row(["Harkonnen"], "shown"), moved)).toBe('"Harkonnen / Arrakis" already exists');
+    expect(meetingLine(row(["Fremen"], "archived"), moved)).toBe('replaces the archived context "Fremen / Arrakis"');
+    expect(meetingLine(row([], "archived"), moved)).toBe('replaces the archived context "Arrakis"');
+  });
+
+  test("it is empty where nothing is in the way, for sessions, and with no row", () => {
+    expect(meetingLine(row(["Atreides"], "free"), moved)).toBe("");
+    expect(meetingLine(row(["Atreides"]), moved)).toBe("");
+    expect(meetingLine(undefined, moved)).toBe("");
   });
 });

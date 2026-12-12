@@ -10,7 +10,7 @@ import { storePath } from "./store/path";
 import { NOTHING_REMEMBERED, type Remembered } from "./store/picker";
 import * as tmux from "./tmux";
 
-const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map() };
+const NO_CONTEXTS: ContextPaths = { pathOf: new Map(), titles: new Map(), contexts: new Set() };
 
 /** What the picker reads from the store: what is asked for, the defaults for what is not. */
 export interface FromStore {
@@ -107,15 +107,22 @@ async function moveInStore(config: Config, session: tmux.SessionRef, destination
 
 /**
  * Moves a context as `tms context move` does, the empty destination being the top level. Loaded when
- * first called, so a picker that moves nothing never loads the store for it.
+ * first called, so a picker that moves nothing never loads the store for it. A refusal says the
+ * store's message, but one for an archived context in the way names `--replace-archived`, which the
+ * picker has no use for: it says that the context exists, as for one that is shown.
  */
 async function moveContextInStore(
   path: readonly string[],
   destination: readonly string[],
   options: { replaceArchived: boolean },
 ): Promise<void> {
-  const { moveContextTo } = await import("./context-move");
-  await moveContextTo(path, destination.length ? destination : null, options);
+  const { moveContextTo, MoveRefused } = await import("./context-move");
+  try {
+    await moveContextTo(path, destination.length ? destination : null, options);
+  } catch (e) {
+    if (!(e instanceof MoveRefused) || e.refused !== "taken-archived") throw e;
+    throw new Error(`"${[...destination, path[path.length - 1]].join(" / ")}" already exists`);
+  }
 }
 
 /** Where the picker's data comes from; a test gives its own. */
@@ -144,7 +151,7 @@ export async function read(
   ]);
   const { paths, problem } = fromStore;
   return {
-    data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles },
+    data: { sessions: withContexts(sessions, paths.pathOf), current, titles: paths.titles, contexts: paths.contexts },
     status,
     remembered: fromStore.remembered,
     problem,

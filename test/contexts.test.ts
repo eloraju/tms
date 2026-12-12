@@ -328,6 +328,13 @@ describe("contextPaths", () => {
       ]),
     );
   });
+
+  test("every context is held by its path, also one with no members", () => {
+    const paths = contextPaths([context(1, null, "Atreides"), context(2, 1, "Caladan"), context(3, null, "Fremen")], [
+      { tmsId: "aaa", contextId: 2 },
+    ]);
+    expect([...paths.contexts].toSorted()).toEqual(["Atreides", "Atreides/Caladan", "Fremen"]);
+  });
 });
 
 describe("Scenario: Sessions that share an id are in no context", () => {
@@ -362,6 +369,7 @@ describe("contextPaths with parents that loop", () => {
     ]);
     expect(paths.pathOf.has("aaa")).toBe(false);
     expect(paths.pathOf.get("bbb")).toEqual(["Atreides"]);
+    expect([...paths.contexts]).toEqual(["Atreides"]);
   });
 });
 
