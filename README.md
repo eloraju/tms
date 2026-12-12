@@ -255,6 +255,16 @@ the context under the context of the row under the cursor, or to the top level f
 `tms context move` does. On the row the step started on, where the context is now, `enter` moves
 nothing and goes back to the contexts view as `esc` does.
 
+The first line of the pane, above the rows, says what is in the way at the row under the cursor, and
+is empty when nothing is. Where a shown context already has the moved context's key, the row is dim
+and the line reads `"Fremen / Arrakis" already exists`: tms does not merge two contexts, so `enter`
+does nothing there. Where only an archived context has that key, the line reads
+`replaces the archived context "Fremen / Arrakis"`, and `enter` clears the archived context, with the
+contexts inside it and their context history, and moves the context, as `--replace-archived` does.
+What the step knows is as old as the picker's last read of the store, and the store decides again
+on `enter`: a context that turned up in the way since, or an archived one that got a member, stops
+the move with `"Fremen / Arrakis" already exists` in the footer, and nothing changes.
+
 `/` (`keys.search`) opens an input in the footer, and what is typed there filters the rows of the
 step. The filter is the step's own: it starts empty whatever the query of the contexts view, and
 that query is as it was when the step is left with `esc`. A heading matches on its context key or on
