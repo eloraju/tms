@@ -223,6 +223,117 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     }
   }, 30_000);
 
+  /** The picker has exited: `remain-on-exit` leaves its dead pane on screen. */
+  const closed = (p: Picker) => p.shows("Pane is dead", 5000);
+
+  test("Scenario: Esc clears the selection before it does anything else", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "feyd", "2 selected");
+
+    p.press("Escape");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(p.screen()).not.toContain("selected");
+    // Still open: the key overview opens and closes.
+    await settle(p);
+    expect(p.screen()).not.toContain("Pane is dead");
+
+    // The next esc does what esc did before: with no query, it closes the picker.
+    p.press("Escape");
+    expect(await closed(p)).toBe(true);
+  }, 30_000);
+
+  test("Scenario: Esc in the search input keeps the selection", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    p.press("/", "q", "u", "o", "t");
+    expect(await p.shows(" /quot")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/quot · esc clears")).toBe(true);
+    expect(title(p)).toBe("1 selected");
+    expect(marked(p)).toEqual(["impl-quotas"]);
+  }, 30_000);
+
+  test("Scenario: The selection goes before a query left in place", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    p.press("/", "q", "u", "o", "t", "Escape");
+    expect(await p.shows("/quot · esc clears")).toBe(true);
+
+    p.press("Escape");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(footer(p)).toContain("/quot · esc clears");
+
+    p.press("Escape");
+    expect(await until(() => !footer(p).includes("esc clears"))).toBe(true);
+    expect(await until(() => labels(p).length === ALL.length)).toBe(true);
+    await settle(p);
+    expect(p.screen()).not.toContain("Pane is dead");
+
+    // A third esc closes the picker.
+    p.press("Escape");
+    expect(await closed(p)).toBe(true);
+  }, 30_000);
+
+  test("a selection of sessions that have all ended does not take an esc", async () => {
+    const p = await open();
+    try {
+      await space(p, "impl-quotas", "1 selected");
+      p.press("x");
+      expect(await p.shows("kill session impl-quotas?")).toBe(true);
+      p.press("y");
+      expect(await until(() => !labels(p).some((label) => unmarked(label) === "impl-quotas"))).toBe(true);
+      expect(await until(() => title(p) === "")).toBe(true);
+      p.press("Escape");
+      expect(await closed(p)).toBe(true);
+    } finally {
+      if (server.run("has-session", "-t", "=impl-quotas").exitCode !== 0) {
+        server.tmux("new-session", "-d", "-s", "impl-quotas", "cat");
+        expect((await tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas")).exitCode).toBe(0);
+      }
+    }
+  }, 30_000);
+
+  test("Scenario: A switch to the sessions view ends the selection", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "feyd", "2 selected");
+    p.press("C-t");
+    expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
+    p.press("C-t");
+    expect(await showsContextsView(p)).toBe(true);
+    expect(await until(() => labels(p).length > 0)).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(title(p)).toBe("");
+    expect(p.screen()).not.toContain("selected");
+  }, 30_000);
+
+  test("a switch to the sessions view from the search input ends the selection", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    p.press("/", "C-t");
+    expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
+    p.press("C-t");
+    expect(await showsContextsView(p)).toBe(true);
+    expect(await until(() => labels(p).length > 0)).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(title(p)).toBe("");
+  }, 30_000);
+
+  test("Scenario: Closing the key overview keeps the selection", async () => {
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "feyd", "2 selected");
+    p.press("?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    p.press("Escape");
+    expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
+    expect(await until(() => title(p) === "2 selected")).toBe(true);
+    expect(marked(p)).toEqual(["impl-quotas", "feyd"]);
+  }, 30_000);
+
   test("the key for selecting can be changed", async () => {
     await Bun.write(tms.configPath, JSON.stringify({ keys: { toggleSelection: ["v"] } }));
     try {
