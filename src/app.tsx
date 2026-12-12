@@ -35,7 +35,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import { afterMove, initialTree, renameInTree, type TreeState } from "./tree-state";
+import { afterContextMove, afterMove, initialTree, renameInTree, type TreeState } from "./tree-state";
 
 /**
  * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
@@ -67,6 +67,8 @@ interface Props {
   remember: (patch: Partial<Remembered>) => Promise<void>;
   /** Moves a session into the context at `destination`, or out of its context for the empty path. Throws with a message to show. */
   move: (session: tmux.SessionRef, destination: readonly string[]) => Promise<void>;
+  /** Moves the context at `path` under the context at `destination`, or to the top level for the empty path. Throws with a message to show. */
+  moveContext: (path: readonly string[], destination: readonly string[], options: { replaceArchived: boolean }) => Promise<void>;
   onExit: (result: Result) => void;
 }
 
@@ -309,10 +311,13 @@ function destinationIndex(
   return cursorIndex(rows, mode.cursorId, subjectContext(mode, data));
 }
 
+/** Whether two paths of context keys name the same place. */
+const samePath = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, i) => key === b[i]);
+
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, moveContext, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -648,11 +653,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       const row = rows[Math.max(0, Math.min(last, index))];
       if (row) update({ mode: { ...mode, cursorId: row.id } });
     };
-    /** With a filter that keeps nothing there is no row, and nothing is moved. A context is not moved yet. */
+    /**
+     * With a filter that keeps nothing there is no row, and nothing is moved. A context's own place is no
+     * move: the contexts view is back as `esc` gives it back, and the store is not asked.
+     */
     const moveToRow = () => {
       const row = rows[at];
+      if (!row) return;
       const { subject } = mode;
-      if (row && subject.kind === "sessions") void moveSubject({ ...mode, subject }, row.path);
+      if (subject.kind === "context" && samePath(row.path, subject.path.slice(0, -1))) return update({ mode: { kind: "nav" } });
+      void moveSubject(mode, row.path);
     };
     if (mode.searching) {
       if (key === "escape") return update({ mode: { ...mode, searching: false } });
@@ -686,16 +696,18 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   };
 
   /**
-   * Moves the subject of the destination step to `destination`, the empty path for no context, while the
-   * TUI is up. Then the contexts view is back with the query cleared, the way to the destination unfolded
-   * and the cursor on the session the step was about. When the destination is outside the scope as it
-   * resolves once the move is made, the scope is reset to everything, and that is remembered. A move that
-   * fails leaves the view as it was before the step, with the reason in the footer.
+   * Moves the subject of the destination step to `destination`, the empty path for no context or the top
+   * level, while the TUI is up. Then the contexts view is back with the query cleared, the way to the
+   * destination unfolded and the cursor on the session the step was about, or on the moved context's
+   * heading in its new place with its folds kept (see `afterContextMove`). When the destination is outside
+   * the scope as it resolves once the move is made, the scope is reset to everything, and that is
+   * remembered; so it is when the scope, as it resolved before, was the moved context or one inside it,
+   * since its path then leads nowhere. A move that fails leaves the view as it was before the step, with
+   * the reason in the footer.
    */
-  const moveSubject = async (
-    mode: Extract<Mode, { kind: "destination" }> & { subject: Extract<Subject, { kind: "sessions" }> },
-    destination: readonly string[],
-  ) => {
+  const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
+    const { subject } = mode;
+    const scopeBefore = derive(uiRef.current).scope;
     update({ mode: { ...mode, busy: true } });
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
     // Read while the step is still busy, so no reload started by a later key can be overtaken by this one.
@@ -707,7 +719,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       }
     };
     try {
-      for (const session of mode.subject.sessions) await moveSession(session, destination);
+      if (subject.kind === "context") await moveContext(subject.path, destination, { replaceArchived: false });
+      else for (const session of subject.sessions) await moveSession(session, destination);
     } catch (e) {
       // What the picker shows is read again, as a move may have been made in part. The reason stays.
       return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
@@ -715,9 +728,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // The move is made, so the view follows it also when it could not be read again: the reason is then
     // in the footer, and the session is shown where it was until the next reload.
     const read = await reread();
-    update({ ...read, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
+    const { tree } = uiRef.current;
+    const after =
+      subject.kind === "context"
+        ? afterContextMove(tree, subject.path, [...destination, subject.path.at(-1)!])
+        : afterMove(tree, destination, subject.shown);
+    update({ ...read, mode: { kind: "nav" }, query: "", tree: after });
     // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
-    if (!leavesScope(derive(uiRef.current).scope, destination)) return;
+    // The moved heading is a row exactly when its destination is the scope or inside it.
+    const movedScope = subject.kind === "context" && !leavesScope(subject.path, scopeBefore);
+    if (!movedScope && !leavesScope(derive(uiRef.current).scope, destination)) return;
     update({ scope: [] });
     // Not awaited: the scope moves whether or not the store takes it.
     void remember({ scope: [] }).catch((e) => update({ message: said(e) }));
