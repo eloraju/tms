@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { getConfig } from "../../config";
+import { renameContextKey, retitleContext } from "../../context-edit";
 import { adoptSession, Refused, refuse, releaseSession, usingStore } from "../../context-session";
 import { contextTree, historyEntries, parseContextKey, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
 import type { SessionRow } from "../../session-id";
@@ -151,15 +152,8 @@ export async function context(args: string[]): Promise<boolean> {
       const key = parseContextKey(renameRest[1]!);
       if ("problem" in key) fail(key.problem);
       const options = { replaceArchived: rename.flags["replace-archived"] };
-      const { renameContext } = await import("../../store/contexts");
-      // Refused inside withStore, so the ended members it dropped are kept too.
-      const { result } = await withStore({ create: false }, (db) => {
-        const refused = renameContext(db, parsed.contextKeys, key.contextKey, Date.now(), options);
-        if (refused) refuse(refused.message);
-        return true;
-      });
-      // A missing store holds no contexts, and renaming never creates it.
-      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
+      const refused = await failing(() => renameContextKey(parsed.contextKeys, key.contextKey, options));
+      if (refused) fail(refused.message);
       return true;
     }
     case "release": {
@@ -214,15 +208,7 @@ async function title(args: string[]): Promise<boolean> {
   if ("problem" in parsed) fail(parsed.problem);
   const text = parseTitle(args[1]!);
   if ("problem" in text) fail(text.problem);
-  const { setTitle } = await import("../../store/contexts");
-  const missing = `no context "${parsed.contextKeys.join(" / ")}"`;
-  // Refused inside withStore, so the ended members it dropped are kept too.
-  const { result } = await withStore({ create: false }, (db) => {
-    if (!setTitle(db, parsed.contextKeys, text.title, Date.now())) refuse(missing);
-    return true;
-  });
-  // A missing store holds no contexts, and setting a title never creates it.
-  if (!result) fail(missing);
+  await failing(() => retitleContext(parsed.contextKeys, text.title));
   return true;
 }
 
