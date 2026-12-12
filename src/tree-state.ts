@@ -35,3 +35,15 @@ export function afterMove(state: TreeState, destination: readonly string[], name
   for (let i = 1; i <= destination.length; i++) expanded.add(groupId(destination.slice(0, i)));
   return { expanded, cursorId: sessionId(name) };
 }
+
+/**
+ * The folds and the cursor after the context at `from` became `to`: every heading id at or inside `from`
+ * is rewritten. A heading's id is made from its path and a context key cannot contain "/", so an id at or
+ * inside `from` is `groupId(from)` or starts with it and a "/". Session ids are left alone.
+ */
+export function renameContextInTree(state: TreeState, from: readonly string[], to: readonly string[]): TreeState {
+  const old = groupId([...from]);
+  const now = groupId([...to]);
+  const rewrite = (id: string) => (id === old || id.startsWith(`${old}/`) ? now + id.slice(old.length) : id);
+  return { expanded: new Set([...state.expanded].map(rewrite)), cursorId: rewrite(state.cursorId) };
+}

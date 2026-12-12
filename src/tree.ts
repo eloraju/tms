@@ -281,3 +281,12 @@ export function filterInScope(root: GroupNode, scope: readonly string[], query: 
 export function leavesScope(scope: readonly string[], context: readonly string[]): boolean {
   return scope.length > context.length || scope.some((key, i) => key !== context[i]);
 }
+
+/**
+ * `path` with its leading `from` replaced by `to`; `path` itself when it does not start with `from`.
+ * Levels are compared exactly, so "Atreides / Arrakis Prime" does not start with "Atreides / Arrakis".
+ */
+export function renamedPath(path: readonly string[], from: readonly string[], to: readonly string[]): readonly string[] {
+  if (path.length < from.length || from.some((key, i) => key !== path[i])) return path;
+  return [...to, ...path.slice(from.length)];
+}
