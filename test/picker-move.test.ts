@@ -121,15 +121,8 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     expect((await tms("context", "list")).stdout).not.toContain("scratch");
   }, 30_000);
 
-  test("Scenario: m does nothing where it has no meaning", async () => {
+  test("Scenario: m does nothing in the sessions view", async () => {
     const p = await open([]);
-    // On a heading.
-    await goTo(p, "▸ Atreides (3)");
-    const onHeading = p.screen();
-    p.press("m");
-    await settle(p);
-    expect(p.screen()).toBe(onHeading);
-
     // In the sessions view, on a session.
     p.press("C-t");
     expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
@@ -560,5 +553,133 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     deep.press("/", "tabr");
     expect(await until(() => shown(deep).some((row) => row.startsWith("▌") && row.includes("Tabr")))).toBe(true);
     expect(shown(deep)).toEqual([" ▾ Atreides", "   ▾ Arrakis", "     ▾ Sietch", "▌      ▾ Tabr"]);
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("m on a heading opens the destination step for a context", () => {
+  const server = startServer("tms-picker-move-context");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis / Spice quotas"],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["stilgar", "Fremen"],
+  ] as const;
+  /** The rows of the step for moving "Atreides / Arrakis", as `shown` gives them, with the cursor on `index`. */
+  const step = (index: number) =>
+    ["   top level", " ▾ Atreides", "   ▾ Caladan", " ▾ Fremen"].map((row, i) => (i === index ? `▌${row.slice(1)}` : row));
+
+  /** The picker, from "scratch" in no context, with the contexts view in `scope` and `first` as its first row. */
+  const open = async (scope: string[], first: string) => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      remember(db, { scope });
+    } finally {
+      db.close();
+    }
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
+    return p;
+  };
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+
+  beforeAll(async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: m on a heading opens the step whatever the scope", async () => {
+    const p = await open(["Atreides"], "▸ Arrakis (1)");
+    expect(title(p)).toBe("Atreides");
+    expect(await cursorOn(p, "▸ Arrakis (1)")).toBe(true);
+
+    p.press("m");
+    // Every context whatever the scope, without "Arrakis" and "Spice quotas" inside it, and the cursor
+    // on where "Arrakis" is now.
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    expect(shown(p)).toEqual(step(1));
+    expect(footer(p)).toBe(" enter move · / filter · esc cancel");
+
+    // The step's filter finds "top level" and leaves the contexts inside "Arrakis" out.
+    p.press("/", "top");
+    expect(await until(() => shown(p).length === 1)).toBe(true);
+    expect(shown(p)).toEqual(["▌  top level"]);
+    p.press("C-u", "quotas");
+    expect(await until(() => shown(p).join() === "  no match")).toBe(true);
+  }, 30_000);
+
+  test("for a context with a title, the pane's title names the title", async () => {
+    expect((await tms("context", "title", "Fremen", "Sietch folk")).exitCode).toBe(0);
+    try {
+      const p = await open([], "▸ Atreides (2)");
+      await goTo(p, "▸ Sietch folk · Fremen (1)");
+      p.press("m");
+      expect(await until(() => title(p) === "move Sietch folk to")).toBe(true);
+      // A top-level context starts on "top level", and is no row of its own.
+      expect(shown(p)).toEqual(["▌  top level", " ▾ Atreides", "   ▾ Arrakis", "     ▾ Spice quotas", "   ▾ Caladan"]);
+    } finally {
+      expect((await tms("context", "title", "Fremen", "")).exitCode).toBe(0);
+    }
+  }, 30_000);
+
+  test("Scenario: Esc and enter change nothing", async () => {
+    const listed = (await tms("context", "list")).stdout;
+    const p = await open([], "▸ Atreides (2)");
+    // "Atreides" unfolded, with "Arrakis" and "Caladan" folded inside it.
+    await goTo(p, "▸ Atreides (2)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    expect(labels(p)).toContain("▸ Caladan (1)");
+    // A query left in place, and the cursor on the heading "Arrakis" among its matches.
+    p.press("/", "arrakis");
+    expect(await p.shows("/arrakis")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/arrakis · esc clears")).toBe(true);
+    await goTo(p, "▾ Arrakis");
+    const before = p.screen();
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    expect(shown(p)).toEqual(step(1));
+    // Enter, and enter in the filter's input, leave the step open: the keys after them are read in it.
+    p.press("Enter", "j");
+    expect(await until(() => shown(p).join() === step(2).join())).toBe(true);
+    p.press("/", "fre");
+    expect(await until(() => shown(p).join() === "▌▾ Fremen")).toBe(true);
+    p.press("Enter");
+
+    // Esc closes the input and keeps the filter, then clears the filter, and then gives back the
+    // contexts view as it was.
+    p.press("Escape");
+    expect(await until(() => footer(p).startsWith(" /fre · esc clears"))).toBe(true);
+    expect(title(p)).toBe("move Arrakis to");
+    expect(shown(p)).toEqual(["▌▾ Fremen"]);
+    p.press("Escape");
+    expect(await until(() => shown(p).length === 4)).toBe(true);
+    expect(shown(p)).toEqual(step(1));
+    p.press("Escape");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await until(() => p.screen() === before)).toBe(true);
+    expect(footer(p)).toContain("/arrakis · esc clears");
+
+    // With the query cleared, the folds are what they were.
+    p.press("Escape");
+    expect(await until(() => !p.screen().includes("esc clears"))).toBe(true);
+    expect(labels(p)).toEqual(["▾ Atreides", "▸ Arrakis (1)", "▸ Caladan (1)", "▸ Fremen (1)", "scratch (current)"]);
+
+    // Nothing has moved.
+    expect((await tms("context", "list")).stdout).toBe(listed);
   }, 30_000);
 });
