@@ -314,9 +314,15 @@ stays open: with `"Atreides / Giedi" already exists` for a context that is shown
 `replaces an archived context` for one that is archived now, to be confirmed with another `enter`.
 
 After the change the picker is back in the contexts view with the cursor on the heading, wherever
-its new text sorts it. A new title leaves the scope and the folds as they were. When the context is
-gone by the time `enter` is pressed, because something outside the picker changed it, the prompt
-closes with the reason in the footer.
+its new text sorts it. The headings above it are unfolded, and those that were unfolded stay so; the
+heading itself is as unfolded as it was. A query left in the view is cleared. When the heading is
+outside the scope, the scope is reset to everything, and that is remembered like a scope key's
+change. A heading inside the scope keeps it, and so does a scope that is the edited context or one
+inside it, which only a query that showed all contexts puts the heading on screen from: the view is
+then that context, and the cursor is on its first row. A cancelled edit, and one that changes
+nothing, leaves the query, the folds and the scope as they were. When the context is gone by the
+time `enter` is pressed, because something outside the picker changed it, the prompt closes with the
+reason in the footer.
 
 ### New sessions
 
