@@ -84,6 +84,8 @@ export interface ContextPaths {
   pathOf: ReadonlyMap<string, readonly string[]>;
   /** Context path, its context keys joined with "/" → its title. Only contexts that have one. */
   titles: ReadonlyMap<string, string>;
+  /** Every context in the store, archived ones too, by its path joined with "/". Empty with no store. */
+  contexts: ReadonlySet<string>;
 }
 
 /**
@@ -114,23 +116,26 @@ function pathFinder(contexts: readonly ContextRow[]): (id: number) => readonly s
 }
 
 /**
- * The path of every member's context, by session id, and the title of every context that has
- * one, by its path. A context key cannot contain "/" (`parsePath`), so the joined path is a key. A member
+ * The path of every member's context, by session id, the title of every context that has one, by
+ * its path, and the path of every context. A context key cannot contain "/" (`parsePath`), so the joined path is a key. A member
  * row of a context that is not among `contexts`, or whose parents loop, is left out.
  */
 export function contextPaths(contexts: readonly ContextRow[], members: readonly MemberRow[]): ContextPaths {
   const pathOfContext = pathFinder(contexts);
   const titles = new Map<string, string>();
+  const all = new Set<string>();
   for (const row of contexts) {
     const path = pathOfContext(row.id);
-    if (path && row.title !== null) titles.set(path.join("/"), row.title);
+    if (!path) continue;
+    all.add(path.join("/"));
+    if (row.title !== null) titles.set(path.join("/"), row.title);
   }
   const pathOf = new Map<string, readonly string[]>();
   for (const { tmsId, contextId } of members) {
     const path = pathOfContext(contextId);
     if (path) pathOf.set(tmsId, path);
   }
-  return { pathOf, titles };
+  return { pathOf, titles, contexts: all };
 }
 
 /** A context history row as the store holds it, with the agent session it names. */
