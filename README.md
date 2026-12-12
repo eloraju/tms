@@ -300,8 +300,8 @@ key, before `enter`:
 
 - A text that cannot be one context key, such as `A / B`, has a line that says why, and `enter`
   does nothing under it.
-- A context key that a context beside it already has, as in `"Atreides / Caladan" already exists`,
-  and `enter` does nothing under it. Context keys are compared exactly, so `caladan` is not taken
+- A context key that a context beside it already has has a line that says so, as in
+  `"Atreides / Caladan" already exists`, and `enter` does nothing under it. Context keys are compared exactly, so `caladan` is not taken
   by `Caladan`.
 - A context key that an archived context beside it has: `replaces an archived context`. `enter`
   under this line clears the archived context, with the contexts inside it and its context history,
