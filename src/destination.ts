@@ -20,6 +20,8 @@ export interface DestinationRow {
   group: GroupNode | null;
   /** Context keys from the top-level context down; empty for the first row. */
   path: readonly string[];
+  /** For a moved context only: what it would meet here (see `meets`). Absent when sessions are moved. */
+  meets?: Meeting;
 }
 
 /**
@@ -111,6 +113,17 @@ export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, c
   if (at >= 0) return at;
   const start = startRow(rows, context);
   return Math.max(rows.findIndex((row) => row.id === start), 0);
+}
+
+/**
+ * The line above the rows of the step for a context, about the row under the cursor: empty when the
+ * context can go there, why it cannot when a context with its context key is shown there, and that the
+ * archived one is replaced when only an archived one is.
+ */
+export function meetingLine(row: DestinationRow | undefined, moved: readonly string[]): string {
+  if (!row?.meets || row.meets === "free") return "";
+  const there = [...row.path, moved[moved.length - 1]].join(" / ");
+  return row.meets === "shown" ? `"${there}" already exists` : `replaces the archived context "${there}"`;
 }
 
 /**
