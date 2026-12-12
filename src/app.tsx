@@ -838,11 +838,11 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * asked to clear that one; never otherwise. What the picker knows is as old as its last read, so a
    * refusal for a taken context key reads the view again and keeps the prompt open: one that is shown
    * now is said to exist, and one that turned out archived gets its line, to be confirmed with another
-   * enter. After the rename the folds, the cursor and the scope follow the
-   * context to its new path, in one update with the data read again, so that no frame is drawn with the
-   * cursor fallen to the first row; then the heading is put on screen as `afterEdit` says. A scope that
-   * moved is remembered. A context that is gone, or a store
-   * that fails, closes the prompt with the reason in the footer and reads the view again.
+   * enter. After the rename the folds, the cursor and the scope follow the context to its new path, and
+   * the heading is put on screen as `afterEdit` says, in one update with the data read again, so that no
+   * frame is drawn with the cursor fallen to the first row. A scope that moved is remembered. A context
+   * that is gone, or a store that fails, closes the prompt with the reason in the footer and reads the
+   * view again.
    */
   const saveContextKey = async (mode: Extract<Mode, { kind: "contextKey" }>) => {
     if (mode.value.trim() === "") return;
