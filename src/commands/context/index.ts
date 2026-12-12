@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { getConfig } from "../../config";
+import { moveContextTo } from "../../context-move";
 import { adoptSession, Refused, refuse, releaseSession, usingStore } from "../../context-session";
 import { contextTree, historyEntries, parseContextKey, parsePath, parseTitle, renderHistory, renderTree } from "../../contexts";
 import type { SessionRow } from "../../session-id";
@@ -88,15 +89,7 @@ export async function context(args: string[]): Promise<boolean> {
         if ("problem" in parsedUnder) fail(parsedUnder.problem);
         destination = parsedUnder.contextKeys;
       }
-      const { moveContext } = await import("../../store/contexts");
-      // Refused inside withStore, so the ended members it dropped are kept too.
-      const { result } = await withStore({ create: false }, (db) => {
-        const refused = moveContext(db, parsed.contextKeys, destination, Date.now());
-        if (refused) refuse(refused.message);
-        return true;
-      });
-      // A missing store holds no contexts, and moving never creates it.
-      if (!result) fail(`no context "${parsed.contextKeys.join(" / ")}"`);
+      await failing(() => moveContextTo(parsed.contextKeys, destination));
       return true;
     }
     case "clear": {
