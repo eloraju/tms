@@ -35,6 +35,7 @@ See `PLAN.md` for the original behaviour spec.
 | `x` | kill the session (`y` confirms a kill) |
 | `space` | in the contexts view, select the session under the cursor, or take it out of the selection |
 | `m` | in the contexts view, open the destination step for the selected sessions, or with none selected for the session under the cursor |
+| `c` | in the contexts view, create a context for the selected sessions, or with none selected for the session under the cursor (see [Creating a context](#creating-a-context)) |
 | `esc` | clear the selection first, then the search, or quit; in the destination step, clear its filter or leave the step; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
@@ -308,6 +309,26 @@ session it failed on: the picker is back in the contexts view, with the reason i
 the selection kept. For one session it changes nothing, and the view is as it was before `m`. Of
 several selected sessions, those moved before the failure stay moved and are shown in their new
 place, still selected, and `m` again moves the rest.
+
+#### Creating a context
+
+`c` (`keys.newContext`) creates a context for the session under the cursor, or, with sessions
+selected, for all of them, wherever the cursor is, also on a heading. The new context is created
+inside the context that the last selected session is a member of, so its heading will be beside where
+that session was; for a session in no context it is at the top level. With nothing selected, `c` does
+nothing on a heading, since a context is never created without a member, and it does nothing in the
+sessions view. In the search input `c` is typed into the query; with a query left in place it works
+as without one.
+
+`c` asks two things in the footer, one after the other. First the context key, in a prompt that says
+where it goes, as in `new context in Atreides / Arrakis →`, or `new context at the top level →`. The place
+is fixed when `c` is pressed. The prompt takes one context key with the spaces around it
+dropped, not a path: an empty text does nothing, and a text that cannot be one context key, such as
+`A / B`, keeps the prompt open with a line that says why. `enter` on a context key goes on to the title,
+in a prompt that shows the whole path of the new context, as in `title for Atreides / Arrakis / Sietch
+→`. The title may be left empty. `esc` and `^c` at either prompt cancel the whole create: no context is
+created, and the selection, the query, the folds and the cursor are as they were. Text can be pasted
+into both prompts.
 
 #### Editing a context from its heading
 
