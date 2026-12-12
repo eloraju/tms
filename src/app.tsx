@@ -727,6 +727,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * slip of the finger costs nothing.
    */
   const handleEditContext = (mode: Extract<Mode, { kind: "editContext" }>, key: string) => {
+    // A message that came while the choice was open is drawn in its place: any key takes it away.
+    if (uiRef.current.message) update({ message: null });
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
     if (key !== "t") return;
     const current = uiRef.current.data.titles.get(mode.path.join("/")) ?? null;
@@ -735,6 +737,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   const handleContextTitle = (mode: Extract<Mode, { kind: "contextTitle" }>, key: string) => {
     if (mode.busy) return;
+    // As at the choice: the prompt is never left hidden behind a message.
+    if (uiRef.current.message) update({ message: null });
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
     if (key === "return") return void saveTitle(mode);
     const value = editLine(mode.value, key);
