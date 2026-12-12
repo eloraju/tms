@@ -3,12 +3,12 @@ import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { moveContextTo } from "../src/context-move";
+import { MoveRefused, moveContextTo } from "../src/context-move";
 import { type Deps, Refused } from "../src/context-session";
 import { contextTree, renderTree } from "../src/contexts";
 import type { SessionRow } from "../src/session-id";
 import { openStore } from "../src/store";
-import { adopt, readContexts, setTitle } from "../src/store/contexts";
+import { adopt, readContexts, release, setTitle } from "../src/store/contexts";
 
 const scratchDirs: string[] = [];
 afterAll(() => {
@@ -27,6 +27,8 @@ const DUKE: SessionRow = { id: "$3", name: "plan-duke", tmsId: "44444444-4444-44
 /** The session id of a session that is no longer live. */
 const ENDED = "33333333-3333-4333-8333-333333333333";
 const LIVE = [QUOTAS, LEDGER, DUKE];
+/** A move that clears nothing. */
+const PLAIN = { replaceArchived: false };
 
 /**
  * tmux functions of the test's own, inside tmux: `live` are the live sessions, and a session that
@@ -102,7 +104,7 @@ describe("Scenario: Moving through the function does what the command does", () 
   test('"Spice quotas" is inside "Atreides / Arrakis" with its member, its title and the context inside it', async () => {
     const path = storeFile();
     spiceQuotas(path);
-    await moveContextTo(["Spice quotas"], ["Atreides", "Arrakis"], fake(path));
+    await moveContextTo(["Spice quotas"], ["Atreides", "Arrakis"], PLAIN, fake(path));
     expect(rendered(path)).toBe(
       [
         "Atreides",
@@ -122,7 +124,7 @@ describe("Scenario: Moving through the function does what the command does", () 
     const path = storeFile();
     spiceQuotas(path);
     expect(isMember(path, ENDED)).toBe(true);
-    await moveContextTo(["Spice quotas"], ["Atreides", "Arrakis"], fake(path));
+    await moveContextTo(["Spice quotas"], ["Atreides", "Arrakis"], PLAIN, fake(path));
     expect(isMember(path, ENDED)).toBe(false);
   });
 
@@ -132,7 +134,7 @@ describe("Scenario: Moving through the function does what the command does", () 
       adopt(db, DUKE.tmsId, ["Atreides"], 100);
       adopt(db, QUOTAS.tmsId, ["Atreides", "Spice quotas"], 100);
     });
-    await moveContextTo(["Atreides", "Spice quotas"], null, fake(path));
+    await moveContextTo(["Atreides", "Spice quotas"], null, PLAIN, fake(path));
     expect(rendered(path)).toBe("Atreides\n  - plan-duke\nSpice quotas\n  - impl-quotas\n");
   });
 });
@@ -144,11 +146,13 @@ describe("Scenario: A refusal is thrown, not printed", () => {
     inStore(path, (db) => adopt(db, DUKE.tmsId, ["Atreides", "Spice quotas"], 100));
     const before = everything(path);
     const terminal = watchTerminal();
-    const error = await moveContextTo(["Spice quotas"], ["Atreides"], fake(path)).catch((e) => e);
+    const error = await moveContextTo(["Spice quotas"], ["Atreides"], PLAIN, fake(path)).catch((e) => e);
     const used = terminal.used();
     terminal.restore();
     expect(error).toBeInstanceOf(Refused);
     expect(error.message).toBe('"Atreides / Spice quotas" already exists');
+    expect(error).toBeInstanceOf(MoveRefused);
+    expect(error.refused).toBe("taken");
     // The drop of the ended membership is rolled back with the move.
     expect(everything(path)).toBe(before);
     expect(isMember(path, ENDED)).toBe(true);
@@ -160,10 +164,55 @@ describe("Scenario: A refusal is thrown, not printed", () => {
     const path = storeFile();
     spiceQuotas(path);
     const before = everything(path);
-    const error = await moveContextTo(["Caladan"], null, fake(path)).catch((e) => e);
+    const error = await moveContextTo(["Caladan"], null, PLAIN, fake(path)).catch((e) => e);
     expect(error).toBeInstanceOf(Refused);
     expect(error.message).toBe('no context "Caladan"');
+    expect(error.refused).toBe("missing");
     expect(everything(path)).toBe(before);
+  });
+});
+
+describe("An archived context in the way", () => {
+  /** "Spice quotas" as above, and an "Atreides / Spice quotas" whose only member was released. */
+  function archivedInTheWay(path: string) {
+    spiceQuotas(path);
+    inStore(path, (db) => {
+      adopt(db, DUKE.tmsId, ["Atreides", "Spice quotas"], 100);
+      release(db, DUKE.tmsId, 100);
+    });
+  }
+
+  test("without replaceArchived it throws MoveRefused that says which refusal it was, and the store is as it was", async () => {
+    const path = storeFile();
+    archivedInTheWay(path);
+    const before = everything(path);
+    const error = await moveContextTo(["Spice quotas"], ["Atreides"], PLAIN, fake(path)).catch((e) => e);
+    expect(error).toBeInstanceOf(MoveRefused);
+    expect(error).toBeInstanceOf(Refused);
+    expect(error.refused).toBe("taken-archived");
+    expect(error.message).toBe('"Atreides / Spice quotas" already exists, archived; --replace-archived clears it');
+    expect(everything(path)).toBe(before);
+  });
+
+  test("with replaceArchived the archived context is cleared and the move is made", async () => {
+    const path = storeFile();
+    archivedInTheWay(path);
+    const terminal = watchTerminal();
+    await moveContextTo(["Spice quotas"], ["Atreides"], { replaceArchived: true }, fake(path));
+    const used = terminal.used();
+    terminal.restore();
+    expect(used).toBe(0);
+    expect(rendered(path)).toBe(
+      [
+        "Atreides",
+        "  Spice quotas — Quotas of the Guild",
+        "    - impl-quotas",
+        "    Ledger",
+        "      - impl-ledger",
+        "Harkonnen (archived)",
+        "",
+      ].join("\n"),
+    );
   });
 });
 
@@ -171,7 +220,7 @@ describe("Scenario: A missing store stays missing", () => {
   test("it throws Refused with the message of a missing context, and there is still no store", async () => {
     const path = storeFile();
     const terminal = watchTerminal();
-    const error = await moveContextTo(["Spice quotas"], null, fake(path)).catch((e) => e);
+    const error = await moveContextTo(["Spice quotas"], null, PLAIN, fake(path)).catch((e) => e);
     const used = terminal.used();
     terminal.restore();
     expect(error).toBeInstanceOf(Refused);
@@ -181,7 +230,7 @@ describe("Scenario: A missing store stays missing", () => {
   });
 
   test("the path in the message is joined as the command joins it", async () => {
-    const error = await moveContextTo(["Atreides", "Spice quotas"], null, fake(storeFile())).catch((e) => e);
+    const error = await moveContextTo(["Atreides", "Spice quotas"], null, PLAIN, fake(storeFile())).catch((e) => e);
     expect(error.message).toBe('no context "Atreides / Spice quotas"');
   });
 });
