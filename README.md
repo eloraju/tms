@@ -336,8 +336,8 @@ what is wrong with the context key, from the first key, before `enter`:
   `enter` under this line goes on to the title, and the line stays beside the title prompt. `enter`
   at the title then clears the archived context, with its title, the contexts inside it and their
   context history, and creates the new context in its place, with nothing of what the archived one
-  had. Without the line on screen nothing is ever cleared. Only a create from the picker replaces
-  an archived context: `tms context adopt` into an archived context still brings it back, as it was.
+  had. Without the line on screen nothing is ever cleared. Adopting is not creating:
+  `tms context adopt` into an archived context still brings it back, as it was.
 
 `enter` on a context key goes on to the title,
 in a prompt that shows the whole path of the new context, as in `title for Atreides / Arrakis / Sietch
