@@ -75,12 +75,17 @@ describe("cursorIndex", () => {
 
 describe("destinationTitle", () => {
   test("names the session between a space on each side", () => {
-    expect(destinationTitle("impl-quotas", 40)).toBe(" move impl-quotas to ");
+    expect(destinationTitle("impl-quotas", 1, 40)).toBe(" move impl-quotas to ");
   });
 
   test("short of columns, the name is cut and the words around it are kept", () => {
-    expect(destinationTitle("impl-quotas", 17)).toBe(" move impl-quo… to ");
-    expect(destinationTitle("impl-quotas", 19)).toBe(" move impl-quotas to ");
+    expect(destinationTitle("impl-quotas", 1, 17)).toBe(" move impl-quo… to ");
+    expect(destinationTitle("impl-quotas", 1, 19)).toBe(" move impl-quotas to ");
+  });
+
+  test("for more than one session, counts them and names none", () => {
+    expect(destinationTitle("impl-quotas", 2, 40)).toBe(" move 2 sessions to ");
+    expect(destinationTitle("impl-quotas", 3, 40)).toBe(" move 3 sessions to ");
   });
 });
 

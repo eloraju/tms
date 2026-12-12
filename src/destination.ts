@@ -88,10 +88,12 @@ export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, c
 }
 
 /**
- * The title of the pane during the step, " move impl-quotas to ": it names what is moved, since no row
- * does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
+ * The title of the pane during the step: it says what is moved, since no row does. For one session it
+ * names it, " move impl-quotas to ", and for more it counts them, " move 3 sessions to ". Short of
+ * `columns` for its text, the name is cut at its end and the words around it are kept.
  */
-export function destinationTitle(shown: string, columns: number): string {
+export function destinationTitle(shown: string, count: number, columns: number): string {
   const [before, after] = ["move ", " to"];
-  return ` ${before}${cut(shown, columns - before.length - after.length)}${after} `;
+  const what = count > 1 ? `${count} sessions` : cut(shown, columns - before.length - after.length);
+  return ` ${before}${what}${after} `;
 }

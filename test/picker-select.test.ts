@@ -352,3 +352,215 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     }
   }, 30_000);
 });
+
+describe.skipIf(!hasTmux)("m moves the selected sessions", () => {
+  const server = startServer("tms-picker-select-move");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis"],
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["caladan-docs", "Atreides"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+  /** Every row at everything after `reset`, with every heading unfolded and nothing selected. */
+  const ALL = ["▾ Atreides", "caladan-docs", "▾ Arrakis", "harvest-ops", "impl-quotas", "▾ Harkonnen", "feyd", "scratch (current)"];
+  /** The rows of the destination step on this server, as `shown` gives them, with the cursor on `index`. */
+  const step = (index: number) =>
+    ["   no context", " ▾ Atreides", "   ▾ Arrakis", " ▾ Harkonnen"].map((row, i) => (i === index ? `▌${row.slice(1)}` : row));
+  /** What `tms context list` prints after `reset`. */
+  const START = ["Atreides", "  - caladan-docs", "  Arrakis", "    - harvest-ops", "    - impl-quotas", "Harkonnen", "  - feyd", ""].join("\n");
+  const listed = async () => (await tms("context", "list")).stdout;
+
+  const inStore = <T>(use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  /** Every session alive and where `members` says, with "scratch" in no context. */
+  const reset = async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) {
+      if (server.run("has-session", "-t", `=${name}`).exitCode !== 0) server.tmux("new-session", "-d", "-s", name, "cat");
+    }
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    expect((await tms("context", "release", "--session", "scratch")).exitCode).toBe(0);
+    expect(await listed()).toBe(START);
+  };
+  /** The picker, from "scratch", with the contexts view at everything and every heading unfolded. */
+  const open = async () => {
+    inStore((db) => remember(db, { scope: [] }));
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === "▸ Atreides (3)", 5000)).toBe(true);
+    await unfoldAll(p);
+    expect(labels(p)).toEqual(ALL);
+    return p;
+  };
+  /** Moves the cursor down to the row `label`, given without the mark, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Presses space on the row `label`, and waits for the title to say `count`. */
+  const space = async (p: Picker, label: string, count: string) => {
+    await goTo(p, label);
+    p.press("Space");
+    expect(await until(() => title(p) === count)).toBe(true);
+  };
+
+  beforeAll(reset);
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: I select three sessions and move them in one go", async () => {
+    await reset();
+    const p = await open();
+    const idle = footer(p);
+    // From three places: "Atreides", "Atreides / Arrakis" and no context.
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "caladan-docs", "2 selected");
+    await space(p, "scratch (current)", "3 selected");
+    expect(marked(p)).toEqual(["caladan-docs", "impl-quotas", "scratch (current)"]);
+
+    p.press("m");
+    expect(await until(() => title(p) === "move 3 sessions to")).toBe(true);
+    // The cursor starts on where the last selected is: "scratch" is in no context.
+    expect(shown(p)).toEqual(step(0));
+    p.press("G");
+    expect(await until(() => shown(p)[3]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+
+    // All three under "Harkonnen", the cursor on the last one selected, and nothing selected.
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await cursorOn(p, "scratch (current)")).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(p.screen()).not.toContain("selected");
+    expect(footer(p)).toBe(idle);
+    expect(await listed()).toBe(
+      ["Atreides", "  Arrakis", "    - harvest-ops", "Harkonnen", "  - caladan-docs", "  - feyd", "  - impl-quotas", "  - scratch", ""].join("\n"),
+    );
+    expect(labels(p)).toEqual(["▾ Atreides", "▾ Arrakis", "harvest-ops", "▾ Harkonnen", "caladan-docs", "feyd", "impl-quotas", "scratch (current)"]);
+  }, 30_000);
+
+  test("Scenario: The step is about the selection, not the row under the cursor", async () => {
+    await reset();
+    const p = await open();
+    await space(p, "scratch (current)", "1 selected");
+    await space(p, "impl-quotas", "2 selected");
+    await goTo(p, "▾ Harkonnen");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move 2 sessions to")).toBe(true);
+    // On the context "impl-quotas" is a member of.
+    expect(shown(p)).toEqual(step(2));
+  }, 30_000);
+
+  test("Scenario: A selection of one names the session", async () => {
+    await reset();
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await goTo(p, "feyd");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move impl-quotas to")).toBe(true);
+    expect(shown(p)).toEqual(step(2));
+  }, 30_000);
+
+  test("Scenario: The selection wins over the cursor", async () => {
+    await reset();
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await goTo(p, "▾ Harkonnen");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move impl-quotas to")).toBe(true);
+    p.press("g", "g");
+    expect(await until(() => shown(p)[0]!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+
+    // "impl-quotas" is released, and "Harkonnen" is where it was, with its member.
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await cursorOn(p, "impl-quotas")).toBe(true);
+    expect(marked(p)).toEqual([]);
+    expect(await listed()).toBe(["Atreides", "  - caladan-docs", "  Arrakis", "    - harvest-ops", "Harkonnen", "  - feyd", ""].join("\n"));
+    expect(labels(p)).toEqual(["▾ Atreides", "caladan-docs", "▾ Arrakis", "harvest-ops", "▾ Harkonnen", "feyd", "impl-quotas", "scratch (current)"]);
+  }, 30_000);
+
+  test("Scenario: Esc in the destination step keeps the selection", async () => {
+    await reset();
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "feyd", "2 selected");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move 2 sessions to")).toBe(true);
+    p.press("Escape");
+    expect(await until(() => title(p) === "2 selected")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Atreides", "caladan-docs", "▾ Arrakis", "harvest-ops", "● impl-quotas", "▾ Harkonnen", "● feyd", "scratch (current)"]);
+    expect(await listed()).toBe(START);
+  }, 30_000);
+
+  test("Scenario: A selected session that has ended is left out of the move", async () => {
+    await reset();
+    const p = await open();
+    const idle = footer(p);
+    await space(p, "scratch (current)", "1 selected");
+    await space(p, "caladan-docs", "2 selected");
+
+    server.tmux("kill-session", "-t", "=caladan-docs");
+    p.press("m");
+    // The picker reads the sessions only when something makes it: it does not know yet.
+    expect(await until(() => title(p) === "move 2 sessions to")).toBe(true);
+    p.press("G");
+    expect(await until(() => shown(p).at(-1)!.startsWith("▌"))).toBe(true);
+    p.press("Enter");
+
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await cursorOn(p, "scratch (current)")).toBe(true);
+    expect(footer(p)).toBe(idle);
+    expect(p.screen()).not.toContain("selected");
+    expect(await listed()).toBe(["Atreides", "  Arrakis", "    - harvest-ops", "    - impl-quotas", "Harkonnen", "  - feyd", "  - scratch", ""].join("\n"));
+  }, 30_000);
+
+  test("Scenario: A move that fails keeps the selection", async () => {
+    await reset();
+    const p = await open();
+    await space(p, "impl-quotas", "1 selected");
+    await space(p, "caladan-docs", "2 selected");
+    p.press("m");
+    expect(await until(() => title(p) === "move 2 sessions to")).toBe(true);
+    p.press("G");
+    expect(await until(() => shown(p)[3]!.startsWith("▌"))).toBe(true);
+
+    // A store at a schema newer than tms knows: the move is refused, and the picker's reload shows the
+    // sessions with no contexts.
+    const version = inStore((db) => (db.query("PRAGMA user_version").get() as { user_version: number }).user_version);
+    inStore((db) => db.run(`PRAGMA user_version = ${version + 1}`));
+    try {
+      p.press("Enter");
+      expect(await until(() => footer(p).includes("tms is older than its store"))).toBe(true);
+      // The contexts view, with both rows still marked.
+      expect(title(p)).toBe("2 selected");
+      expect(marked(p).sort()).toEqual(["caladan-docs", "impl-quotas"]);
+    } finally {
+      // `openStore` refuses a newer store, so the version is set back on a bare connection.
+      const { Database } = await import("bun:sqlite");
+      const { storePath } = await import("../src/store");
+      const db = new Database(storePath({ XDG_STATE_HOME: tms.stateHome }));
+      try {
+        db.run(`PRAGMA user_version = ${version}`);
+      } finally {
+        db.close();
+      }
+    }
+    expect(await listed()).toBe(START);
+  }, 30_000);
+});
