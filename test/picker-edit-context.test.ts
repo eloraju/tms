@@ -621,7 +621,8 @@ describe.skipIf(!hasTmux)("an edited heading is on screen after the edit", () =>
     expect(heading(p, "Atreides")).toStartWith("▾ ");
     expect(await list()).toContain("  Dune\n");
 
-    // A title, with a query in place that the new title no longer matches.
+    // A title, with a query in place. The query still matches the heading by its context key, so the
+    // step checks that a completed edit clears it, not that it would have hidden the heading.
     await query(p, "dune");
     await goTo(p, heading(p, "Dune"));
     p.press("r", "t");
