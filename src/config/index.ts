@@ -195,9 +195,15 @@ function withDefaults(raw: object): Config {
 
 const STATE_DEFAULTS = schema.properties.agent.properties.states.properties;
 
-/** What the schema's defaults can't do: expand `~`, and fill partly given state styles. */
+/**
+ * What the schema's defaults can't do: expand `~`, fill partly given state styles, and give a key
+ * written `space` the form `keyName` gives the space key, which every comparison of a binding sees.
+ */
 function finish(config: Config): Config {
   config.newSession.directory = expandHome(config.newSession.directory);
+  for (const action of Object.keys(config.keys) as Action[]) {
+    config.keys[action] = config.keys[action].map((key) => (key === "space" ? " " : key));
+  }
   for (const state of ["waiting", "done", "running", "idle"] as const) {
     config.agent.states[state] = { ...STATE_DEFAULTS[state].default, ...config.agent.states[state] };
   }

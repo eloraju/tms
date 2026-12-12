@@ -52,6 +52,14 @@ describe("parseConfig", () => {
     expect(config.theme.dim).toBe("#737aa2");
   });
 
+  test('a binding written "space" becomes the space keyName gives, beside the other keys of its action', () => {
+    const { config, warning } = parse({ keys: { kill: ["x", "space"], rename: ["space", " "], top: ["gg"] } });
+    expect(warning).toBeNull();
+    expect(config.keys.kill).toEqual(["x", " "]);
+    expect(config.keys.rename).toEqual([" ", " "]);
+    expect(config.keys.top).toEqual(["gg"]);
+  });
+
   test("keys merge per action: the rest keep their defaults", () => {
     const { config } = parse({ keys: { kill: ["d"] } });
     expect(config.keys.kill).toEqual(["d"]);
@@ -375,6 +383,11 @@ describe("helpSections", () => {
     const session = find({ keys: { kill: ["d", "delete"], rename: [] } }, "session")!;
     expect(session.entries.map((e) => e.label)).not.toContain("rename a session, or a context from its heading");
     expect(session.entries.find((e) => e.label === "kill session")!.keys).toEqual(["d", "delete"]);
+  });
+
+  test('Scenario: The key overview shows the key as "space"', () => {
+    const session = find({ keys: { kill: ["space"] } }, "session")!;
+    expect(session.entries.find((e) => e.label === "kill session")!.keys).toEqual(["space"]);
   });
 
   test("Scenario: The key overview says where sorting applies", () => {
