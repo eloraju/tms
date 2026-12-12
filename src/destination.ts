@@ -2,7 +2,7 @@
  * The rows of the destination step: where what is moved can go. Pure: no React and no tmux.
  */
 import { cut } from "./heading";
-import { groupIds, keepMatched, matchedNodes, matchesText, type GroupNode, type TreeNode } from "./tree";
+import { groupId, groupIds, keepMatched, matchedNodes, matchesText, scopeNode, type GroupNode, type TreeNode } from "./tree";
 
 /** The first row, which stands for the empty path: "no context" for sessions, "top level" for a context. */
 export const NO_CONTEXT_ID = "destination:none";
@@ -120,4 +120,31 @@ export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, c
 export function destinationTitle(shown: string, columns: number): string {
   const [before, after] = ["move ", " to"];
   return ` ${before}${cut(shown, columns - before.length - after.length)}${after} `;
+}
+
+/** What a moved context would meet in a destination: see `meets`. */
+export type Meeting = "free" | "shown" | "archived";
+
+/**
+ * What the context at `moved` would meet under `destination`:
+ * "free" when no context with its context key is there, or only the moved context itself;
+ * "shown" when one is there that has a heading in `whole`;
+ * "archived" when one is there only in `contexts`.
+ *
+ * `whole` is the tree before the moved context is taken out; `contexts` holds every context of the
+ * store, archived ones too, by its path joined with "/". The picker's answer is as old as its last
+ * reload: the store decides again when the move is made.
+ */
+export function meets(
+  whole: GroupNode,
+  contexts: ReadonlySet<string>,
+  moved: readonly string[],
+  destination: readonly string[],
+): Meeting {
+  const key = moved[moved.length - 1];
+  if (key === undefined) return "free";
+  const target = [...destination, key];
+  if (target.length === moved.length && target.every((k, i) => k === moved[i])) return "free";
+  if (scopeNode(whole, target).id === groupId(target)) return "shown";
+  return contexts.has(target.join("/")) ? "archived" : "free";
 }

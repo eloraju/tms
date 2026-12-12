@@ -4,6 +4,7 @@ import {
   destinationRows,
   destinationTitle,
   filterDestinations,
+  meets,
   NO_CONTEXT_ID,
   startRow,
   withoutContext,
@@ -217,5 +218,43 @@ describe("withoutContext", () => {
     expect(names(destinationRows(withoutContext(dune, ["Corrino"]), "top level"))).toEqual(
       names(destinationRows(dune, "top level")),
     );
+  });
+});
+
+describe("Scenario: What is in the way is told apart", () => {
+  // Sessions in "Atreides / Arrakis", "Fremen / Arrakis" and "Harkonnen"; the store also holds an
+  // archived "Harkonnen / Arrakis" and an archived top-level "Arrakis".
+  const tree = buildTree([
+    member("impl-quotas", ["Atreides", "Arrakis"]),
+    member("stilgar", ["Fremen", "Arrakis"]),
+    member("feyd", ["Harkonnen"]),
+  ]);
+  const contexts = new Set([
+    "Atreides",
+    "Atreides/Arrakis",
+    "Fremen",
+    "Fremen/Arrakis",
+    "Harkonnen",
+    "Harkonnen/Arrakis",
+    "Arrakis",
+  ]);
+  const moved = ["Atreides", "Arrakis"];
+
+  test('it is "shown" for "Fremen"', () => {
+    expect(meets(tree, contexts, moved, ["Fremen"])).toBe("shown");
+  });
+
+  test('it is "archived" for "Harkonnen" and for the top level', () => {
+    expect(meets(tree, contexts, moved, ["Harkonnen"])).toBe("archived");
+    expect(meets(tree, contexts, moved, [])).toBe("archived");
+  });
+
+  test('it is "free" for "Atreides", where the context is now', () => {
+    expect(meets(tree, contexts, moved, ["Atreides"])).toBe("free");
+  });
+
+  test('it is "free" where no context has its context key, shown or archived', () => {
+    expect(meets(tree, contexts, moved, ["Fremen", "Arrakis"])).toBe("free");
+    expect(meets(tree, new Set(), moved, ["Harkonnen"])).toBe("free");
   });
 });
