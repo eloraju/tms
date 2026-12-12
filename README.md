@@ -291,11 +291,27 @@ Arrakis`. `enter` changes the context key, as `tms context rename` does, with th
 dropped. Everything inside the context stays as it is: its sessions, the contexts inside it, its
 title and its context history, and the headings under it are as unfolded as they were. When the
 scope is the renamed context or one inside it, it follows the rename, on screen and in what the
-picker remembers. An empty text does nothing. A text that cannot be one context key, such as
-`A / B`, and a context key that a context beside it already has, as in `"Atreides / Caladan"
-already exists`, keep the prompt open with a line that says why. Confirming the context key the
-context has changes nothing, and `esc` and `^c` leave the prompt with nothing changed. Text can be
-pasted into the prompt.
+picker remembers. An empty text does nothing. Confirming the context key the context has changes
+nothing, and `esc` and `^c` leave the prompt with nothing changed. Text can be pasted into the
+prompt.
+
+While you type, a line beside the prompt says what is wrong with the context key, from the first
+key, before `enter`:
+
+- A text that cannot be one context key, such as `A / B`, has a line that says why, and `enter`
+  does nothing under it.
+- A context key that a context beside it already has, as in `"Atreides / Caladan" already exists`,
+  and `enter` does nothing under it. Context keys are compared exactly, so `caladan` is not taken
+  by `Caladan`.
+- A context key that an archived context beside it has: `replaces an archived context`. `enter`
+  under this line clears the archived context, with the contexts inside it and its context history,
+  and renames, as `tms context rename --replace-archived` does. Without the line on screen nothing
+  is ever cleared.
+
+What the picker knows is as old as its last read. When the store finds the context key taken all
+the same, because something outside the picker changed it, the view is read again and the prompt
+stays open: with `"Atreides / Giedi" already exists` for a context that is shown now, and with
+`replaces an archived context` for one that is archived now, to be confirmed with another `enter`.
 
 After the change the picker is back in the contexts view with the cursor on the heading, wherever
 its new text sorts it. A new title leaves the scope and the folds as they were. When the context is

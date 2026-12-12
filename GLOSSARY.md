@@ -64,7 +64,7 @@ A **Context** with no **Members**, in itself or in any **Context** inside it. It
 _Avoid_: dormant, closed, parked
 
 **Clear**:
-To remove an **Archived** **Context** from the **Store**, with the **Contexts** inside it and their **Context history**. It happens only on request, never on its own. Replacing an **Archived** **Context** that has the **Context key** another **Context** is given is such a request, asked for with `--replace-archived` on the command line.
+To remove an **Archived** **Context** from the **Store**, with the **Contexts** inside it and their **Context history**. It happens only on request, never on its own. Replacing an **Archived** **Context** that has the **Context key** another **Context** is given is such a request, asked for with `--replace-archived` on the command line, and in the picker by confirming under the line that says it replaces an archived **Context**.
 _Avoid_: delete, purge, prune, forget
 
 **Unused**:
