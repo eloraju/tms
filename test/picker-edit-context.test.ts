@@ -377,8 +377,7 @@ describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading"
     p.press("Enter");
     expect(await until(() => !footer(p).startsWith(" context key"))).toBe(true);
 
-    // The query is left as it is here; once it is gone, the view is the renamed context.
-    p.press("Escape");
+    // The query is cleared, and the view is the renamed context.
     expect(await until(() => title(p) === "Atreides / Dune")).toBe(true);
     expect(await until(() => labels(p).includes("impl-quotas"))).toBe(true);
     expect(await until(() => rememberedScope().join(" / ") === "Atreides / Dune")).toBe(true);
@@ -536,5 +535,146 @@ describe.skipIf(!hasTmux)("the context key prompt says when the context key is t
     p.press("Enter");
     expect(await cursorOn(p, "▾ Ix")).toBe(true);
     expect((await tms("context", "list")).stdout).not.toContain("Arrakis");
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("an edited heading is on screen after the edit", () => {
+  const server = startServer("tms-picker-heading-after-edit");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", ARRAKIS],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+
+  const inStore = <T>(use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  const rememberedScope = () => inStore((db) => readRemembered(db).scope);
+  /** The title of the session pane, from its top border; empty when it has none. */
+  const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  const list = async () => (await tms("context", "list")).stdout;
+  const type = (p: Picker, text: string) => {
+    for (const key of text) p.press(key === " " ? "Space" : key);
+  };
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Types `text` as the query and leaves the input, so the query stays in place. */
+  const query = async (p: Picker, text: string) => {
+    p.press("/");
+    type(p, text);
+    p.press("Escape");
+    expect(await p.shows(`/${text} · esc clears`)).toBe(true);
+  };
+  /** Whether the cursor is on the heading whose text starts with `starts`, folded or not. */
+  const cursorOnHeading = (p: Picker, starts: string) =>
+    until(() => cursorRow(p).startsWith(`▸ ${starts}`) || cursorRow(p).startsWith(`▾ ${starts}`));
+  const noQuery = (p: Picker) => until(() => footer(p).includes("r rename") && !footer(p).includes("esc clears"));
+
+  /** Every context back under its own context key, with no title. */
+  const reset = async () => {
+    if (/^  Dune\b/m.test(await list())) expect((await tms("context", "rename", "Atreides / Dune", "Arrakis")).exitCode).toBe(0);
+    for (const path of [ARRAKIS, "Harkonnen"]) expect((await tms("context", "title", path, "")).exitCode).toBe(0);
+  };
+  /** The picker, from "scratch" in no context, in the contexts view at `scope`, every heading folded. */
+  const open = async (scope: string[]) => {
+    inStore((db) => remember(db, { scope }));
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => title(p) === scope.join(" / "), 5000)).toBe(true);
+    return p;
+  };
+
+  beforeAll(async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: A query that would hide the renamed heading is cleared", async () => {
+    await reset();
+    const p = await open([]);
+    expect(heading(p, "Atreides")).toStartWith("▸ ");
+    await query(p, "arr");
+    await goTo(p, heading(p, "Arrakis"));
+
+    p.press("r", "k", "C-u");
+    type(p, "Dune");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Dune "))).toBe(true);
+    p.press("Enter");
+    expect(await noQuery(p)).toBe(true);
+    expect(await cursorOnHeading(p, "Dune")).toBe(true);
+    expect(heading(p, "Atreides")).toStartWith("▾ ");
+    expect(await list()).toContain("  Dune\n");
+
+    // A title, with a query in place that the new title no longer matches.
+    await query(p, "dune");
+    await goTo(p, heading(p, "Dune"));
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Dune → "))).toBe(true);
+    type(p, "Spice quotas");
+    p.press("Enter");
+    expect(await noQuery(p)).toBe(true);
+    expect(await cursorOnHeading(p, "Spice quotas · Dune")).toBe(true);
+    expect(await list()).toContain("  Dune — Spice quotas\n");
+  }, 30_000);
+
+  test("Scenario: An edit outside the scope resets it, and an edit of the scope's own context does not", async () => {
+    await reset();
+    const p = await open(["Atreides", "Arrakis"]);
+    // Nothing inside the scope matches, so the matches come from all contexts.
+    await query(p, "Harkonnen");
+    await goTo(p, heading(p, "Harkonnen"));
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Harkonnen → "))).toBe(true);
+    type(p, "Giedi plans");
+    p.press("Enter");
+    expect(await noQuery(p)).toBe(true);
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await cursorOnHeading(p, "Giedi plans · Harkonnen")).toBe(true);
+    expect(await until(() => rememberedScope().length === 0)).toBe(true);
+
+    const q = await open(["Atreides", "Arrakis"]);
+    await query(q, "Arrakis");
+    await goTo(q, heading(q, "Arrakis"));
+    q.press("r", "k", "C-u");
+    type(q, "Dune");
+    expect(await until(() => footer(q).startsWith(" context key of Atreides / Arrakis → Dune "))).toBe(true);
+    q.press("Enter");
+    expect(await noQuery(q)).toBe(true);
+    expect(await until(() => title(q) === "Atreides / Dune")).toBe(true);
+    expect(await until(() => shown(q)[0]?.startsWith("▌") ?? false)).toBe(true);
+    expect(cursorRow(q)).toBe("impl-quotas");
+    expect(await until(() => rememberedScope().join(" / ") === "Atreides / Dune")).toBe(true);
+  }, 30_000);
+
+  test("Scenario: A cancelled edit leaves the query", async () => {
+    await reset();
+    const p = await open([]);
+    await query(p, "arr");
+    await goTo(p, heading(p, "Arrakis"));
+    const rows = shown(p);
+    const navigation = footer(p);
+
+    p.press("r");
+    expect(await until(() => footer(p) === CHOICE)).toBe(true);
+    p.press("Escape");
+    expect(await until(() => footer(p) === navigation)).toBe(true);
+    expect(footer(p)).toContain("/arr · esc clears");
+    expect(shown(p)).toEqual(rows);
   }, 30_000);
 });
