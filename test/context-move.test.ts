@@ -520,7 +520,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       expect(await tms("context", "move", "Spice quotas", "--under", "Atreides")).toEqual({
         exitCode: 1,
         stdout: "",
-        stderr: 'tms: "Atreides / Spice quotas" already exists\n',
+        stderr: 'tms: "Atreides / Spice quotas" already exists, archived; --replace-archived clears it\n',
       });
       expect(await listed()).toBe(before);
     });
@@ -609,6 +609,142 @@ describe.skipIf(!hasTmux)("tms context move", () => {
     });
   });
 
+  describe("--replace-archived", () => {
+    const ok = async (ran: Promise<{ exitCode: number; stderr: string }>) => {
+      const { exitCode, stderr } = await ran;
+      expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+    };
+    const payload = (agentId: string) =>
+      JSON.stringify({ v: 1, mod: "0.1.0", session_id: agentId, config_dir: "/home/paul/.claude", cwd: "/home/paul/sietch" });
+    /** A `tms` from inside `name`, sharing the state and config of `admin`. */
+    const from = (name: string, admin: Cli) =>
+      cli(server, { session: name, env: { XDG_STATE_HOME: admin.stateHome, TMS_CONFIG_PATH: admin.configPath } });
+    const FREMEN_REFUSED = {
+      exitCode: 1,
+      stdout: "",
+      stderr: 'tms: "Fremen / Arrakis" already exists, archived; --replace-archived clears it\n',
+    };
+
+    let tms: Cli;
+    let before: { list: string; history: string };
+    /**
+     * "Atreides / Arrakis" with a title, a member and context history. "Fremen" holds an archived
+     * "Arrakis", with an archived "Sietch" inside it and context history in both. "Harkonnen" holds
+     * an "Arrakis" with a live member.
+     */
+    beforeAll(async () => {
+      server.tmux("new-session", "-d", "-s", "impl-sietch");
+      tms = cli(server);
+      await ok(tms("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      await ok(tms("context", "title", "Atreides / Arrakis", "Spice quotas"));
+      await ok(from("impl-quotas", tms).withStdin(payload(AGENT_A), "agent", "start"));
+      await ok(tms("context", "adopt", "Fremen / Arrakis", "--session", "review-quotas"));
+      await ok(tms("context", "adopt", "Fremen / Arrakis / Sietch", "--session", "impl-sietch"));
+      await ok(from("review-quotas", tms).withStdin(payload(AGENT_B), "agent", "start"));
+      await ok(from("impl-sietch", tms).withStdin(payload(AGENT_C), "agent", "start"));
+      await ok(tms("context", "release", "--session", "review-quotas"));
+      await ok(tms("context", "release", "--session", "impl-sietch"));
+      await ok(tms("context", "adopt", "Harkonnen / Arrakis", "--session", "impl-harvesters"));
+      before = {
+        list: (await tms("context", "list")).stdout,
+        history: (await tms("context", "history", "Atreides / Arrakis")).stdout,
+      };
+    });
+    afterAll(() => {
+      server.tmux("kill-session", "-t", "=impl-sietch");
+    });
+
+    test('"Fremen" holds an archived "Arrakis" with context history, and "Harkonnen" an "Arrakis" with a live member', async () => {
+      expect(before.list).toBe(
+        [
+          "Atreides",
+          "  Arrakis — Spice quotas",
+          "    - impl-quotas",
+          "Fremen (archived)",
+          "  Arrakis (archived)",
+          "    Sietch (archived)",
+          "Harkonnen",
+          "  Arrakis",
+          "    - impl-harvesters",
+          "",
+        ].join("\n"),
+      );
+      expect(before.history).toContain(AGENT_A);
+      const archived = (await tms("context", "history", "Fremen / Arrakis")).stdout;
+      expect(archived).toContain(AGENT_B);
+      expect(archived).toContain(AGENT_C);
+    });
+
+    describe("Scenario: The command names the flag only for an archived context in the way", () => {
+      test('under "Fremen" without the flag it exits 1 and names --replace-archived', async () => {
+        expect(await tms("context", "move", "Atreides / Arrakis", "--under", "Fremen")).toEqual(FREMEN_REFUSED);
+        expect((await tms("context", "list")).stdout).toBe(before.list);
+      });
+
+      test('under "Harkonnen" it exits 1 without naming the flag, with --replace-archived too', async () => {
+        const taken = { exitCode: 1, stdout: "", stderr: 'tms: "Harkonnen / Arrakis" already exists\n' };
+        expect(await tms("context", "move", "Atreides / Arrakis", "--under", "Harkonnen", "--replace-archived")).toEqual(taken);
+        expect(await tms("context", "move", "Atreides / Arrakis", "--under", "Harkonnen")).toEqual(taken);
+        expect((await tms("context", "list")).stdout).toBe(before.list);
+      });
+    });
+
+    describe("Scenario: The command line replaces an archived context only when asked", () => {
+      test("without the flag it is refused, and the archived context keeps its context history", async () => {
+        expect(await tms("context", "move", "Atreides / Arrakis", "--under", "Fremen")).toEqual(FREMEN_REFUSED);
+        expect((await tms("context", "list")).stdout).toBe(before.list);
+        expect((await tms("context", "history", "Fremen / Arrakis")).stdout).toContain(AGENT_B);
+      });
+
+      test("with --replace-archived the context is moved and the archived one is cleared", async () => {
+        expect(await tms("context", "move", "Atreides / Arrakis", "--under", "Fremen", "--replace-archived")).toEqual({
+          exitCode: 0,
+          stdout: "",
+          stderr: "",
+        });
+        expect((await tms("context", "list")).stdout).toBe(
+          [
+            "Atreides (archived)",
+            "Fremen",
+            "  Arrakis — Spice quotas",
+            "    - impl-quotas",
+            "Harkonnen",
+            "  Arrakis",
+            "    - impl-harvesters",
+            "",
+          ].join("\n"),
+        );
+        // The history of the moved context under its new path, and nothing of the cleared one.
+        const after = await tms("context", "history", "Fremen / Arrakis");
+        expect(after.exitCode).toBe(0);
+        expect(after.stdout).toBe(before.history.replaceAll("Atreides / Arrakis", "Fremen / Arrakis"));
+        expect(after.stdout).not.toContain(AGENT_B);
+        expect(after.stdout).not.toContain(AGENT_C);
+        expect(await tms("context", "history", "Fremen / Arrakis / Sietch")).toEqual({
+          exitCode: 1,
+          stdout: "",
+          stderr: 'tms: no context "Fremen / Arrakis / Sietch"\n',
+        });
+        expect(await tms("context", "history", "Atreides / Arrakis")).toEqual({
+          exitCode: 1,
+          stdout: "",
+          stderr: 'tms: no context "Atreides / Arrakis"\n',
+        });
+      });
+    });
+
+    test("the flag may stand anywhere after move, and with nothing in the way the move is a plain move", async () => {
+      const fresh = cli(server);
+      await ok(fresh("context", "adopt", "Atreides / Arrakis", "--session", "impl-quotas"));
+      expect(await fresh("context", "move", "--replace-archived", "Atreides / Arrakis", "--top", "--replace-archived")).toEqual({
+        exitCode: 0,
+        stdout: "",
+        stderr: "",
+      });
+      expect((await fresh("context", "list")).stdout).toBe(["Arrakis", "  - impl-quotas", "Atreides (archived)", ""].join("\n"));
+    });
+  });
+
   describe("usage", () => {
     test("move without exactly one of --under and --top, or with anything else, prints the usage and exits 2", async () => {
       const tms = cli(server);
@@ -625,13 +761,16 @@ describe.skipIf(!hasTmux)("tms context move", () => {
         ["Atreides", "--under", "--top"],
         ["Atreides", "--under", "--json"],
         ["Atreides", "--under", "--session"],
+        ["Atreides", "--under", "--replace-archived"],
+        ["Atreides", "--replace-archived"],
+        ["Atreides", "--top", "--replace-archived=yes"],
         ["Atreides", "--under", "--under"],
         ["Atreides", "--under", "Caladan", "--under", "Arrakis"],
         ["Atreides", "--under=Caladan", "--under", "Arrakis"],
       ]) {
         const ran = await tms("context", "move", ...args);
         expect({ args, exitCode: ran.exitCode }).toEqual({ args, exitCode: 2 });
-        expect(ran.stderr).toContain('tms context move "<path>" (--under "<path>" | --top)');
+        expect(ran.stderr).toContain('tms context move "<path>" (--under "<path>" | --top) [--replace-archived]');
       }
       expect(existsSync(storeOf(tms.stateHome))).toBe(false);
     });
@@ -643,7 +782,7 @@ describe.skipIf(!hasTmux)("tms context move", () => {
       expect((await tms("context", "list")).stdout).toBe("Atreides — --top\n  - impl-quotas\n");
     });
 
-    test("the other context commands take no extra --under or --top", async () => {
+    test("the other context commands take no extra --under, --top or --replace-archived", async () => {
       const tms = cli(server);
       for (const args of [
         ["adopt", "Atreides", "--session", "impl-quotas", "--top"],
@@ -651,6 +790,9 @@ describe.skipIf(!hasTmux)("tms context move", () => {
         ["title", "Atreides", "Text", "--top"],
         ["release", "--session", "impl-quotas", "--top"],
         ["list", "--under", "Caladan"],
+        ["adopt", "Atreides", "--session", "impl-quotas", "--replace-archived"],
+        ["release", "--session", "impl-quotas", "--replace-archived"],
+        ["list", "--replace-archived"],
       ]) {
         const ran = await tms("context", ...args);
         expect({ args, exitCode: ran.exitCode }).toEqual({ args, exitCode: 2 });
