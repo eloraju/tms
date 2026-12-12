@@ -35,7 +35,7 @@ See `PLAN.md` for the original behaviour spec.
 | `x` | kill the session (`y` confirms a kill) |
 | `space` | in the contexts view, select the session under the cursor, or take it out of the selection |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
-| `esc` | clear the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
+| `esc` | clear the selection first, then the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
 (`keys.togglePreview`) shows the preview beside the rows, in either view, and hides it again;
@@ -242,6 +242,11 @@ The selection stays while you look for the next session: through a change of que
 unfolding, and narrowing, widening and resetting the scope. A selected session that is renamed
 stays selected, and one that ends drops out of the selection and the count. The selection is kept
 only while the picker is open, and is not among what the picker remembers.
+
+The selection ends when you switch to the sessions view, and when the picker closes. `esc` clears
+it first: with sessions selected, `esc` leaves nothing selected and the picker open, and only the
+next `esc` clears the query or closes the picker. `esc` in the search input still only closes the
+input, and keeps the query and the selection; `q` and `^c` close the picker whatever is selected.
 
 `space` does nothing on a heading, since a context is never selected, nor in the sessions view. In
 the search input it is typed into the query like any other character; with a query left in place,
