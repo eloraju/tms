@@ -105,6 +105,15 @@ async function moveInStore(config: Config, session: tmux.SessionRef, destination
   else await releaseSession(session);
 }
 
+/**
+ * Sets or removes a context's title as `tms context title` does. Loaded when first called, so a picker
+ * that edits nothing never loads the store for it.
+ */
+async function retitleInStore(path: readonly string[], title: string | null): Promise<void> {
+  const { retitleContext } = await import("./context-edit");
+  await retitleContext(path, title);
+}
+
 /** Where the picker's data comes from; a test gives its own. */
 export interface Sources {
   snapshot: typeof tmux.snapshot;
@@ -161,6 +170,7 @@ export async function runTui() {
         reload={() => load(config)}
         remember={writes.write}
         move={(session, destination) => moveInStore(config, session, destination)}
+        edit={{ title: retitleInStore }}
         onExit={resolve}
       />,
     );

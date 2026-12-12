@@ -13,6 +13,7 @@ import {
   type ViewName,
 } from "./config";
 import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
+import { parseTitle } from "./contexts";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -67,6 +68,11 @@ interface Props {
   remember: (patch: Partial<Remembered>) => Promise<void>;
   /** Moves a session into the context at `destination`, or out of its context for the empty path. Throws with a message to show. */
   move: (session: tmux.SessionRef, destination: readonly string[]) => Promise<void>;
+  /** The changes the picker makes to a context from its heading. */
+  edit: {
+    /** Sets the title, or removes it for null. Throws with a message to show. */
+    title(path: readonly string[], title: string | null): Promise<void>;
+  };
   onExit: (result: Result) => void;
 }
 
@@ -83,6 +89,13 @@ type Mode =
   | { kind: "rename"; target: string; value: string }
   /** `directory` is fixed when the prompt opens; `busy` while tmux creates the session. */
   | { kind: "newSession"; value: string; directory: string; error: string | null; busy: boolean }
+  /** The choice `rename` opens on a heading: whether the context key or the title of the context at `path` is edited. */
+  | { kind: "editContext"; path: string[] }
+  /**
+   * The prompt for the title of the context at `path`. `current` is the title it has, null for none.
+   * `error` is why the text typed is not a title; `busy` while the store takes the title.
+   */
+  | { kind: "contextTitle"; path: string[]; current: string | null; value: string; error: string | null; busy: boolean }
   /** `then`: tree row to put the cursor on after the kill. */
   | { kind: "confirmKill"; target: string; then?: string }
   /**
@@ -293,7 +306,7 @@ function destinationIndex(
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, edit, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -531,6 +544,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         }
         return update({ mode: { kind: "confirmKill", target: highlighted.name } });
       case "rename":
+        // On a heading, the choice of what to edit of its context; on a session, the session's name.
+        if (s.view === "contexts" && treeRow?.node.kind === "group") {
+          return update({ mode: { kind: "editContext", path: treeRow.node.path } });
+        }
         if (highlighted) update({ mode: { kind: "rename", target: highlighted.name, value: highlighted.name } });
         return;
       case "move": {
@@ -704,6 +721,54 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (value !== null) update({ mode: { ...mode, value } });
   };
 
+  /**
+   * The choice on a heading. "t" opens the prompt for the title, filled in with the one the context has.
+   * The letters are part of the question, not actions under `keys`. Every other key does nothing, so a
+   * slip of the finger costs nothing.
+   */
+  const handleEditContext = (mode: Extract<Mode, { kind: "editContext" }>, key: string) => {
+    if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
+    if (key !== "t") return;
+    const current = uiRef.current.data.titles.get(mode.path.join("/")) ?? null;
+    update({ mode: { kind: "contextTitle", path: mode.path, current, value: current ?? "", error: null, busy: false } });
+  };
+
+  const handleContextTitle = (mode: Extract<Mode, { kind: "contextTitle" }>, key: string) => {
+    if (mode.busy) return;
+    if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
+    if (key === "return") return void saveTitle(mode);
+    const value = editLine(mode.value, key);
+    if (value !== null) update({ mode: { ...mode, value, error: null } });
+  };
+
+  /**
+   * Saves the title typed, while the TUI is up; an empty one removes the title. A text that is not a
+   * title keeps the prompt open with the reason, and the title the context has changes nothing. The
+   * tree's state is left alone: a heading's id is its path, so the cursor stays on it wherever its new
+   * title sorts it. When the store refuses, the reason is in the footer and the view is read again.
+   */
+  const saveTitle = async (mode: Extract<Mode, { kind: "contextTitle" }>) => {
+    const parsed = parseTitle(mode.value);
+    if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
+    if (parsed.title === mode.current) return update({ mode: { kind: "nav" } });
+    update({ mode: { ...mode, busy: true } });
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    let failure: string | null = null;
+    try {
+      await edit.title(mode.path, parsed.title);
+    } catch (e) {
+      failure = said(e);
+    }
+    // Read while the prompt is still busy, so no reload started by a later key can be overtaken by this one.
+    let read: Partial<Ui>;
+    try {
+      read = { data: await reload() };
+    } catch (e) {
+      read = { message: said(e) };
+    }
+    update({ ...read, mode: { kind: "nav" }, ...(failure !== null && { message: failure }) });
+  };
+
   const handleNewSession = (mode: Extract<Mode, { kind: "newSession" }>, key: string) => {
     if (mode.busy) return;
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
@@ -751,6 +816,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return handleRename(mode, key);
       case "newSession":
         return handleNewSession(mode, key);
+      case "editContext":
+        return handleEditContext(mode, key);
+      case "contextTitle":
+        return handleContextTitle(mode, key);
       case "confirmKill":
         return handleConfirmKill(mode, key);
       case "destination":
@@ -764,6 +833,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (mode.kind === "search") typeQuery(query + text);
     else if (mode.kind === "rename") update({ mode: { ...mode, value: mode.value + text } });
     else if (mode.kind === "newSession" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
+    else if (mode.kind === "contextTitle" && !mode.busy) update({ mode: { ...mode, value: mode.value + text, error: null } });
     else if (mode.kind === "destination" && mode.searching && !mode.busy && text) filterStep(mode, mode.query + text);
   });
 
@@ -1347,6 +1417,26 @@ function Footer({
             <span fg={theme.error}>{`   ${mode.error}`}</span>
           ) : (
             <span fg={theme.dim}>{mode.busy ? "   creating…" : "   enter create · esc cancel"}</span>
+          )}
+        </text>
+      );
+    case "editContext":
+      return (
+        <text height={1} wrapMode="none" truncate>
+          <span fg={theme.accent}>{` rename ${mode.path.at(-1)}: (k)ey/(t)itle`}</span>
+          <span fg={theme.dim}>{" · esc cancel"}</span>
+        </text>
+      );
+    case "contextTitle":
+      return (
+        <text height={1} wrapMode="none">
+          <span fg={theme.accent}>{` title of ${mode.path.join(" / ")} → `}</span>
+          {mode.value}
+          <span bg={theme.accent}> </span>
+          {mode.error ? (
+            <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : (
+            <span fg={theme.dim}>{mode.busy ? "   saving…" : "   enter save · esc cancel"}</span>
           )}
         </text>
       );
