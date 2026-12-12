@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
+import { readRemembered, remember } from "../src/store/picker";
 import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
@@ -87,8 +88,8 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
 
     p.press("r");
     expect(await until(() => footer(p) === CHOICE)).toBe(true);
-    // No other key answers the choice, "k" not yet either, and none of them moves the cursor.
-    p.press("x", "k", "j");
+    // No other key answers the choice, and none of them moves the cursor.
+    p.press("x", "j");
     await Bun.sleep(300);
     expect(footer(p)).toBe(CHOICE);
     expect(shown(p)).toEqual(rows);
@@ -233,5 +234,170 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     } finally {
       expect((await tms("context", "rename", "Atreides / Dune", "Arrakis")).exitCode).toBe(0);
     }
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading", () => {
+  const server = startServer("tms-picker-edit-context-key");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", ARRAKIS],
+    ["sietch-ops", `${ARRAKIS} / Sietch`],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+
+  const inStore = <T>(use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  /** The scope the store remembers. */
+  const rememberedScope = () => inStore((db) => readRemembered(db).scope);
+  /** The title of the session pane, from its top border; empty when it has none. */
+  const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
+  const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
+  const list = async () => (await tms("context", "list")).stdout;
+
+  /** "Arrakis" back under its own context key, whatever a test renamed it to. */
+  const reset = async () => {
+    if ((await list()).includes("  Dune\n")) {
+      expect((await tms("context", "rename", "Atreides / Dune", "Arrakis")).exitCode).toBe(0);
+    }
+  };
+  /** The picker, from "scratch" in no context, in the contexts view narrowed to `scope`. */
+  const open = async (scope: string[]) => {
+    inStore((db) => remember(db, { scope }));
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => title(p) === scope.join(" / "), 5000)).toBe(true);
+    return p;
+  };
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  const type = (p: Picker, text: string) => {
+    for (const key of text) p.press(key === " " ? "Space" : key);
+  };
+
+  beforeAll(async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: I change a context key from its heading", async () => {
+    await reset();
+    const p = await open([]);
+    await unfoldAll(p);
+    await goTo(p, "▾ Arrakis");
+    const before = labels(p);
+
+    p.press("r");
+    expect(await until(() => footer(p) === CHOICE)).toBe(true);
+    p.press("k");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Arrakis "))).toBe(true);
+    expect(footer(p)).toContain("enter save · esc cancel");
+    p.press("C-u");
+    type(p, "Dune");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Dune "))).toBe(true);
+    p.press("Enter");
+
+    // Sorted after "Caladan" now, with its session and the context inside it under it, unfolded as before.
+    expect(await cursorOn(p, "▾ Dune")).toBe(true);
+    const after = labels(p);
+    const at = after.indexOf("▾ Dune");
+    expect(after.slice(at, at + 4)).toEqual(before.slice(before.indexOf("▾ Arrakis")).slice(0, 4).map((label) => (label === "▾ Arrakis" ? "▾ Dune" : label)));
+    expect(after.slice(at + 1, at + 4).sort()).toEqual(["impl-quotas", "sietch-ops", "▾ Sietch"]);
+    expect(after.indexOf("▾ Caladan")).toBeLessThan(at);
+    expect(heading(p, "Arrakis")).toBe("");
+    expect(await list()).toContain("Atreides\n  Caladan\n    - caladan-docs\n  Dune\n");
+    expect(await list()).not.toContain("Arrakis");
+  }, 30_000);
+
+  test("Scenario: A text that cannot be the context key keeps the prompt open", async () => {
+    await reset();
+    const before = await list();
+    const p = await open([]);
+    await unfoldAll(p);
+    await goTo(p, "▾ Arrakis");
+    p.press("r", "k");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Arrakis "))).toBe(true);
+
+    // Emptied: enter does nothing, and there is no line.
+    p.press("C-u", "Enter");
+    await Bun.sleep(300);
+    expect(footer(p)).toBe(" context key of Atreides / Arrakis →     enter save · esc cancel");
+
+    type(p, "A / B");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → A / B "))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p).startsWith(' context key of Atreides / Arrakis → A / B    invalid context key "A / B"'))).toBe(true);
+    expect(footer(p)).not.toContain("enter save");
+
+    p.press("C-u");
+    type(p, "Caladan");
+    expect(await until(() => footer(p).includes("→ Caladan    enter save"))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p) === ' context key of Atreides / Arrakis → Caladan    "Atreides / Caladan" already exists')).toBe(true);
+
+    p.press("Escape");
+    expect(await until(() => footer(p).includes("r rename"))).toBe(true);
+    expect(await cursorOn(p, "▾ Arrakis")).toBe(true);
+    expect(await list()).toBe(before);
+  }, 30_000);
+
+  test("Scenario: A scope at the renamed context follows it, on screen and in the store", async () => {
+    await reset();
+    const p = await open(["Atreides", "Arrakis"]);
+    // Nothing inside the scope matches, so the matches come from all contexts: the heading itself.
+    p.press("/");
+    type(p, "Arrakis");
+    p.press("Escape");
+    expect(await p.shows("/Arrakis · esc clears")).toBe(true);
+    await goTo(p, "▾ Arrakis");
+
+    p.press("r", "k", "C-u");
+    type(p, "Dune");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Dune "))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => !footer(p).startsWith(" context key"))).toBe(true);
+
+    // The query is left as it is here; once it is gone, the view is the renamed context.
+    p.press("Escape");
+    expect(await until(() => title(p) === "Atreides / Dune")).toBe(true);
+    expect(await until(() => labels(p).includes("impl-quotas"))).toBe(true);
+    expect(await until(() => rememberedScope().join(" / ") === "Atreides / Dune")).toBe(true);
+  }, 30_000);
+
+  test("Scenario: The scope on screen follows a rename", async () => {
+    await reset();
+    const p = await open(["Atreides", "Arrakis"]);
+    // Widened, the cursor is on the heading of the context just left.
+    p.press("H");
+    expect(await until(() => title(p) === "Atreides")).toBe(true);
+    expect(await cursorOn(p, heading(p, "Arrakis"))).toBe(true);
+
+    p.press("r", "k", "C-u");
+    type(p, "Dune");
+    expect(await until(() => footer(p).startsWith(" context key of Atreides / Arrakis → Dune "))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => cursorRow(p).startsWith("▸ Dune") || cursorRow(p).startsWith("▾ Dune"))).toBe(true);
+    expect(rememberedScope()).toEqual(["Atreides"]);
+
+    p.press("L");
+    expect(await until(() => title(p) === "Atreides / Dune")).toBe(true);
+    expect(await until(() => rememberedScope().join(" / ") === "Atreides / Dune")).toBe(true);
   }, 30_000);
 });
