@@ -273,3 +273,27 @@ export async function unfoldAll(p: Picker): Promise<void> {
   }
   await moveTo(rows().findIndex((row) => label(row) === start));
 }
+
+/**
+ * The foreground colour in force at `index` of a row captured with its escape sequences: `r;g;b` for
+ * a colour set as RGB, the SGR code for any other, and null for the terminal's own.
+ */
+export function foregroundAt(row: string, index: number): string | null {
+  let fg: string | null = null;
+  for (const m of row.slice(0, index).matchAll(/\x1b\[([\d;]*)m/g)) {
+    const codes = m[1]!.split(";");
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i]!;
+      if (code === "" || code === "0" || code === "39") fg = null;
+      else if (code === "38" && codes[i + 1] === "2") {
+        fg = codes.slice(i + 2, i + 5).join(";");
+        i += 4;
+      } else if (code === "38" && codes[i + 1] === "5") {
+        fg = `5;${codes[i + 2]}`;
+        i += 2;
+      } else if (code === "48") i += codes[i + 1] === "2" ? 4 : 2;
+      else if (/^(3[0-7]|9[0-7])$/.test(code)) fg = code;
+    }
+  }
+  return fg;
+}

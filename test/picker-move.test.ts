@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+import { cli, foregroundAt, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -934,8 +934,6 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the context", () 
 
   test("Scenario: A move the store refuses changes nothing and says why", async () => {
     const tms = await fresh();
-    expect((await tms("context", "adopt", "Fremen / Arrakis", "--session", "stilgar")).exitCode).toBe(0);
-    const listed = (await tms("context", "list")).stdout;
     const p = await open(tms, [], "▸ Atreides (3)");
     await goTo(p, "▸ Atreides (3)");
     p.press("l");
@@ -946,6 +944,9 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the context", () 
     p.press("m");
     expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
     await stepTo(p, " ▾ Fremen");
+    // A context "Arrakis" appears in "Fremen" after the picker read its data: the step does not know it.
+    expect((await tms("context", "adopt", "Fremen / Arrakis", "--session", "stilgar")).exitCode).toBe(0);
+    const listed = (await tms("context", "list")).stdout;
     p.press("Enter");
     expect(await until(() => footer(p).includes('"Fremen / Arrakis" already exists'))).toBe(true);
     // The contexts view as it was before "m".
@@ -956,3 +957,206 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the context", () 
   }, 30_000);
 });
 
+describe.skipIf(!hasTmux)("the destination step says when a context is in the way", () => {
+  const server = startServer("tms-picker-in-the-way");
+  const pickers: Picker[] = [];
+  const sessions = ["impl-quotas", "stilgar", "feyd", "ghola", "scratch"];
+
+  /**
+   * `tms` with a store of its own: "impl-quotas" in "Atreides / Arrakis", "stilgar" in "Fremen" and
+   * "feyd" in "Harkonnen", with "scratch" and "ghola" in no context. Each of `archived` is made a
+   * context with no member, by adopting "ghola" into it and releasing it again.
+   */
+  const fresh = async (archived: string[] = []) => {
+    const tms = cli(server);
+    const members = [
+      ["impl-quotas", "Atreides / Arrakis"],
+      ["stilgar", "Fremen"],
+      ["feyd", "Harkonnen"],
+    ];
+    for (const [name, path] of members) expect((await tms("context", "adopt", path!, "--session", name!)).exitCode).toBe(0);
+    for (const path of archived) expect((await tms("context", "adopt", path, "--session", "ghola")).exitCode).toBe(0);
+    expect((await tms("context", "release", "--session", "ghola")).exitCode).toBe(0);
+    return tms;
+  };
+  /** The picker, from "scratch", with the contexts view at everything and every heading folded. */
+  const open = async (tms: Cli) => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      remember(db, { scope: [] });
+    } finally {
+      db.close();
+    }
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === "▸ Atreides (1)", 5000)).toBe(true);
+    return p;
+  };
+  /** Every line inside the session pane's border, empty ones too: the first is the step's kept line. */
+  const lines = (p: Picker) =>
+    p
+      .screen()
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split("│")[1] ?? "")
+      .filter((line) => !line.includes("─"))
+      .map((line) => line.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
+  /** The line above the rows of the step, trimmed. */
+  const kept = (p: Picker) => lines(p)[0]!.trim();
+  /** The screen line of the row `label`, cursor or not. */
+  const lineOf = (p: Picker, label: string) => lines(p).findIndex((line) => line.slice(1).trim() === label);
+  /** The foreground colour where `text` starts on the screen's first line that holds it. */
+  const colourOf = (p: Picker, text: string) => {
+    const row = p.styled().split("\n").find((line) => line.includes(text)) ?? "";
+    return foregroundAt(row, row.indexOf(text));
+  };
+  /** Opens the step on the heading "Arrakis" under "Atreides". */
+  const stepForArrakis = async (p: Picker) => {
+    p.press("g", "g");
+    expect(await cursorOn(p, "▸ Atreides (1)")).toBe(true);
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    p.press("j");
+    expect(await cursorOn(p, "▸ Arrakis (1)")).toBe(true);
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+  };
+  /** Moves the step's cursor, one row at a time, until it is on `label`. */
+  const stepTo = async (p: Picker, label: string) => {
+    p.press("g", "g");
+    expect(await cursorOn(p, "top level")).toBe(true);
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("j");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+
+  beforeAll(() => {
+    for (const name of sessions) server.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: The line follows the cursor and its place is kept", async () => {
+    const tms = await fresh(["Fremen / Arrakis"]);
+    expect((await tms("context", "adopt", "Harkonnen / Arrakis", "--session", "ghola")).exitCode).toBe(0);
+    const p = await open(tms);
+    await stepForArrakis(p);
+    // "Atreides", where "Arrakis" is now: nothing is in the way, and the kept line is empty.
+    expect(kept(p)).toBe("");
+    const at = ["top level", "▾ Atreides", "▾ Fremen", "▾ Harkonnen", "▾ Arrakis"].map((label) => lineOf(p, label));
+    expect(at).toEqual([1, 2, 3, 4, 5]);
+
+    await stepTo(p, "▾ Fremen");
+    expect(await until(() => kept(p) === 'replaces the archived context "Fremen / Arrakis"')).toBe(true);
+    expect(["top level", "▾ Atreides", "▾ Fremen", "▾ Harkonnen", "▾ Arrakis"].map((label) => lineOf(p, label))).toEqual(at);
+
+    p.press("j");
+    expect(await cursorOn(p, "▾ Harkonnen")).toBe(true);
+    expect(await until(() => kept(p) === '"Harkonnen / Arrakis" already exists')).toBe(true);
+    expect(["top level", "▾ Atreides", "▾ Fremen", "▾ Harkonnen", "▾ Arrakis"].map((label) => lineOf(p, label))).toEqual(at);
+
+    await stepTo(p, "top level");
+    expect(await until(() => kept(p) === "")).toBe(true);
+    expect(["top level", "▾ Atreides", "▾ Fremen", "▾ Harkonnen", "▾ Arrakis"].map((label) => lineOf(p, label))).toEqual(at);
+  }, 30_000);
+
+  test("the line stays in sight while the filter's input is open, above its no-match line", async () => {
+    const tms = await fresh(["Fremen / Arrakis"]);
+    const p = await open(tms);
+    await stepForArrakis(p);
+    p.press("/", "frem");
+    expect(await cursorOn(p, "▾ Fremen")).toBe(true);
+    expect(await until(() => kept(p) === 'replaces the archived context "Fremen / Arrakis"')).toBe(true);
+    p.press("zzz");
+    expect(await until(() => lines(p)[1]!.trim() === "no match")).toBe(true);
+    expect(kept(p)).toBe("");
+  }, 30_000);
+
+  test("Scenario: The destination already shows a context with the same context key", async () => {
+    const tms = await fresh();
+    expect((await tms("context", "adopt", "Fremen / Arrakis", "--session", "ghola")).exitCode).toBe(0);
+    const listed = (await tms("context", "list")).stdout;
+    const p = await open(tms);
+    await stepForArrakis(p);
+
+    // The row of "Fremen" is dim before the cursor is on it, and stays dim under the cursor.
+    const heading = colourOf(p, "Atreides");
+    expect(colourOf(p, "Fremen")).not.toBe(heading);
+    await stepTo(p, "▾ Fremen");
+    const why = '"Fremen / Arrakis" already exists';
+    expect(await until(() => kept(p) === why)).toBe(true);
+    expect(colourOf(p, "Fremen")).toBe(colourOf(p, why));
+
+    // Enter leaves the step open and moves nothing, from the filter's input too.
+    // Keys are read in order: once "k" has moved the cursor, enter has been read.
+    p.press("Enter", "k");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    expect(title(p)).toBe("move Arrakis to");
+    p.press("j");
+    expect(await cursorOn(p, "▾ Fremen")).toBe(true);
+    p.press("/", "fremen");
+    expect(await until(() => footer(p).includes("/fremen ") && footer(p).includes("esc done"))).toBe(true);
+    p.press("Enter");
+    p.press("Escape");
+    expect(await until(() => footer(p).includes("/fremen · esc clears"))).toBe(true);
+    expect(title(p)).toBe("move Arrakis to");
+    expect(await cursorOn(p, "▾ Fremen")).toBe(true);
+    expect(kept(p)).toBe(why);
+    expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+
+  test("Scenario: The destination holds an archived context with the same context key", async () => {
+    const tms = await fresh(["Fremen / Arrakis"]);
+    // The archived "Fremen / Arrakis" has the context history of an agent session that ran there.
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      db.run(
+        "INSERT INTO agent_sessions (agent_id, tms_id, session_name, directory, config_dir) VALUES ('7c9e6679-7425-40de-944b-e07fc1f90ae7', 'id-ghola', 'sietch-notes', '/tmp', '/tmp')",
+      );
+      db.run(
+        `INSERT INTO context_history (context_id, agent_id, recorded_at, last_active)
+         SELECT c.id, '7c9e6679-7425-40de-944b-e07fc1f90ae7', 0, 0 FROM contexts c JOIN contexts p ON c.parent_id = p.id
+         WHERE c.context_key = 'Arrakis' AND p.context_key = 'Fremen'`,
+      );
+    } finally {
+      db.close();
+    }
+    expect((await tms("context", "history", "Fremen / Arrakis")).stdout).toContain("sietch-notes");
+    const p = await open(tms);
+    await stepForArrakis(p);
+    await stepTo(p, "▾ Fremen");
+    // The line is read before enter is pressed.
+    expect(await until(() => kept(p) === 'replaces the archived context "Fremen / Arrakis"')).toBe(true);
+    p.press("Enter");
+
+    // "Arrakis" is under "Fremen" with its session, and the cursor is on it.
+    expect(await cursorOn(p, "▸ Arrakis (1)")).toBe(true);
+    expect(title(p)).toBe("");
+    // "Atreides" lost its last member and is archived.
+    expect(labels(p)).toEqual(["▾ Fremen", "stilgar", "▸ Arrakis (1)", "▸ Harkonnen (1)", "ghola", "scratch (current)"]);
+    expect((await tms("context", "list")).stdout).toContain("Fremen\n  - stilgar\n  Arrakis\n    - impl-quotas\n");
+    // The archived one is gone, and its context history with it.
+    expect((await tms("context", "history", "Fremen / Arrakis")).stdout).not.toContain("sietch-notes");
+  }, 30_000);
+
+  test("Scenario: An archived context that got a member meanwhile is not replaced", async () => {
+    const tms = await fresh(["Fremen / Arrakis"]);
+    const p = await open(tms);
+    await stepForArrakis(p);
+    await stepTo(p, "▾ Fremen");
+    expect(await until(() => kept(p) === 'replaces the archived context "Fremen / Arrakis"')).toBe(true);
+
+    expect((await tms("context", "adopt", "Fremen / Arrakis", "--session", "ghola")).exitCode).toBe(0);
+    const listed = (await tms("context", "list")).stdout;
+    p.press("Enter");
+    expect(await until(() => footer(p).includes('"Fremen / Arrakis" already exists'))).toBe(true);
+    expect(title(p)).toBe("");
+    expect((await tms("context", "list")).stdout).toBe(listed);
+    expect(listed).toContain("Atreides\n  Arrakis\n    - impl-quotas\n");
+    expect(listed).toContain("Fremen\n  - stilgar\n  Arrakis\n    - ghola\n");
+  }, 30_000);
+});

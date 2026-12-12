@@ -107,15 +107,22 @@ async function moveInStore(config: Config, session: tmux.SessionRef, destination
 
 /**
  * Moves a context as `tms context move` does, the empty destination being the top level. Loaded when
- * first called, so a picker that moves nothing never loads the store for it.
+ * first called, so a picker that moves nothing never loads the store for it. A refusal says the
+ * store's message, but one for an archived context in the way names `--replace-archived`, which the
+ * picker has no use for: it says that the context exists, as for one that is shown.
  */
 async function moveContextInStore(
   path: readonly string[],
   destination: readonly string[],
   options: { replaceArchived: boolean },
 ): Promise<void> {
-  const { moveContextTo } = await import("./context-move");
-  await moveContextTo(path, destination.length ? destination : null, options);
+  const { moveContextTo, MoveRefused } = await import("./context-move");
+  try {
+    await moveContextTo(path, destination.length ? destination : null, options);
+  } catch (e) {
+    if (!(e instanceof MoveRefused) || e.refused !== "taken-archived") throw e;
+    throw new Error(`"${[...destination, path[path.length - 1]].join(" / ")}" already exists`);
+  }
 }
 
 /** Where the picker's data comes from; a test gives its own. */
