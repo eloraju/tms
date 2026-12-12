@@ -40,7 +40,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import { afterMove, initialTree, renameContextInTree, renameInTree, type TreeState } from "./tree-state";
+import { afterContextEdit, afterMove, initialTree, renameContextInTree, renameInTree, type TreeState } from "./tree-state";
 
 /**
  * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
@@ -723,10 +723,30 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     const read = await reread();
     update({ ...read, mode: { kind: "nav" }, query: "", tree: afterMove(uiRef.current.tree, destination, mode.subject.shown) });
     // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
-    if (!leavesScope(derive(uiRef.current).scope, destination)) return;
+    if (leavesScope(derive(uiRef.current).scope, destination)) resetScope();
+  };
+
+  /** Resets the scope to everything, so that what was just moved, created or edited is in sight, and remembers that. */
+  const resetScope = () => {
     update({ scope: [] });
     // Not awaited: the scope moves whether or not the store takes it.
-    void remember({ scope: [] }).catch((e) => update({ message: said(e) }));
+    void remember({ scope: [] }).catch((e) => update({ message: e instanceof Error ? e.message : String(e) }));
+  };
+
+  /**
+   * After a completed edit of the context at `path`, its path as it is now: the query is cleared, the way
+   * to its heading is unfolded and the cursor is on it. When the heading is outside the scope as it
+   * resolves now, the scope is reset to everything. A scope at the edited context or inside it, which only
+   * a query that showed all contexts puts the heading on screen from, is left: the heading is not a row
+   * there, and the cursor falls to the first row. `read` is what reading the view again brought.
+   */
+  const afterEdit = (read: Partial<Ui>, path: readonly string[], change: Partial<Ui> = {}) => {
+    const tree = afterContextEdit(change.tree ?? uiRef.current.tree, path);
+    update({ ...read, ...change, mode: { kind: "nav" }, query: "", tree });
+    const scope = derive(uiRef.current).scope;
+    // A heading is a row when the scope is a leading part of its path, and the scope is the edited context
+    // or one inside it when the path is a leading part of the scope: outside is neither.
+    if (leavesScope(scope, path) && leavesScope(path, scope)) resetScope();
   };
 
   const handleRename = (mode: Extract<Mode, { kind: "rename" }>, key: string) => {
@@ -773,9 +793,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   /**
    * Saves the title typed, while the TUI is up; an empty one removes the title. A text that is not a
-   * title keeps the prompt open with the reason, and the title the context has changes nothing. The
-   * tree's state is left alone: a heading's id is its path, so the cursor stays on it wherever its new
-   * title sorts it. When the store refuses, the reason is in the footer and the view is read again.
+   * title keeps the prompt open with the reason, and the title the context has changes nothing. A saved
+   * title puts the heading on screen as `afterEdit` says: a heading's id is its path, so the cursor is on
+   * it wherever its new title sorts it. When the store refuses, the reason is in the footer, the view is
+   * read again, and the query, the folds and the scope are left as they are.
    */
   const saveTitle = async (mode: Extract<Mode, { kind: "contextTitle" }>) => {
     const parsed = parseTitle(mode.value);
@@ -796,7 +817,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     } catch (e) {
       read = { message: said(e) };
     }
-    update({ ...read, mode: { kind: "nav" }, ...(failure !== null && { message: failure }) });
+    if (failure !== null) return update({ ...read, mode: { kind: "nav" }, message: failure });
+    afterEdit(read, mode.path);
   };
 
   const handleContextKey = (mode: Extract<Mode, { kind: "contextKey" }>, key: string) => {
@@ -818,7 +840,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * now is said to exist, and one that turned out archived gets its line, to be confirmed with another
    * enter. After the rename the folds, the cursor and the scope follow the
    * context to its new path, in one update with the data read again, so that no frame is drawn with the
-   * cursor fallen to the first row. A scope that moved is remembered. A context that is gone, or a store
+   * cursor fallen to the first row; then the heading is put on screen as `afterEdit` says. A scope that
+   * moved is remembered. A context that is gone, or a store
    * that fails, closes the prompt with the reason in the footer and reads the view again.
    */
   const saveContextKey = async (mode: Extract<Mode, { kind: "contextKey" }>) => {
@@ -863,7 +886,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     const to = [...from.slice(0, -1), parsed.contextKey];
     const { tree, scope } = uiRef.current;
     const followed = renamedPath(scope, from, to);
-    update({ ...read, mode: { kind: "nav" }, tree: renameContextInTree(tree, from, to), scope: followed });
+    afterEdit(read, to, { tree: renameContextInTree(tree, from, to), scope: followed });
     // The store has rewritten the scope it remembers already. This write goes through the queue after any
     // write still waiting, so the old path cannot be the last one written.
     if (followed !== scope) void remember({ scope: followed }).catch((e) => update({ message: said(e) }));
