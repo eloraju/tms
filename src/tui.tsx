@@ -6,7 +6,7 @@ import { App, type Data, type Result } from "./app";
 import { rebuildStatus, statusToWrite } from "./commands/agent/summary";
 import { getConfig, type Config } from "./config";
 import { contextPaths, withContexts, type ContextPaths } from "./contexts";
-import type { RenameRefusal } from "./store/contexts";
+import type { CreateRefusal, RenameRefusal } from "./store/contexts";
 import { storePath } from "./store/path";
 import { NOTHING_REMEMBERED, type Remembered } from "./store/picker";
 import * as tmux from "./tmux";
@@ -107,6 +107,21 @@ async function moveInStore(config: Config, session: tmux.SessionRef, destination
 }
 
 /**
+ * Creates a context with these sessions as its members, as the store's create does for the picker.
+ * Loaded when first called, so a picker that creates nothing never loads the store for it.
+ */
+async function createInStore(
+  config: Config,
+  sessions: readonly tmux.SessionRef[],
+  path: readonly string[],
+  title: string | null,
+  options: { replaceArchived: boolean },
+): Promise<CreateRefusal | null> {
+  const { createContextFor } = await import("./context-session");
+  return createContextFor(sessions, path, title, config.agent.ignoreWhenPaneRuns, options);
+}
+
+/**
  * Sets or removes a context's title as `tms context title` does. Loaded when first called, so a picker
  * that edits nothing never loads the store for it.
  */
@@ -184,6 +199,7 @@ export async function runTui() {
         reload={() => load(config)}
         remember={writes.write}
         move={(session, destination) => moveInStore(config, session, destination)}
+        createContext={(sessions, path, title, options) => createInStore(config, sessions, path, title, options)}
         edit={{ title: retitleInStore, rename: renameInStore }}
         onExit={resolve}
       />,

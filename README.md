@@ -160,14 +160,15 @@ cursor on the top-level heading that held the scope. None of the three folds or 
 They do nothing in the sessions view, which always lists every session, nor while there is a query,
 also one left in place after `esc` closed the input: in the input they are typed into the query.
 They also do nothing where they would change nothing, as `L` on a session in no context, or `H`
-and `0` at everything. Nothing else moves the scope but following a match out of it (below) and
-moving a session out of it (see "Moving a session"). A
+and `0` at everything. Nothing else moves the scope but following a match out of it (below),
+moving a session out of it (see "Moving a session") and creating a context outside it (see
+"Creating a context"). A
 session created while the view is narrowed is in no context, so it is not on screen until `0`. When the context of the scope goes while the picker is open, for example
 when its last session is killed, the view moves up to the nearest context above it that is still
 shown.
 
-The scope is remembered, in the store, until a scope key, a match followed out of it or a session
-moved out of it moves it: the picker opens in
+The scope is remembered, in the store, until a scope key, a match followed out of it, a session
+moved out of it or a context created outside it moves it: the picker opens in
 the scope it was left in, after closing it, restarting tmux or restarting the machine, whatever
 session it is opened from. It does not follow the session you are in. If the session you are in is
 inside the scope, the headings above it are unfolded and the cursor is on it; if it is outside the
@@ -244,7 +245,7 @@ unfolding, and narrowing, widening and resetting the scope. A selected session t
 stays selected, and one that ends drops out of the selection and the count. The selection is kept
 only while the picker is open, and is not among what the picker remembers.
 
-The selection ends when a move completes, when you switch to the sessions view, and when the
+The selection ends when a move or a create completes, when you switch to the sessions view, and when the
 picker closes. `esc` clears
 it first: with sessions selected, `esc` leaves nothing selected and the picker open, and only the
 next `esc` clears the query or closes the picker. `esc` in the search input still only closes the
@@ -329,6 +330,21 @@ in a prompt that shows the whole path of the new context, as in `title for Atrei
 →`. The title may be left empty. `esc` and `^c` at either prompt cancel the whole create: no context is
 created, and the selection, the query, the folds and the cursor are as they were. Text can be pasted
 into both prompts.
+
+`enter` at the title creates the context, at the place the first prompt showed, with the title when
+one was typed, and the sessions become its members, as `tms context adopt` would make them. A title
+that is not one line of printable text keeps the prompt open with a line that says why. Of the
+selected sessions, only those still there are adopted: one that ended while the prompts were open is
+left out without a word, and with none left nothing is created. The place stays the one the prompt
+showed, also when the session that decided it has ended.
+
+After the create the picker is back in the contexts view, with the cursor on the last selected
+session under the new heading, and nothing selected. The headings on the way to the new context,
+and its own heading, are unfolded, and a query left in the view is cleared. When the new context is
+outside the scope, the scope is reset to everything, and that is remembered like a scope key's
+change; a create inside the scope keeps it. A create that fails changes nothing: the prompt goes
+back to the context key, as typed, with a line that says why, and the selection, the query, the
+folds, the cursor and the scope are as they were.
 
 #### Editing a context from its heading
 
