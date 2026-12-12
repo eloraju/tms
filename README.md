@@ -20,7 +20,7 @@ See `PLAN.md` for the original behaviour spec.
 | keys | action |
 | --- | --- |
 | `j`/`k`, arrows, `^n`/`^p` | move; `gg`/`home` and `G`/`end` jump to the ends |
-| `enter` | switch to the session, or fold a heading; in the destination step, move the session to the row under the cursor |
+| `enter` | switch to the session, or fold a heading; in the destination step, move the session or the context to the row under the cursor |
 | `/` | search either view, or filter the rows of the destination step; in the sessions view, `enter` with no match creates a session named after the query |
 | `^t` | flip between the contexts view and the sessions view |
 | `s` | the next sort order, in the sessions view only |
@@ -250,8 +250,10 @@ its context key, as in `move Arrakis to`, and the preview, when it is shown, is 
 first row is `top level` in place of `no context`, and the context itself and the contexts inside it
 are not listed. The cursor starts on where the context is: on the heading of the context it sits in,
 or on `top level` for a top-level context. The keys and the filter are those of the step for a
-session, and the filter keeps `top level` when what is typed matches those words. `enter` does not
-move a context yet.
+session, and the filter keeps `top level` when what is typed matches those words. `enter` moves
+the context under the context of the row under the cursor, or to the top level for `top level`, as
+`tms context move` does. On the row the step started on, where the context is now, `enter` moves
+nothing and goes back to the contexts view as `esc` does.
 
 `/` (`keys.search`) opens an input in the footer, and what is typed there filters the rows of the
 step. The filter is the step's own: it starts empty whatever the query of the contexts view, and
@@ -262,7 +264,7 @@ take no part, so a context is not kept for a member that matches. After each cha
 cursor is on the first row that matches, never on a heading kept only for what is inside it; when
 nothing matches, the step says `no match` and `enter` does nothing.
 
-In the input, `enter` moves the session to the row under the cursor, `^n` and `^p` move the
+In the input, `enter` moves the session or the context to the row under the cursor, `^n` and `^p` move the
 cursor, `^c` closes the picker, and `esc` closes the input and keeps the filter, which the footer
 then shows with `esc clears`. With a filter left in place, the keys of the step work on the rows it
 keeps, and `esc` clears it: all rows are back, with the cursor on the row it started on. The next
@@ -277,6 +279,13 @@ the context of the scope, that context is archived and the view moves up as it d
 goes. The scope is then reset only when the destination is outside the context the view moved up
 to; when it is inside, what is remembered is left as it was. A move that fails changes nothing: the picker is back in the
 contexts view as it was before `m`, with the reason in the footer.
+
+After a context is moved, the cursor is on its heading in its new place, and the headings above it
+are unfolded. The context is folded or unfolded as it was, and so is each context inside it. A query
+left in the view is cleared. The scope is reset to everything, and that is remembered, when the new
+place is outside the scope, and when the scope was the moved context or one inside it, which a query
+that shows matches from all contexts can lead to. A move the store refuses, such as one to where a
+context with the same context key is shown, changes nothing, with the reason in the footer.
 
 ### New sessions
 

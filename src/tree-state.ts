@@ -35,3 +35,20 @@ export function afterMove(state: TreeState, destination: readonly string[], name
   for (let i = 1; i <= destination.length; i++) expanded.add(groupId(destination.slice(0, i)));
   return { expanded, cursorId: sessionId(name) };
 }
+
+/**
+ * The folds and cursor after the context at `from` became the one at `to`: the fold of `from` and of every
+ * heading inside it is kept under its new path, every heading above `to` is unfolded, and the cursor is on `to`.
+ */
+export function afterContextMove(state: TreeState, from: readonly string[], to: readonly string[]): TreeState {
+  const moved = groupId([...from]);
+  const target = groupId([...to]);
+  const expanded = new Set<string>();
+  for (const id of state.expanded) {
+    // The heading itself, or one inside it: its id goes on with a "/" after the moved one's.
+    if (id === moved || id.startsWith(`${moved}/`)) expanded.add(target + id.slice(moved.length));
+    else expanded.add(id);
+  }
+  for (let i = 1; i < to.length; i++) expanded.add(groupId(to.slice(0, i)));
+  return { expanded, cursorId: target };
+}

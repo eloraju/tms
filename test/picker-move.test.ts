@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, until, type Picker } from "./helpers/e2e";
+import { cli, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -653,12 +653,8 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
     p.press("m");
     expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
     expect(shown(p)).toEqual(step(1));
-    // Enter, and enter in the filter's input, leave the step open: the keys after them are read in it.
-    p.press("Enter", "j");
-    expect(await until(() => shown(p).join() === step(2).join())).toBe(true);
     p.press("/", "fre");
     expect(await until(() => shown(p).join() === "▌▾ Fremen")).toBe(true);
-    p.press("Enter");
 
     // Esc closes the input and keeps the filter, then clears the filter, and then gives back the
     // contexts view as it was.
@@ -674,6 +670,14 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
     expect(await until(() => p.screen() === before)).toBe(true);
     expect(footer(p)).toContain("/arrakis · esc clears");
 
+    // Enter on the row the cursor starts on, where "Arrakis" is now, gives the view back the same way.
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    expect(shown(p)).toEqual(step(1));
+    p.press("Enter");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await until(() => p.screen() === before)).toBe(true);
+
     // With the query cleared, the folds are what they were.
     p.press("Escape");
     expect(await until(() => !p.screen().includes("esc clears"))).toBe(true);
@@ -683,3 +687,272 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
     expect((await tms("context", "list")).stdout).toBe(listed);
   }, 30_000);
 });
+
+describe.skipIf(!hasTmux)("enter in the destination step moves the context", () => {
+  const server = startServer("tms-picker-enter-context");
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis / Spice quotas"],
+    ["harvest-ops", "Atreides / Arrakis"],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["stilgar", "Fremen"],
+  ] as const;
+  /** What `tms context list` prints for `members`. */
+  const START = [
+    "Atreides",
+    "  Arrakis",
+    "    - harvest-ops",
+    "    Spice quotas",
+    "      - impl-quotas",
+    "  Caladan",
+    "    - caladan-docs",
+    "Fremen",
+    "  - stilgar",
+    "",
+  ].join("\n");
+
+  /** `tms` with a store of its own, holding `members`, with "scratch" in no context. */
+  const fresh = async () => {
+    const tms = cli(server);
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+    expect((await tms("context", "list")).stdout).toBe(START);
+    return tms;
+  };
+  const inStore = <T>(tms: Cli, use: (db: ReturnType<typeof openStore>) => T): T => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return use(db);
+    } finally {
+      db.close();
+    }
+  };
+  /** The picker, from "scratch", with the contexts view in `scope` and `first` as its first row. */
+  const open = async (tms: Cli, scope: string[], first: string) => {
+    inStore(tms, (db) => remember(db, { scope }));
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
+    return p;
+  };
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  /** Moves the cursor of the destination step to the row `row`, as `shown` gives it without the cursor. */
+  const stepTo = async (p: Picker, row: string) => {
+    const at = () => shown(p).findIndex((line) => line.startsWith("▌"));
+    p.press("g", "g");
+    expect(await until(() => at() === 0)).toBe(true);
+    for (let i = 0; i < 12 && shown(p)[at()] !== `▌${row.slice(1)}`; i++) {
+      const from = at();
+      p.press("j");
+      expect(await until(() => at() === from + 1)).toBe(true);
+    }
+    expect(shown(p)[at()]).toBe(`▌${row.slice(1)}`);
+  };
+
+  beforeAll(() => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: I move a context under another", async () => {
+    const tms = await fresh();
+    expect((await tms("context", "title", "Atreides / Arrakis", "Desert planet")).exitCode).toBe(0);
+    const p = await open(tms, [], "▸ Atreides (3)");
+    await goTo(p, "▸ Atreides (3)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    // "Arrakis" unfolded, with "Spice quotas" inside it folded.
+    await goTo(p, "▸ Desert planet · Arrakis (2)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Desert planet · Arrakis")).toBe(true);
+    expect(labels(p)).toContain("▸ Spice quotas (1)");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Desert planet to")).toBe(true);
+    // The contexts and "top level", without "Arrakis" and "Spice quotas" inside it.
+    expect(shown(p)).toEqual(["   top level", "▌▾ Atreides", "   ▾ Caladan", " ▾ Fremen"]);
+    await stepTo(p, " ▾ Fremen");
+    p.press("Enter");
+
+    // "Arrakis" is under "Fremen", unfolded as it was, with its session and "Spice quotas" folded inside it.
+    expect(await cursorOn(p, "▾ Desert planet · Arrakis")).toBe(true);
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual([
+      "▾ Atreides",
+      "▸ Caladan (1)",
+      "▾ Fremen",
+      "stilgar",
+      "▾ Desert planet · Arrakis",
+      "harvest-ops",
+      "▸ Spice quotas (1)",
+      "scratch (current)",
+    ]);
+    expect(footer(p)).toContain("enter switch");
+    expect((await tms("context", "list")).stdout).toBe(
+      [
+        "Atreides",
+        "  Caladan",
+        "    - caladan-docs",
+        "Fremen",
+        "  - stilgar",
+        "  Arrakis — Desert planet",
+        "    - harvest-ops",
+        "    Spice quotas",
+        "      - impl-quotas",
+        "",
+      ].join("\n"),
+    );
+  }, 30_000);
+
+  test("Scenario: A move out of the scope resets it and is remembered", async () => {
+    const tms = await fresh();
+    const p = await open(tms, ["Atreides"], "▸ Arrakis (2)");
+    expect(title(p)).toBe("Atreides");
+    await goTo(p, "▸ Arrakis (2)");
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    await stepTo(p, "   top level");
+    p.press("Enter");
+
+    // The title names no scope, and the cursor is on the top-level heading "Arrakis".
+    expect(await cursorOn(p, "▸ Arrakis (2)")).toBe(true);
+    expect(title(p)).toBe("");
+    expect(labels(p)).toEqual(["▸ Arrakis (2)", "▸ Atreides (1)", "▸ Fremen (1)", "scratch (current)"]);
+    expect(await until(() => inStore(tms, (db) => readRemembered(db).scope).length === 0)).toBe(true);
+  }, 30_000);
+
+  test("Scenario: A move inside the scope keeps it", async () => {
+    const tms = await fresh();
+    const p = await open(tms, ["Atreides"], "▸ Arrakis (2)");
+    await goTo(p, "▸ Arrakis (2)");
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    await stepTo(p, "   ▾ Caladan");
+    p.press("Enter");
+
+    // Still narrowed to "Atreides", with "Caladan" unfolded and the cursor on "Arrakis" under it.
+    expect(await cursorOn(p, "▸ Arrakis (2)")).toBe(true);
+    expect(title(p)).toBe("Atreides");
+    expect(labels(p)).toEqual(["▾ Caladan", "caladan-docs", "▸ Arrakis (2)"]);
+    expect(inStore(tms, (db) => readRemembered(db).scope)).toEqual(["Atreides"]);
+    expect((await tms("context", "list")).stdout).toContain("  Caladan\n    - caladan-docs\n    Arrakis\n");
+  }, 30_000);
+
+  test("Scenario: A query left in the contexts view is cleared by a completed move", async () => {
+    const tms = await fresh();
+    const p = await open(tms, [], "▸ Atreides (3)");
+    p.press("/", "arrakis");
+    expect(await p.shows("/arrakis")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/arrakis · esc clears")).toBe(true);
+    await goTo(p, "▾ Arrakis");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    await stepTo(p, " ▾ Fremen");
+    p.press("Enter");
+    expect(await until(() => title(p) === "" && !footer(p).includes("arrakis"))).toBe(true);
+    expect(footer(p)).not.toContain("esc clears");
+    expect(await cursorOn(p, "▸ Arrakis (2)")).toBe(true);
+    // The folds are what they were before the query, with the way to the destination unfolded.
+    expect(labels(p)).toEqual(["▸ Atreides (1)", "▾ Fremen", "stilgar", "▸ Arrakis (2)", "scratch (current)"]);
+  }, 30_000);
+
+  test("Scenario: A scope that was the moved context resets", async () => {
+    const tms = await fresh();
+    const p = await open(tms, ["Atreides", "Arrakis"], "harvest-ops");
+    expect(title(p)).toBe("Atreides / Arrakis");
+    // A query that finds nothing inside "Arrakis" shows its matches from all contexts.
+    p.press("/", "atreides");
+    expect(await p.shows("/atreides")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/atreides · esc clears")).toBe(true);
+    expect(await p.shows("no match in Arrakis")).toBe(true);
+    await goTo(p, "▾ Atreides");
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Atreides to")).toBe(true);
+    await stepTo(p, " ▾ Fremen");
+    p.press("Enter");
+
+    expect(await until(() => title(p) === "" && !footer(p).includes("atreides"))).toBe(true);
+    expect(await cursorOn(p, "▸ Atreides (3)")).toBe(true);
+    expect(labels(p)).toEqual(["▾ Fremen", "stilgar", "▸ Atreides (3)", "scratch (current)"]);
+    expect(await until(() => inStore(tms, (db) => readRemembered(db).scope).length === 0)).toBe(true);
+    expect((await tms("context", "list")).stdout).toStartWith("Fremen\n  - stilgar\n  Atreides\n    Arrakis\n");
+  }, 30_000);
+
+  test("Scenario: Enter on the place the context is in now changes nothing", async () => {
+    const tms = await fresh();
+    const listed = (await tms("context", "list")).stdout;
+    const p = await open(tms, [], "▸ Atreides (3)");
+    p.press("/", "arrakis");
+    expect(await p.shows("/arrakis")).toBe(true);
+    p.press("Escape");
+    expect(await p.shows("/arrakis · esc clears")).toBe(true);
+    await goTo(p, "▾ Arrakis");
+    const before = p.screen();
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    // The cursor starts on "Atreides", where "Arrakis" is now.
+    expect(shown(p)).toContain("▌▾ Atreides");
+    p.press("Enter");
+    expect(await until(() => title(p) === "")).toBe(true);
+    expect(await until(() => p.screen() === before)).toBe(true);
+    expect(footer(p)).toContain("/arrakis · esc clears");
+    expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+
+  test("from the filter's input, enter on the place the context is in now changes nothing either", async () => {
+    const tms = await fresh();
+    const listed = (await tms("context", "list")).stdout;
+    const p = await open(tms, [], "▸ Atreides (3)");
+    await goTo(p, "▸ Atreides (3)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    await goTo(p, "▸ Arrakis (2)");
+    const before = p.screen();
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    p.press("/", "atre");
+    expect(await until(() => shown(p).join() === "▌▾ Atreides,   ▾ Caladan")).toBe(true);
+    p.press("Enter");
+    expect(await until(() => p.screen() === before)).toBe(true);
+    expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+
+  test("Scenario: A move the store refuses changes nothing and says why", async () => {
+    const tms = await fresh();
+    expect((await tms("context", "adopt", "Fremen / Arrakis", "--session", "stilgar")).exitCode).toBe(0);
+    const listed = (await tms("context", "list")).stdout;
+    const p = await open(tms, [], "▸ Atreides (3)");
+    await goTo(p, "▸ Atreides (3)");
+    p.press("l");
+    expect(await cursorOn(p, "▾ Atreides")).toBe(true);
+    await goTo(p, "▸ Arrakis (2)");
+    const view = labels(p);
+
+    p.press("m");
+    expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
+    await stepTo(p, " ▾ Fremen");
+    p.press("Enter");
+    expect(await until(() => footer(p).includes('"Fremen / Arrakis" already exists'))).toBe(true);
+    // The contexts view as it was before "m".
+    expect(title(p)).toBe("");
+    expect(await cursorOn(p, "▸ Arrakis (2)")).toBe(true);
+    expect(labels(p)).toEqual(view);
+    expect((await tms("context", "list")).stdout).toBe(listed);
+  }, 30_000);
+});
+
