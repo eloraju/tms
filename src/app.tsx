@@ -41,7 +41,7 @@ import {
   type GroupNode,
   type Row,
 } from "./tree";
-import { afterContextEdit, afterMove, initialTree, renameContextInTree, renameInTree, type TreeState } from "./tree-state";
+import { afterContextEdit, afterContextMove, afterMove, initialTree, renameContextInTree, renameInTree, type TreeState } from "./tree-state";
 
 /**
  * `pane`: where a switch lands, when not the session's active pane (see landingPane). `resetScope`: the
@@ -82,6 +82,8 @@ interface Props {
     /** Changes the context key. Returns the store's refusal, or null. */
     rename(path: readonly string[], contextKey: string, options?: { replaceArchived?: boolean }): Promise<RenameRefusal | null>;
   };
+  /** Moves the context at `path` under the context at `destination`, or to the top level for the empty path. Throws with a message to show. */
+  moveContext: (path: readonly string[], destination: readonly string[], options: { replaceArchived: boolean }) => Promise<void>;
   onExit: (result: Result) => void;
 }
 
@@ -357,10 +359,13 @@ function destinationIndex(
   return cursorIndex(rows, mode.cursorId, subjectContext(mode, data));
 }
 
+/** Whether two paths of context keys name the same place. */
+const samePath = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, i) => key === b[i]);
+
 /** Navigation keys: everything but `confirm`, which only applies while confirming a kill. */
 const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "confirm">, string[]> => keys;
 
-export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, edit, onExit }: Props) {
+export function App({ config, warning, initial, remembered, reload, remember, move: moveSession, moveContext, edit, onExit }: Props) {
   const { width, height } = useTerminalDimensions();
   const derive = useMemo(() => createDerive(config), [config]);
 
@@ -717,11 +722,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       const row = rows[Math.max(0, Math.min(last, index))];
       if (row) update({ mode: { ...mode, cursorId: row.id } });
     };
-    /** With a filter that keeps nothing there is no row, and nothing is moved. A context is not moved yet. */
+    /**
+     * With a filter that keeps nothing there is no row, and nothing is moved. A context's own place is no
+     * move: the contexts view is back as `esc` gives it back, and the store is not asked.
+     */
     const moveToRow = () => {
       const row = rows[at];
+      if (!row) return;
       const { subject } = mode;
-      if (row && subject.kind === "sessions") void moveSubject({ ...mode, subject }, row.path);
+      if (subject.kind === "context" && samePath(row.path, subject.path.slice(0, -1))) return update({ mode: { kind: "nav" } });
+      void moveSubject(mode, row.path);
     };
     if (mode.searching) {
       if (key === "escape") return update({ mode: { ...mode, searching: false } });
@@ -755,22 +765,24 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   };
 
   /**
-   * Moves the subject of the destination step to `destination`, the empty path for no context, while the
-   * TUI is up. Then the contexts view is back with the query cleared, nothing selected, the way to the
-   * destination unfolded and the cursor on the session the step was about. When the destination is
-   * outside the scope as it resolves once the move is made, the scope is reset to everything, and that is
-   * remembered. A move that fails stops at the session it failed on, and the view is back with the
-   * sessions read again, the reason in the footer and the selection kept: as it was before the step
-   * for one session, and for several with those moved before the failure in their new place.
+   * Moves the subject of the destination step to `destination`, the empty path for no context or the top
+   * level, while the TUI is up. Then the contexts view is back with the query cleared, nothing selected,
+   * the way to the destination unfolded and the cursor on the session the step was about, or on the moved
+   * context's heading in its new place with its folds kept (see `afterContextMove`). When the destination
+   * is outside the scope as it resolves once the move is made, the scope is reset to everything, and that
+   * is remembered; so it is when the scope, as it resolved before, was the moved context or one inside
+   * it, since its path then leads nowhere. A move that fails stops at the session it failed on, and the
+   * view is back with the sessions read again, the reason in the footer and the selection kept: as it was
+   * before the step for one session or a context, and for several sessions with those moved before the
+   * failure in their new place.
    *
    * A step opened for the selection reads the sessions again first, and moves the selected sessions that
    * are still there: one that has ended is left out without a message, and the last one left is the one
    * the step is about. With none left, nothing is moved.
    */
-  const moveSubject = async (
-    mode: Extract<Mode, { kind: "destination" }> & { subject: Extract<Subject, { kind: "sessions" }> },
-    destination: readonly string[],
-  ) => {
+  const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
+    const { subject } = mode;
+    const scopeBefore = derive(uiRef.current).scope;
     update({ mode: { ...mode, busy: true } });
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
     // Read while the step is still busy, so no reload started by a later key can be overtaken by this one.
@@ -781,8 +793,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return { message: said(e) };
       }
     };
-    let { sessions, shown } = mode.subject;
-    if (mode.subject.selection) {
+    let sessions = subject.kind === "sessions" ? subject.sessions : [];
+    let shown = subject.shown;
+    if (subject.kind === "sessions" && subject.selection) {
       const before = await reread();
       if (!before.data) return update({ ...before, mode: { kind: "nav" } });
       const still = selectedOf(uiRef.current.selection, before.data.sessions);
@@ -792,7 +805,8 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       shown = last.name;
     }
     try {
-      for (const session of sessions) await moveSession(session, destination);
+      if (subject.kind === "context") await moveContext(subject.path, destination, { replaceArchived: false });
+      else for (const session of sessions) await moveSession(session, destination);
     } catch (e) {
       // What the picker shows is read again, as a move may have been made in part. The reason stays.
       return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
@@ -800,10 +814,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // The move is made, so the view follows it also when it could not be read again: the reason is then
     // in the footer, and the session is shown where it was until the next reload. The selection ends.
     const read = await reread();
-    const tree = afterMove(uiRef.current.tree, destination, shown);
-    update({ ...read, mode: { kind: "nav" }, query: "", selection: [], tree });
+    const { tree } = uiRef.current;
+    const after =
+      subject.kind === "context"
+        ? afterContextMove(tree, subject.path, [...destination, subject.path.at(-1)!])
+        : afterMove(tree, destination, shown);
+    update({ ...read, mode: { kind: "nav" }, query: "", selection: [], tree: after });
     // Against the scope as it resolves now: a scope whose context the move archived has fallen back already.
-    if (leavesScope(derive(uiRef.current).scope, destination)) resetScope();
+    // The moved heading is a row exactly when its destination is the scope or inside it.
+    const movedScope = subject.kind === "context" && !leavesScope(subject.path, scopeBefore);
+    if (movedScope || leavesScope(derive(uiRef.current).scope, destination)) resetScope();
   };
 
   /** Resets the scope to everything, so that what was just moved, created or edited is in sight, and remembers that. */

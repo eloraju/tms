@@ -128,6 +128,19 @@ async function renameInStore(
   return renameContextKey(path, contextKey, options);
 }
 
+/**
+ * Moves a context as `tms context move` does, the empty destination being the top level. Loaded when
+ * first called, so a picker that moves nothing never loads the store for it.
+ */
+async function moveContextInStore(
+  path: readonly string[],
+  destination: readonly string[],
+  options: { replaceArchived: boolean },
+): Promise<void> {
+  const { moveContextTo } = await import("./context-move");
+  await moveContextTo(path, destination.length ? destination : null, options);
+}
+
 /** Where the picker's data comes from; a test gives its own. */
 export interface Sources {
   snapshot: typeof tmux.snapshot;
@@ -184,6 +197,7 @@ export async function runTui() {
         reload={() => load(config)}
         remember={writes.write}
         move={(session, destination) => moveInStore(config, session, destination)}
+        moveContext={(path, destination, options) => moveContextInStore(path, destination, options)}
         edit={{ title: retitleInStore, rename: renameInStore }}
         onExit={resolve}
       />,
