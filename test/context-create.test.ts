@@ -114,12 +114,16 @@ describe("Scenario: A context is created with its members and its title", () => 
   });
 
   test("the members are adopted in their order", () => {
-    const order = db
+    // Two sessions with no member row yet, given in the reverse of their id order: each adopt
+    // inserts a row, so the rows' order is the order of the adopts.
+    const ordered = freshStore();
+    const members = [CALADAN, QUOTAS, HARKONNEN].map((tmsId) => ({ tmsId, running: [] }));
+    expect(createContext(ordered, ["Sietch"], members, null, 100)).toBeNull();
+    const order = ordered
       .query<{ tmsId: string }, []>("SELECT tms_id AS tmsId FROM members ORDER BY rowid")
       .all()
       .map((row) => row.tmsId);
-    // QUOTAS's row was there before, and is moved in place; CALADAN's is new.
-    expect(order).toEqual([QUOTAS, CALADAN]);
+    expect(order).toEqual([CALADAN, QUOTAS, HARKONNEN]);
   });
 
   test("a top-level path is created at the top level", () => {
