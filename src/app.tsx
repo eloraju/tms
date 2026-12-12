@@ -13,6 +13,7 @@ import {
   type ViewName,
 } from "./config";
 import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
+import { keyLine, type KeyLine } from "./context-key-line";
 import { parseContextKey, parseTitle } from "./contexts";
 import type { RenameRefusal } from "./store/contexts";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
@@ -20,6 +21,7 @@ import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
 import { filterSessions, sortSessions, type Match } from "./list";
 import { landingPane, needsMe, needyOutside, pinOrder, type NeedyPane, type Pins } from "./needs";
+import { contextsInside } from "./new-context";
 import { createFailure, nameProblem, startDirectory } from "./new-session";
 import type { Remembered } from "./store/picker";
 import * as tmux from "./tmux";
@@ -173,6 +175,8 @@ interface Derived {
   destinations: DestinationRow[];
   /** The first row the step's filter matches itself; none with no filter, or with nothing kept. */
   firstDestination: string | undefined;
+  /** What the context key prompt says about the text typed; `none` when the prompt is not open. */
+  keyLine: KeyLine;
 }
 
 // Memoised on the inputs that change least often, so cursor moves don't rebuild the tree.
@@ -227,6 +231,12 @@ function createDerive(config: Config) {
           ? treeRow.node.session
           : undefined;
     const step = destinations(whole, ui.mode.kind === "destination" ? ui.mode.query : "");
+    // From the whole tree, never the scoped one: a context outside the scope is shown, not archived.
+    const parent = ui.mode.kind === "contextKey" ? ui.mode.path.slice(0, -1) : [];
+    const line: KeyLine =
+      ui.mode.kind === "contextKey"
+        ? keyLine(ui.mode.value, parent, ui.mode.path.at(-1)!, contextsInside(whole, ui.data.contexts, parent))
+        : { kind: "none" };
     return {
       matches,
       sessionsIndex,
@@ -240,6 +250,7 @@ function createDerive(config: Config) {
       highlighted,
       destinations: step.rows,
       firstDestination: step.first,
+      keyLine: line,
     };
   };
 }
@@ -800,16 +811,22 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
 
   /**
    * Renames the context to the context key typed, while the TUI is up. An empty text does nothing, and
-   * one that cannot be a context key, or is taken beside it, keeps the prompt open with the reason. The
-   * context key it has changes nothing. After the rename the folds, the cursor and the scope follow the
+   * so does one under a line that it cannot be the context key or is taken: the line is on screen. The
+   * context key it has changes nothing. Under the line that it replaces an archived context, the store is
+   * asked to clear that one; never otherwise. What the picker knows is as old as its last read, so a
+   * refusal for a taken context key reads the view again and keeps the prompt open: one that is shown
+   * now is said to exist, and one that turned out archived gets its line, to be confirmed with another
+   * enter. After the rename the folds, the cursor and the scope follow the
    * context to its new path, in one update with the data read again, so that no frame is drawn with the
    * cursor fallen to the first row. A scope that moved is remembered. A context that is gone, or a store
    * that fails, closes the prompt with the reason in the footer and reads the view again.
    */
   const saveContextKey = async (mode: Extract<Mode, { kind: "contextKey" }>) => {
     if (mode.value.trim() === "") return;
+    const line = derive(uiRef.current).keyLine;
+    if (line.kind === "invalid" || line.kind === "taken") return;
     const parsed = parseContextKey(mode.value);
-    if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
+    if ("problem" in parsed) return;
     const from = mode.path;
     if (parsed.contextKey === from.at(-1)) return update({ mode: { kind: "nav" } });
     update({ mode: { ...mode, busy: true } });
@@ -822,14 +839,20 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         return { message: said(e) };
       }
     };
+    const exists = `"${[...from.slice(0, -1), parsed.contextKey].join(" / ")}" already exists`;
     let refusal: RenameRefusal | null;
     try {
-      refusal = await edit.rename(from, parsed.contextKey);
+      refusal = line.kind === "replaces" ? await edit.rename(from, parsed.contextKey, { replaceArchived: true }) : await edit.rename(from, parsed.contextKey);
     } catch (e) {
       return update({ ...(await reread()), mode: { kind: "nav" }, message: said(e) });
     }
-    if (refusal?.refused === "taken" || refusal?.refused === "taken-archived") {
-      return update({ mode: { ...mode, busy: false, error: refusal.message } });
+    // The store's message is never shown: for an archived context it names `--replace-archived`.
+    if (refusal?.refused === "taken") return update({ ...(await reread()), mode: { ...mode, busy: false, error: exists } });
+    if (refusal?.refused === "taken-archived") {
+      const read = await reread();
+      const open = { ...mode, busy: false, error: null };
+      const still = derive({ ...uiRef.current, ...read, mode: open }).keyLine.kind === "none";
+      return update({ ...read, mode: still ? { ...open, error: exists } : open });
     }
     if (refusal) return update({ ...(await reread()), mode: { kind: "nav" }, message: refusal.message });
     // The rename is made, so the view follows it also when it could not be read again: the reason is then
@@ -1022,7 +1045,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
           {ui.preview ? <PreviewPane name={previewed} preview={preview} scrollRef={previewRef} /> : null}
           {mode.kind === "help" ? <HelpOverlay width={width} height={height - 1} scrollRef={helpRef} /> : null}
         </box>
-        <Footer mode={mode} view={view} next={nextView(view)} query={query} preview={ui.preview} message={message} />
+        <Footer mode={mode} view={view} next={nextView(view)} query={query} preview={ui.preview} message={message} line={derived.keyLine} />
       </box>
     </ConfigContext.Provider>
   );
@@ -1442,6 +1465,7 @@ function Footer({
   query,
   preview,
   message,
+  line,
 }: {
   mode: Mode;
   view: ViewName;
@@ -1451,6 +1475,8 @@ function Footer({
   /** Whether the preview is shown. */
   preview: boolean;
   message: string | null;
+  /** What the context key prompt says about the text typed. */
+  line: KeyLine;
 }) {
   const { theme, keys } = useConfig();
   const k = (action: Action) => keyLabel(keys[action][0]);
@@ -1514,8 +1540,14 @@ function Footer({
           <span bg={theme.accent}> </span>
           {mode.error ? (
             <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : mode.busy ? (
+            <span fg={theme.dim}>{"   saving…"}</span>
+          ) : line.kind === "invalid" || line.kind === "taken" ? (
+            <span fg={theme.error}>{`   ${line.text}`}</span>
+          ) : line.kind === "replaces" ? (
+            <span fg={theme.accent}>{`   ${line.text}`}</span>
           ) : (
-            <span fg={theme.dim}>{mode.busy ? "   saving…" : "   enter save · esc cancel"}</span>
+            <span fg={theme.dim}>{"   enter save · esc cancel"}</span>
           )}
         </text>
       );
