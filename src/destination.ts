@@ -2,30 +2,33 @@
  * The rows of the destination step: where what is moved can go. Pure: no React and no tmux.
  */
 import { cut } from "./heading";
-import { groupIds, keepMatched, matchedNodes, matchesText, type GroupNode } from "./tree";
+import { groupIds, keepMatched, matchedNodes, matchesText, type GroupNode, type TreeNode } from "./tree";
 
-/** The row that stands for no context. Its path is empty. */
+/** The first row, which stands for the empty path: "no context" for sessions, "top level" for a context. */
 export const NO_CONTEXT_ID = "destination:none";
+
+/** The text of the first row: "no context" when sessions are moved, "top level" when a context is. */
+export type EmptyPathLabel = "no context" | "top level";
 
 export interface DestinationRow {
   /** The heading's id in the tree, or `NO_CONTEXT_ID`. */
   id: string;
   depth: number;
   /** The text of the row that is not a heading; null on a heading, which shows its node. */
-  label: "no context" | null;
-  /** The heading's node, with the title, count and state it has in the tree; null on "no context". */
+  label: EmptyPathLabel | null;
+  /** The heading's node, with the title, count and state it has in the tree; null on the first row. */
   group: GroupNode | null;
-  /** Context keys from the top-level context down; empty for "no context". */
+  /** Context keys from the top-level context down; empty for the first row. */
   path: readonly string[];
 }
 
 /**
- * "no context" first, then every heading of `whole`, all unfolded, in the tree's order. No sessions.
+ * The row `label` first, then every heading of `whole`, all unfolded, in the tree's order. No sessions.
  * `whole` is the tree before any scope or filter, so every context that is shown is a row, with the
- * top-level contexts at depth 0.
+ * top-level contexts at depth 0; for a context, it is the tree `withoutContext` leaves.
  */
-export function destinationRows(whole: GroupNode): DestinationRow[] {
-  const rows: DestinationRow[] = [{ id: NO_CONTEXT_ID, depth: 0, label: "no context", group: null, path: [] }];
+export function destinationRows(whole: GroupNode, label: EmptyPathLabel): DestinationRow[] {
+  const rows: DestinationRow[] = [{ id: NO_CONTEXT_ID, depth: 0, label, group: null, path: [] }];
   const walk = (group: GroupNode, depth: number) => {
     for (const node of group.children) {
       if (node.kind !== "group") continue;
@@ -35,6 +38,25 @@ export function destinationRows(whole: GroupNode): DestinationRow[] {
   };
   walk(whole, 0);
   return rows;
+}
+
+/**
+ * `whole` with the heading at `path` taken out, and so everything inside it: the tree the rows for
+ * moving that context are made from. The counts of the headings above it are left as they were, since
+ * the step draws none. A path that is no heading leaves the tree as it is.
+ */
+export function withoutContext(whole: GroupNode, path: readonly string[]): GroupNode {
+  const prune = (group: GroupNode): GroupNode => {
+    const children = group.children.flatMap((node): TreeNode[] => {
+      if (node.kind !== "group") return [node];
+      const same = node.path.length === path.length && node.path.every((key, i) => key === path[i]);
+      if (same) return [];
+      const above = node.path.length < path.length && node.path.every((key, i) => key === path[i]);
+      return [above ? prune(node) : node];
+    });
+    return { ...group, children };
+  };
+  return prune(whole);
 }
 
 /** The tree with its headings only: every session taken out, at every level. */
@@ -49,24 +71,28 @@ function headingsOnly(group: GroupNode): GroupNode {
  *
  * A heading matches as in the contexts view (see `filterTree`): on its context key or on its title. One
  * that matches keeps the headings inside it, and the headings above it are kept. No session takes part,
- * so a context is not kept for a member whose name matches. "no context" is kept when the query matches
- * that text. `first` is never a heading kept only for what is inside or above it.
+ * so a context is not kept for a member whose name matches. The first row is kept when the query matches
+ * its `label`. `first` is never a heading kept only for what is inside or above it.
  */
-export function filterDestinations(whole: GroupNode, query: string): { rows: DestinationRow[]; first: string | undefined } {
-  const all = destinationRows(whole);
+export function filterDestinations(
+  whole: GroupNode,
+  query: string,
+  label: EmptyPathLabel,
+): { rows: DestinationRow[]; first: string | undefined } {
+  const all = destinationRows(whole, label);
   if (query === "") return { rows: all, first: undefined };
   const headings = headingsOnly(whole);
   const nodes = matchedNodes(headings, query);
   const matched = new Set([...nodes].map((node) => node.id));
-  if (matchesText("no context", query)) matched.add(NO_CONTEXT_ID);
+  if (matchesText(label, query)) matched.add(NO_CONTEXT_ID);
   const kept = new Set([...matched, ...groupIds(keepMatched(headings, nodes))]);
   const rows = all.filter((row) => kept.has(row.id));
   return { rows, first: rows.find((row) => matched.has(row.id))?.id };
 }
 
 /**
- * The row the cursor starts on: the heading at `context`, or "no context" for the empty path. A path
- * that is no heading among `rows` gives "no context" too.
+ * The row the cursor starts on: the heading at `context`, or the first row for the empty path. A path
+ * that is no heading among `rows` gives the first row too.
  */
 export function startRow(rows: readonly DestinationRow[], context: readonly string[]): string {
   const at = rows.find(
@@ -77,7 +103,7 @@ export function startRow(rows: readonly DestinationRow[], context: readonly stri
 
 /**
  * Where the cursor is among `rows`: on the row `cursorId`, or, when a reload took that row away, back
- * on the start row for `context`. Never on "no context" for a heading that has gone: that row means
+ * on the start row for `context`. Never on the first row for a heading that has gone: that row means
  * something else.
  */
 export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, context: readonly string[]): number {
@@ -88,8 +114,8 @@ export function cursorIndex(rows: readonly DestinationRow[], cursorId: string, c
 }
 
 /**
- * The title of the pane during the step, " move impl-quotas to ": it names what is moved, since no row
- * does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
+ * The title of the pane during the step, " move impl-quotas to " or " move Arrakis to ": it names what
+ * is moved, since no row does. Short of `columns` for its text, the name is cut at its end and the words around it are kept.
  */
 export function destinationTitle(shown: string, columns: number): string {
   const [before, after] = ["move ", " to"];
