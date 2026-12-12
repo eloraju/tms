@@ -60,3 +60,11 @@ export function renameContextInTree(state: TreeState, from: readonly string[], t
   const rewrite = (id: string) => (id === old || id.startsWith(`${old}/`) ? now + id.slice(old.length) : id);
   return { expanded: new Set([...state.expanded].map(rewrite)), cursorId: rewrite(state.cursorId) };
 }
+
+/**
+ * The folds and cursor after the context at `from` became the one at `to`: the fold of `from` and of every
+ * heading inside it is kept under its new path, every heading above `to` is unfolded, and the cursor is on `to`.
+ */
+export function afterContextMove(state: TreeState, from: readonly string[], to: readonly string[]): TreeState {
+  return afterContextEdit(renameContextInTree(state, from, to), to);
+}
