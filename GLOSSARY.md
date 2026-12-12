@@ -56,7 +56,7 @@ The picker's step, opened by a move, that lists the **Contexts** that are not **
 _Avoid_: target picker, move dialog, destination view
 
 **Selection**:
-The **Sessions** chosen with `space` in the **Contexts view** for one move, in the order they were chosen. It is kept only while the picker is open, and is not one of **What the picker remembers**. A **Context** is never in it.
+The **Sessions** chosen with `space` in the **Contexts view** for one move or one create, in the order they were chosen. It is kept only while the picker is open, and is not one of **What the picker remembers**. A **Context** is never in it.
 _Avoid_: multi-select, marked sessions, picked sessions
 
 **Context history**:
