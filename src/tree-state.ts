@@ -31,9 +31,22 @@ export function renameInTree(state: TreeState, from: string, to: string): TreeSt
  * Headings that were unfolded stay unfolded. `destination` is a path of context keys, empty for no context.
  */
 export function afterMove(state: TreeState, destination: readonly string[], name: string): TreeState {
-  const expanded = new Set(state.expanded);
-  for (let i = 1; i <= destination.length; i++) expanded.add(groupId(destination.slice(0, i)));
-  return { expanded, cursorId: sessionId(name) };
+  return { expanded: unfoldedTo(state.expanded, destination), cursorId: sessionId(name) };
+}
+
+/**
+ * The folds with every heading above `path` unfolded, and the cursor on the heading at `path`. Headings
+ * that were unfolded stay unfolded; the heading itself is neither unfolded nor folded.
+ */
+export function afterContextEdit(state: TreeState, path: readonly string[]): TreeState {
+  return { expanded: unfoldedTo(state.expanded, path.slice(0, -1)), cursorId: groupId([...path]) };
+}
+
+/** `expanded` with the heading at `path` and every heading above it added. */
+function unfoldedTo(expanded: ReadonlySet<string>, path: readonly string[]): Set<string> {
+  const unfolded = new Set(expanded);
+  for (let i = 1; i <= path.length; i++) unfolded.add(groupId(path.slice(0, i)));
+  return unfolded;
 }
 
 /**
