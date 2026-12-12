@@ -324,8 +324,22 @@ as without one.
 `c` asks two things in the footer, one after the other. First the context key, in a prompt that says
 where it goes, as in `new context in Atreides / Arrakis →`, or `new context at the top level →`. The place
 is fixed when `c` is pressed. The prompt takes one context key with the spaces around it
-dropped, not a path: an empty text does nothing, and a text that cannot be one context key, such as
-`A / B`, keeps the prompt open with a line that says why. `enter` on a context key goes on to the title,
+dropped, not a path, and an empty text does nothing. While you type, a line beside the prompt says
+what is wrong with the context key, from the first key, before `enter`:
+
+- A text that cannot be one context key, such as `A / B`, has a line that says why, and `enter`
+  does nothing under it.
+- A context key that a context in that place already has, and that is shown, has a line that says
+  so, as in `"Atreides / Arrakis" already exists`, and `enter` does nothing under it. Putting
+  sessions into a context that exists is a move, and `m` does that.
+- A context key that an archived context in that place has: `replaces an archived context`.
+  `enter` under this line goes on to the title, and the line stays beside the title prompt. `enter`
+  at the title then clears the archived context, with its title, the contexts inside it and their
+  context history, and creates the new context in its place, with nothing of what the archived one
+  had. Without the line on screen nothing is ever cleared. Only a create from the picker replaces
+  an archived context: `tms context adopt` into an archived context still brings it back, as it was.
+
+`enter` on a context key goes on to the title,
 in a prompt that shows the whole path of the new context, as in `title for Atreides / Arrakis / Sietch
 →`. The title may be left empty. `esc` and `^c` at either prompt cancel the whole create: no context is
 created, and the selection, the query, the folds and the cursor are as they were. Text can be pasted
@@ -345,6 +359,13 @@ outside the scope, the scope is reset to everything, and that is remembered like
 change; a create inside the scope keeps it. A create that fails changes nothing: the prompt goes
 back to the context key, as typed, with a line that says why, and the selection, the query, the
 folds, the cursor and the scope are as they were.
+
+What the picker knows is as old as its last read. When the store finds the context key taken all
+the same, because something outside the picker changed it while the prompts were open, nothing is
+created, the view is read again and the prompt goes back to the context key: with
+`"Atreides / Giedi" already exists` for a context that has a member now, also one that was under
+the line `replaces an archived context` when `enter` was pressed, and with
+`replaces an archived context` for one that is archived now, to be confirmed with another `enter`.
 
 #### Editing a context from its heading
 
@@ -652,9 +673,11 @@ is refused, and listing never creates the store.
 ### Clearing
 
 Nothing is forgotten on its own: an archived context stays in the store, with its title and
-context history, until it is cleared. `tms context clear` does that, and there is one other way:
-`tms context rename` with `--replace-archived` clears an archived context that has the context key
-the renamed context is given (above).
+context history, until it is cleared. `tms context clear` does that, and there are other ways, each
+asked for: `tms context rename` with `--replace-archived` clears an archived context that has the
+context key the renamed context is given (above), and in the picker a rename or a create confirmed
+under the line `replaces an archived context` does the same (see "Editing a context from its
+heading" and "Creating a context").
 
 ```sh
 tms context clear archived "Atreides / Caladan"          # prints each path it cleared
