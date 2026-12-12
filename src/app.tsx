@@ -731,8 +731,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * TUI is up. Then the contexts view is back with the query cleared, nothing selected, the way to the
    * destination unfolded and the cursor on the session the step was about. When the destination is
    * outside the scope as it resolves once the move is made, the scope is reset to everything, and that is
-   * remembered. A move that fails leaves the view as it was before the step, with the reason in the
-   * footer and the selection kept.
+   * remembered. A move that fails stops at the session it failed on, and the view is back with the
+   * sessions read again, the reason in the footer and the selection kept: as it was before the step
+   * for one session, and for several with those moved before the failure in their new place.
    *
    * A step opened for the selection reads the sessions again first, and moves the selected sessions that
    * are still there: one that has ended is left out without a message, and the last one left is the one
