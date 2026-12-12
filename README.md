@@ -232,7 +232,7 @@ view one `ctrl+t` away:
 #### Selecting sessions
 
 `space` (`keys.toggleSelection`) on a session selects it, and `space` again takes it out of the
-selection. A selected session has the mark `●` in front of its name, and the title of the view says
+selection. A selected session has the mark `●` in front of it, and the title of the view says
 how many are selected for as long as any is: `3 selected` at everything, and after the scope when
 narrowed, as in `Atreides · 3 selected`, before the count of sessions outside the scope that need
 attention. Like that count, it is never cut. It counts every selected session, also those that a
