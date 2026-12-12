@@ -517,7 +517,10 @@ describe("Scenario: The binding can be changed and is listed", () => {
     const { config } = parseConfig(null, "/cfg.json");
     expect(config.keys.move).toEqual(["m"]);
     const labels = helpSections(config).find((s) => s.title === "session")!.entries.map((e) => e.label);
-    expect(labels[labels.indexOf("rename a session, or a context from its heading") + 1]).toBe(LABEL);
+    // Only the key for selecting stands between them.
+    expect(labels.slice(labels.indexOf("rename a session, or a context from its heading") + 1, labels.indexOf(LABEL))).toEqual([
+      "select the session, or take it out of the selection",
+    ]);
   });
 
   test('with keys.move set to ["M"], the session section lists "M" with the label for moving', () => {
@@ -529,6 +532,34 @@ describe("Scenario: The binding can be changed and is listed", () => {
 
   test('with views set to ["sessions"], no entry for moving is listed', () => {
     const { config } = parse({ keys: { move: ["M"] }, views: ["sessions"] });
+    const labels = helpSections(config).flatMap((s) => s.entries.map((e) => e.label));
+    expect(labels).not.toContain(LABEL);
+  });
+});
+
+describe("Scenario: The binding for selecting can be changed and is listed", () => {
+  const LABEL = "select the session, or take it out of the selection";
+
+  test('no configuration file: "toggleSelection" is bound to space, before "move" in the session section', () => {
+    const { config } = parseConfig(null, "/cfg.json");
+    expect(config.keys.toggleSelection).toEqual([" "]);
+    // The older action keeps its name and its key.
+    expect(config.keys.select).toEqual(["return"]);
+    const session = helpSections(config).find((s) => s.title === "session")!;
+    expect(session.entries).toContainEqual({ keys: ["space"], label: LABEL });
+    const labels = session.entries.map((e) => e.label);
+    expect(labels[labels.indexOf(LABEL) + 1]).toBe("move the session to a context, or to no context");
+  });
+
+  test('with keys.toggleSelection set to ["v"], the session section lists "v" with the label for selecting', () => {
+    const { config, warning } = parse({ keys: { toggleSelection: ["v"] } });
+    expect(warning).toBeNull();
+    const session = helpSections(config).find((s) => s.title === "session")!;
+    expect(session.entries).toContainEqual({ keys: ["v"], label: LABEL });
+  });
+
+  test('with views set to ["sessions"], no entry for selecting is listed', () => {
+    const { config } = parse({ keys: { toggleSelection: ["v"] }, views: ["sessions"] });
     const labels = helpSections(config).flatMap((s) => s.entries.map((e) => e.label));
     expect(labels).not.toContain(LABEL);
   });

@@ -167,6 +167,11 @@
         "previewUp": { "$ref": "#/$defs/keyList", "default": ["K"] },
         "kill": { "$ref": "#/$defs/keyList", "default": ["x"] },
         "rename": { "$ref": "#/$defs/keyList", "default": ["r"] },
+        "toggleSelection": {
+          "$ref": "#/$defs/keyList",
+          "default": ["space"],
+          "description": "In the contexts view, selects the session under the cursor, or takes it out of the selection. Does nothing on a heading and in the sessions view; in the search input the key is typed into the query."
+        },
         "move": {
           "$ref": "#/$defs/keyList",
           "default": ["m"],

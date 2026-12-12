@@ -42,6 +42,7 @@ const LABELS: Record<Action, string> = {
   kill: "kill session",
   confirm: "confirm a kill (any other key cancels)",
   rename: "rename a session, or a context from its heading",
+  toggleSelection: "select the session, or take it out of the selection",
   move: "move the session to a context, or to no context",
   newSession: "new session",
   quit: "quit",
@@ -49,15 +50,15 @@ const LABELS: Record<Action, string> = {
   help: "toggle this help",
 };
 
-/** The actions of the contexts view: the scope keys and the move. They do nothing without that view. */
-const CONTEXTS_VIEW_ACTIONS: Action[] = ["narrow", "widen", "resetScope", "move"];
+/** The actions of the contexts view: the scope keys, selecting and the move. They do nothing without that view. */
+const CONTEXTS_VIEW_ACTIONS: Action[] = ["narrow", "widen", "resetScope", "toggleSelection", "move"];
 
 /** Actions in display order; those in no group aren't shown. */
 const GROUPS: [string, Action[]][] = [
   ["navigation", ["down", "up", "top", "bottom"]],
   ["views", ["toggleView", "sessionsView", "contextsView", "sort", "search", "collapse", "expand", "narrow", "widen", "resetScope"]],
   ["preview", ["togglePreview", "previewDown", "previewUp"]],
-  ["session", ["select", "newSession", "rename", "move", "kill", "confirm"]],
+  ["session", ["select", "newSession", "rename", "toggleSelection", "move", "kill", "confirm"]],
   ["general", ["help", "back", "quit"]],
 ];
 
@@ -71,7 +72,7 @@ export function helpSections(config: Config): HelpSection[] {
   const offCycle = (action: Action) =>
     ((Object.values(VIEW_ACTIONS) as Action[]).includes(action) && !viewForAction(config, action)) ||
     (action === "toggleView" && config.views.length < 2) ||
-    // Sorting is the sessions view's alone; the scope and the move are the contexts view's.
+    // Sorting is the sessions view's alone; the scope, selecting and the move are the contexts view's.
     (action === "sort" && !config.views.includes("sessions")) ||
     (CONTEXTS_VIEW_ACTIONS.includes(action) && !config.views.includes("contexts"));
   const entry = (action: Action, keys = config.keys[action]): HelpEntry[] =>
