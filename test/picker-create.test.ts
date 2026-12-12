@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { openStore, storePath } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+import { cli, type Cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The mark a selected session's row has before its name. */
 const MARK = "● ";
@@ -456,5 +456,144 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
     expect(await until(() => footer(p).includes("invalid title: it must be one line"))).toBe(true);
     expect(footer(p)).toStartWith(" title for Harkonnen / Giedi → ");
     expect(await listed()).toBe(START);
+  }, 30_000);
+});
+
+describe.skipIf(!hasTmux)("the create prompt says when the context key is taken", () => {
+  const server = startServer("tms-picker-create-taken");
+  const pickers: Picker[] = [];
+  const AGENT = "7c1e5d0a-3b9f-4e62-a8d4-5f0c2b6e91a7";
+  const members = [
+    ["impl-quotas", "Atreides / Arrakis"],
+    ["leto", "Atreides"],
+  ] as const;
+
+  const ok = async (ran: Promise<{ exitCode: number; stderr: string }>) => {
+    const { exitCode, stderr } = await ran;
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+  };
+  const payload = (agentId: string) =>
+    JSON.stringify({ v: 1, mod: "0.1.0", session_id: agentId, config_dir: "/home/paul/.claude", cwd: "/home/paul/giedi" });
+  /** What `tms context list` prints after `fresh`. */
+  const START = ["Atreides", "  - leto", "  Arrakis", "    - impl-quotas", "  Giedi — Giedi ops (archived)", ""].join("\n");
+
+  /**
+   * A store of its own: "Atreides" holds "leto", "Arrakis", shown, and "Giedi", archived, with the title
+   * "Giedi ops" and the context history of `AGENT` from the session "giedi-ops" while it was a member.
+   */
+  const fresh = async () => {
+    const tms = cli(server);
+    for (const [name, path] of members) await ok(tms("context", "adopt", path, "--session", name));
+    await ok(tms("context", "adopt", "Atreides / Giedi", "--session", "giedi-ops"));
+    await ok(tms("context", "title", "Atreides / Giedi", "Giedi ops"));
+    const inside = cli(server, { session: "giedi-ops", env: { XDG_STATE_HOME: tms.stateHome, TMS_CONFIG_PATH: tms.configPath } });
+    await ok(inside.withStdin(payload(AGENT), "agent", "start"));
+    await ok(tms("context", "release", "--session", "giedi-ops"));
+    expect((await tms("context", "list")).stdout).toBe(START);
+    expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT);
+    return tms;
+  };
+  /** The picker on `tms`'s store, from "scratch", with every heading unfolded and the create prompt open on "leto". */
+  const prompt = async (tms: Cli) => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      remember(db, { scope: [] });
+    } finally {
+      db.close();
+    }
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("scratch (current)", 5000)).toBe(true);
+    await unfoldAll(p);
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, "leto", 300)); i++) p.press("Down");
+    expect(await cursorOn(p, "leto")).toBe(true);
+    p.press("c");
+    expect(await until(() => footer(p) === " new context in Atreides →     enter next · esc cancel")).toBe(true);
+    return p;
+  };
+
+  beforeAll(() => {
+    for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: The context key is taken", async () => {
+    const tms = await fresh();
+    const p = await prompt(tms);
+
+    // A context that is shown: the line says so as it is typed, and enter leaves the prompt open.
+    p.press("Arrakis");
+    expect(await until(() => footer(p) === ' new context in Atreides → Arrakis    "Atreides / Arrakis" already exists')).toBe(true);
+    p.press("Enter");
+    await Bun.sleep(300);
+    expect(footer(p)).toBe(' new context in Atreides → Arrakis    "Atreides / Arrakis" already exists');
+
+    // An archived one: the line is on screen before enter, and stays at the title.
+    p.press("C-u", "Giedi");
+    expect(await until(() => footer(p) === " new context in Atreides → Giedi    replaces an archived context")).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p) === " title for Atreides / Giedi →     replaces an archived context")).toBe(true);
+    expect((await tms("context", "list")).stdout).toBe(START);
+
+    p.press("Enter");
+    expect(await until(() => labels(p).includes("▾ Giedi"), 5000)).toBe(true);
+    expect(labels(p)).toEqual(["▾ Atreides", "▾ Arrakis", "impl-quotas", "▾ Giedi", "leto", "giedi-ops", "scratch (current)"]);
+    expect(await cursorOn(p, "leto")).toBe(true);
+    expect((await tms("context", "list")).stdout).toBe(["Atreides", "  Arrakis", "    - impl-quotas", "  Giedi", "    - leto", ""].join("\n"));
+    const history = await tms("context", "history", "Atreides / Giedi");
+    expect(history.exitCode).toBe(0);
+    expect(history.stdout).not.toContain(AGENT);
+  }, 30_000);
+
+  test("Scenario: An archived context that got a member meanwhile is not replaced", async () => {
+    const tms = await fresh();
+    const p = await prompt(tms);
+    p.press("Giedi");
+    expect(await until(() => footer(p) === " new context in Atreides → Giedi    replaces an archived context")).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p) === " title for Atreides / Giedi →     replaces an archived context")).toBe(true);
+
+    await ok(tms("context", "adopt", "Atreides / Giedi", "--session", "giedi-ops"));
+    const before = (await tms("context", "list")).stdout;
+    expect(before).toBe(["Atreides", "  - leto", "  Arrakis", "    - impl-quotas", "  Giedi — Giedi ops", "    - giedi-ops", ""].join("\n"));
+    p.press("Enter");
+
+    expect(await until(() => footer(p) === ' new context in Atreides → Giedi    "Atreides / Giedi" already exists', 5000)).toBe(true);
+    expect((await tms("context", "list")).stdout).toBe(before);
+    expect((await tms("context", "history", "Atreides / Giedi")).stdout).toContain(AGENT);
+  }, 30_000);
+
+  test("a context archived since the last read gets its line, and only a second enter clears it", async () => {
+    const tms = await fresh();
+    const p = await prompt(tms);
+    p.press("Ix");
+    expect(await until(() => footer(p) === " new context in Atreides → Ix    enter next · esc cancel")).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p) === " title for Atreides / Ix →     enter create · esc cancel")).toBe(true);
+
+    await ok(tms("context", "adopt", "Atreides / Ix", "--session", "giedi-ops"));
+    await ok(tms("context", "release", "--session", "giedi-ops"));
+    const before = (await tms("context", "list")).stdout;
+    expect(before).toContain("  Ix (archived)\n");
+    p.press("Enter");
+
+    // Back at the context key under the line; the store's own message, which names a flag, is never shown.
+    expect(await until(() => footer(p) === " new context in Atreides → Ix    replaces an archived context", 5000)).toBe(true);
+    await Bun.sleep(300);
+    expect(footer(p)).not.toContain("--replace-archived");
+    expect((await tms("context", "list")).stdout).toBe(before);
+
+    p.press("Enter");
+    expect(await until(() => footer(p) === " title for Atreides / Ix →     replaces an archived context")).toBe(true);
+    p.press("Enter");
+    expect(await until(() => labels(p).includes("▾ Ix"), 5000)).toBe(true);
+    expect(await cursorOn(p, "leto")).toBe(true);
+    expect((await tms("context", "list")).stdout).toContain("  Ix\n    - leto\n");
   }, 30_000);
 });
