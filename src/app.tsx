@@ -465,9 +465,12 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (treeRow?.node.kind === "session") switchTo(treeRow.node.session.name);
   };
 
-  /** Shows another view, putting the cursor where the contexts view's query wants it. */
+  /**
+   * Shows another view, putting the cursor where the contexts view's query wants it. The sessions view
+   * ends the selection: it has no headings, so a selection there could be neither seen nor used.
+   */
   const showView = (view: ViewName, patch: Partial<Ui> = {}) => {
-    update({ ...patch, view });
+    update({ ...patch, view, ...(view === "sessions" ? { selection: [] } : {}) });
     settleContextsCursor(false);
   };
 
@@ -605,6 +608,9 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       case "quit":
         return onExit(null);
       case "back":
+        // A selection is cleared first. Only a selected session that is still there counts, so a
+        // selection of ended sessions does not take an escape.
+        if (derive(s).selected.length) return update({ selection: [] });
         if (s.query) return typeQuery("");
         return onExit(null);
       case "help":
