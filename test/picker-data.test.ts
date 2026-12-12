@@ -174,6 +174,38 @@ describe("what the picker remembers, read with its data", () => {
     });
   });
 
+  describe("Scenario: The picker's data names archived contexts", () => {
+    test('its contexts hold "Atreides", "Atreides/Arrakis", "Fremen" and "Fremen/Arrakis"', async () => {
+      const path = storeAt();
+      const db = openStore({ TMS_STATE_PATH: path });
+      try {
+        // "impl-quotas" in "Atreides / Arrakis"; "Fremen / Arrakis" has no member, so it is archived.
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (1, NULL, 'Atreides', 0)");
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (2, 1, 'Arrakis', 0)");
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (3, NULL, 'Fremen', 0)");
+        db.run("INSERT INTO contexts (id, parent_id, context_key, recorded_at) VALUES (4, 3, 'Arrakis', 0)");
+        db.run("INSERT INTO members (tms_id, context_id, adopted_at) VALUES ('id-quotas', 2, 0)");
+      } finally {
+        db.close();
+      }
+      const { data } = await read(config(["contexts", "sessions"]), sources(path));
+      expect([...data.contexts].toSorted()).toEqual(["Atreides", "Atreides/Arrakis", "Fremen", "Fremen/Arrakis"]);
+      expect(data.sessions.map((x) => x.context)).toEqual([["Atreides", "Arrakis"], []]);
+    });
+
+    test("with no store they are empty", async () => {
+      const path = storeAt();
+      const { data } = await read(config(["contexts", "sessions"]), sources(path));
+      expect(existsSync(path)).toBe(false);
+      expect(data.contexts.size).toBe(0);
+    });
+
+    test("without the contexts view they are empty", async () => {
+      const { data } = await read(config(["sessions"]), { snapshot, store: store().store });
+      expect(data.contexts.size).toBe(0);
+    });
+  });
+
   test("a store that cannot be opened: the defaults, and contexts not shown only when asked for", async () => {
     const path = storeAt();
     const db = openStore({ TMS_STATE_PATH: path });
