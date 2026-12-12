@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { openStore } from "../src/store";
+import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+
+/** The rows on screen, the cursor marker kept: no status column, no trailing space. */
+const shown = (p: Picker) =>
+  p
+    .screen()
+    .split("\n")
+    .slice(1)
+    .map((line) => line.split("│")[1] ?? "")
+    .filter((line) => line.trim() !== "" && !line.includes("─"))
+    .map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
+/** The row the cursor is on, trimmed, without its marker; empty when no row has it. */
+const cursorRow = (p: Picker) => shown(p).find((row) => row.startsWith("▌"))?.slice(1).trim() ?? "";
+const cursorOn = (p: Picker, label: string, ms?: number) => until(() => cursorRow(p) === label, ms);
+/** A heading's text as drawn, found by how it starts; empty when no heading starts so. */
+const heading = (p: Picker, starts: string) =>
+  shown(p)
+    .map((row) => row.slice(1).trim())
+    .find((row) => row.startsWith(`▾ ${starts}`) || row.startsWith(`▸ ${starts}`)) ?? "";
+/** The picker's last line. */
+const footer = (p: Picker) => p.screen().trimEnd().split("\n").at(-1) ?? "";
+
+const ARRAKIS = "Atreides / Arrakis";
+const CHOICE = " rename Arrakis: (k)ey/(t)itle · esc cancel";
+
+describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
+  const server = startServer("tms-picker-edit-context");
+  const tms = cli(server);
+  const pickers: Picker[] = [];
+  const members = [
+    ["impl-quotas", ARRAKIS],
+    ["caladan-docs", "Atreides / Caladan"],
+    ["feyd", "Harkonnen"],
+  ] as const;
+
+  /** The picker, from "scratch" in no context, in the contexts view with every heading unfolded. */
+  const open = async () => {
+    const p = picker(tms, server, { session: "scratch", width: 200 });
+    pickers.push(p);
+    expect(await showsContextsView(p, 5000)).toBe(true);
+    expect(await p.shows("scratch (current)", 5000)).toBe(true);
+    await unfoldAll(p);
+    return p;
+  };
+  /** Opens and closes the key overview: once it has closed, every key pressed before it has been read. */
+  const settle = async (p: Picker) => {
+    p.press("?");
+    expect(await p.shows("┌─ keys ")).toBe(true);
+    p.press("?");
+    expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
+  };
+  /** Moves the cursor down to the row `label`, from the first row. */
+  const goTo = async (p: Picker, label: string) => {
+    p.press("Home");
+    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
+    expect(await cursorOn(p, label)).toBe(true);
+  };
+  const setTitle = async (title: string) => expect((await tms("context", "title", ARRAKIS, title)).exitCode).toBe(0);
+  const list = async () => (await tms("context", "list")).stdout;
+  /** The store's recorded time of the context "Arrakis". */
+  const recordedAt = () => {
+    const db = openStore({ XDG_STATE_HOME: tms.stateHome });
+    try {
+      return db.query<{ at: number }, []>("SELECT recorded_at AS at FROM contexts WHERE context_key = 'Arrakis'").get()!.at;
+    } finally {
+      db.close();
+    }
+  };
+
+  beforeAll(async () => {
+    for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
+    for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
+  });
+
+  afterAll(() => {
+    for (const p of pickers) p.close();
+    server.kill();
+  });
+
+  test("Scenario: r on a heading asks, and r on a session does not", async () => {
+    await setTitle("");
+    const p = await open();
+    await goTo(p, "▾ Arrakis");
+    const rows = shown(p);
+
+    p.press("r");
+    expect(await until(() => footer(p) === CHOICE)).toBe(true);
+    // No other key answers the choice, "k" not yet either, and none of them moves the cursor.
+    p.press("x", "k", "j");
+    await Bun.sleep(300);
+    expect(footer(p)).toBe(CHOICE);
+    expect(shown(p)).toEqual(rows);
+    // The keys were read by the choice: esc leaves it, and nothing they are bound to has happened.
+    p.press("Escape");
+    expect(await p.shows("r rename")).toBe(true);
+    await settle(p);
+    expect(shown(p)).toEqual(rows);
+
+    // On a session, the prompt for the session's name.
+    await goTo(p, "impl-quotas");
+    p.press("r");
+    expect(await until(() => footer(p).startsWith(" rename impl-quotas → impl-quotas"))).toBe(true);
+    expect(footer(p)).toContain("enter save · esc cancel");
+  }, 30_000);
+});
