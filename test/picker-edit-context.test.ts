@@ -156,4 +156,62 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     expect(shown(p)).toEqual(rows);
     expect(recordedAt()).toBe(at);
   }, 30_000);
+
+  test("Scenario: I give a context a title, and take it away", async () => {
+    await setTitle("");
+    const p = await open();
+    // By context key, "Arrakis" is before "Caladan".
+    expect(shown(p).map((row) => row.slice(1).trim()).filter((row) => row.startsWith("▾ "))).toEqual([
+      "▾ Atreides",
+      "▾ Arrakis",
+      "▾ Caladan",
+      "▾ Harkonnen",
+    ]);
+    await goTo(p, "▾ Arrakis");
+
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → "))).toBe(true);
+    for (const key of "Spice quotas") p.press(key === " " ? "Space" : key);
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → Spice quotas "))).toBe(true);
+    p.press("Enter");
+    // The title leads, with the context key after it. By its title the heading is after "Caladan" now,
+    // and the cursor is on it there.
+    expect(await cursorOn(p, "▾ Spice quotas · Arrakis")).toBe(true);
+    expect(shown(p).map((row) => row.slice(1).trim()).filter((row) => row.startsWith("▾ "))).toEqual([
+      "▾ Atreides",
+      "▾ Caladan",
+      "▾ Spice quotas · Arrakis",
+      "▾ Harkonnen",
+    ]);
+    expect(footer(p)).toContain("r rename");
+    expect(await list()).toContain("Arrakis — Spice quotas\n");
+
+    // Emptied and confirmed: the title is removed.
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → Spice quotas "))).toBe(true);
+    p.press("C-u", "Enter");
+    expect(await cursorOn(p, "▾ Arrakis")).toBe(true);
+    expect(heading(p, "Spice quotas")).toBe("");
+    expect(shown(p).map((row) => row.slice(1).trim()).filter((row) => row.startsWith("▾ "))).toEqual([
+      "▾ Atreides",
+      "▾ Arrakis",
+      "▾ Caladan",
+      "▾ Harkonnen",
+    ]);
+    expect(await list()).not.toContain("Spice quotas");
+  }, 30_000);
+
+  test("Scenario: I cancel a rename", async () => {
+    await setTitle("Spice quotas");
+    const p = await open();
+    await goTo(p, "▾ Spice quotas · Arrakis");
+    const screen = p.screen();
+    const before = await list();
+
+    p.press("r");
+    expect(await until(() => footer(p) === CHOICE)).toBe(true);
+    p.press("Escape");
+    expect(await until(() => p.screen() === screen)).toBe(true);
+    expect(await list()).toBe(before);
+  }, 30_000);
 });
