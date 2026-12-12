@@ -268,9 +268,9 @@ when it is shown, stays on that session. The cursor starts on where the session 
 of the context it is a member of, or on `no context` for a session in none.
 
 With sessions selected, `m` opens the step for all of them, whatever row the cursor is on, also a
-heading. The step is then about the last one selected: with one selected the title names it, as
-above, and with more it counts them, as in `move 3 sessions to`. The preview stays on the last one
-selected, and the cursor starts on where that one is. `enter` moves every selected session into
+heading. The step is then about the last one selected: with one selected the title says which
+session, as above, and with more it counts them, as in `move 3 sessions to`. The preview stays on
+the last one selected, and the cursor starts on where that one is. `enter` moves every selected session into
 the context under the cursor, or releases every one of them for `no context`, and a selected
 session that ended in the meantime is left out.
 
