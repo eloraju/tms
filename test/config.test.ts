@@ -548,7 +548,7 @@ describe("Scenario: The binding for selecting can be changed and is listed", () 
     const session = helpSections(config).find((s) => s.title === "session")!;
     expect(session.entries).toContainEqual({ keys: ["space"], label: LABEL });
     const labels = session.entries.map((e) => e.label);
-    expect(labels[labels.indexOf(LABEL) + 1]).toBe("move the selected sessions, or the session, to a context or to no context");
+    expect(labels[labels.indexOf(LABEL) + 1]).toBe("move the selected sessions, or the session or the context under the cursor");
   });
 
   test('with keys.toggleSelection set to ["v"], the session section lists "v" with the label for selecting', () => {
