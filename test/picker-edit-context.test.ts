@@ -104,4 +104,56 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     expect(await until(() => footer(p).startsWith(" rename impl-quotas → impl-quotas"))).toBe(true);
     expect(footer(p)).toContain("enter save · esc cancel");
   }, 30_000);
+
+  test("Scenario: The title prompt is filled in, and a text that is not a title keeps it open", async () => {
+    await setTitle("Spice quotas");
+    const p = await open();
+    await goTo(p, "▾ Spice quotas · Arrakis");
+
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → Spice quotas"))).toBe(true);
+    expect(footer(p)).toContain("enter save · esc cancel");
+
+    // A control character, pasted: a tab. Typed, it would be a key and not text.
+    const filledIn = footer(p);
+    p.paste("\t");
+    // A paste is read apart from the keys: enter only once it is in the prompt.
+    expect(await until(() => footer(p) !== filledIn)).toBe(true);
+    p.press("Enter");
+    expect(await p.shows("   invalid title")).toBe(true);
+    // The prompt is still open, with the line in place of the hint.
+    expect(footer(p)).toStartWith(" title of Atreides / Arrakis → Spice quotas");
+    expect(footer(p)).toContain("invalid title: it must be one line");
+    expect(footer(p)).not.toContain("enter save");
+    expect(await list()).toContain("Arrakis — Spice quotas\n");
+
+    // An edit takes the line away, and the prompt still takes keys.
+    p.press("BSpace");
+    expect(await until(() => footer(p).includes("enter save · esc cancel"))).toBe(true);
+  }, 30_000);
+
+  test("Scenario: esc in the title prompt, and an unchanged title, change nothing", async () => {
+    await setTitle("Spice quotas");
+    const at = recordedAt();
+    const p = await open();
+    await goTo(p, "▾ Spice quotas · Arrakis");
+    const rows = shown(p);
+    const navigation = footer(p);
+
+    p.press("r", "t", "x", "y");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → Spice quotasxy"))).toBe(true);
+    p.press("Escape");
+    expect(await until(() => footer(p) === navigation)).toBe(true);
+    expect(shown(p)).toEqual(rows);
+    expect(await list()).toContain("Arrakis — Spice quotas\n");
+
+    // The title it has, confirmed: nothing is recorded as use of the context.
+    p.press("r", "t");
+    expect(await until(() => footer(p).startsWith(" title of Atreides / Arrakis → Spice quotas "))).toBe(true);
+    p.press("Enter");
+    expect(await until(() => footer(p) === navigation)).toBe(true);
+    await settle(p);
+    expect(shown(p)).toEqual(rows);
+    expect(recordedAt()).toBe(at);
+  }, 30_000);
 });
