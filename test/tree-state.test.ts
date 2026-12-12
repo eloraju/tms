@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
-import { afterMove, initialTree, renameInTree } from "../src/tree-state";
+import { afterContextMove, afterMove, initialTree, renameInTree } from "../src/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({
@@ -97,5 +97,38 @@ describe("tree state", () => {
     const after = afterMove(state, [], "scratch");
     expect([...after.expanded]).toEqual([groupId(["Atreides"])]);
     expect(after.cursorId).toBe(sessionId("scratch"));
+  });
+
+  test("Scenario: The folds follow the moved context", () => {
+    const state = {
+      expanded: new Set([groupId(["Atreides"]), groupId(["Atreides", "Arrakis"])]),
+      cursorId: groupId(["Atreides", "Arrakis"]),
+    };
+    // "Spice quotas" inside "Arrakis" and "Fremen" are folded: they are not in the set.
+    const after = afterContextMove(state, ["Atreides", "Arrakis"], ["Fremen", "Arrakis"]);
+    expect(after.expanded.has(groupId(["Fremen"]))).toBe(true);
+    expect(after.expanded.has(groupId(["Fremen", "Arrakis"]))).toBe(true);
+    expect(after.expanded.has(groupId(["Fremen", "Arrakis", "Spice quotas"]))).toBe(false);
+    expect(after.expanded.has(groupId(["Atreides"]))).toBe(true);
+    expect(after.cursorId).toBe(groupId(["Fremen", "Arrakis"]));
+    // The paths the move left behind are no longer unfolded, and the state given is left as it was.
+    expect(after.expanded.has(groupId(["Atreides", "Arrakis"]))).toBe(false);
+    expect([...state.expanded]).toEqual([groupId(["Atreides"]), groupId(["Atreides", "Arrakis"])]);
+  });
+
+  test("an unfolded context inside the moved one stays unfolded, a folded moved context stays folded", () => {
+    const state = {
+      expanded: new Set([groupId(["Atreides"]), groupId(["Atreides", "Arrakis", "Spice quotas"])]),
+      cursorId: sessionId("scratch"),
+    };
+    const after = afterContextMove(state, ["Atreides", "Arrakis"], ["Arrakis"]);
+    expect([...after.expanded].sort()).toEqual([groupId(["Arrakis", "Spice quotas"]), groupId(["Atreides"])].sort());
+    expect(after.cursorId).toBe(groupId(["Arrakis"]));
+  });
+
+  test("a context whose key starts like the moved one's keeps its fold", () => {
+    const state = { expanded: new Set([groupId(["Arrakis"]), groupId(["Arrakis Prime"])]), cursorId: "" };
+    const after = afterContextMove(state, ["Arrakis"], ["Fremen", "Arrakis"]);
+    expect([...after.expanded].sort()).toEqual([groupId(["Arrakis Prime"]), groupId(["Fremen"]), groupId(["Fremen", "Arrakis"])].sort());
   });
 });
