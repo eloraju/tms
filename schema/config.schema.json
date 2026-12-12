@@ -170,7 +170,7 @@
         "move": {
           "$ref": "#/$defs/keyList",
           "default": ["m"],
-          "description": "In the contexts view, opens the destination step for the session under the cursor: a list of the contexts that are not archived and a row for no context. Does nothing on a heading and in the sessions view."
+          "description": "In the contexts view, opens the destination step for the session or the context under the cursor: a list of the contexts that are not archived, with a row for no context for a session, or a row for the top level for a context, which is listed without itself and the contexts inside it. Does nothing in the sessions view."
         },
         "newSession": {
           "$ref": "#/$defs/keyList",

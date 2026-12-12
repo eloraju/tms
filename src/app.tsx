@@ -12,7 +12,7 @@ import {
   type SortKey,
   type ViewName,
 } from "./config";
-import { cursorIndex, destinationTitle, filterDestinations, startRow, type DestinationRow } from "./destination";
+import { cursorIndex, destinationTitle, filterDestinations, startRow, withoutContext, type DestinationRow } from "./destination";
 import { fitHeading, fitScopeTitle, MARK } from "./heading";
 import { helpSections, keyLabel } from "./help";
 import { createKeymap, editLine, isPrintable, keyName } from "./keys";
@@ -86,20 +86,29 @@ type Mode =
   /** `then`: tree row to put the cursor on after the kill. */
   | { kind: "confirmKill"; target: string; then?: string }
   /**
-   * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`.
-   * `sessions` are what is moved, and `shown` is the name of the session the step is about: the one
-   * under the cursor when it opened. `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
+   * The destination step: the pane lists where `subject` can go, with the cursor on the row `cursorId`
+   * (see `Subject`). `Ui.query`, `Ui.tree` and `Ui.scope` are left alone while it is
    * open, so going back shows the contexts view as it was. `query` is the step's own filter of its rows,
    * empty for none, and `searching` while its input is open. `busy` while the move is made.
    */
   | {
       kind: "destination";
-      subject: { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string };
+      subject: Subject;
       cursorId: string;
       query: string;
       searching: boolean;
       busy: boolean;
     };
+
+/**
+ * What the destination step moves. For sessions, `sessions` are what is moved, and `shown` is the name
+ * of the session the step is about: the one under the cursor when it opened. For a context, `path` is
+ * the context's path, and `shown` the text its heading shows: its title, or its context key when it has
+ * none.
+ */
+type Subject =
+  | { kind: "sessions"; sessions: tmux.SessionRef[]; shown: string }
+  | { kind: "context"; path: readonly string[]; shown: string };
 
 const ConfigContext = createContext<Config>(null as unknown as Config);
 const useConfig = () => useContext(ConfigContext);
@@ -180,7 +189,12 @@ function createDerive(config: Config) {
   const rows = memo((root: GroupNode, expanded: ReadonlySet<string>) => visibleRows(root, expanded));
   const filtered = memo((root: GroupNode, scope: readonly string[], query: string) => filterInScope(root, scope, query));
   const unfolded = memo((root: GroupNode): ReadonlySet<string> => new Set(groupIds(root)));
-  const destinations = memo((whole: GroupNode, query: string) => filterDestinations(whole, query));
+  // For a context, the rows are made from the tree without it, so it and the contexts inside it are no rows.
+  const destinations = memo((whole: GroupNode, query: string, subject: Subject | null) =>
+    subject?.kind === "context"
+      ? filterDestinations(withoutContext(whole, subject.path), query, "top level")
+      : filterDestinations(whole, query, "no context"),
+  );
 
   return (ui: Ui): Derived => {
     const matches = listed(ui.data, ui.sortKey, ui.query);
@@ -202,7 +216,7 @@ function createDerive(config: Config) {
         : treeRow?.node.kind === "session"
           ? treeRow.node.session
           : undefined;
-    const step = destinations(whole, ui.mode.kind === "destination" ? ui.mode.query : "");
+    const step = ui.mode.kind === "destination" ? destinations(whole, ui.mode.query, ui.mode.subject) : destinations(whole, "", null);
     return {
       matches,
       sessionsIndex,
@@ -271,14 +285,19 @@ function initialUi(data: Data, config: Config, warning: string | null, remembere
   };
 }
 
-/** The context the session the destination step is about is a member of now; empty for none. */
+/**
+ * Where what the destination step is about is now: the context the session is a member of, empty for
+ * none, or the context a moved context sits in, empty for a top-level one.
+ */
 function subjectContext(mode: Extract<Mode, { kind: "destination" }>, data: Data): readonly string[] {
-  return data.sessions.find((session) => session.name === mode.subject.shown)?.context ?? [];
+  const { subject } = mode;
+  if (subject.kind === "context") return subject.path.slice(0, -1);
+  return data.sessions.find((session) => session.name === subject.shown)?.context ?? [];
 }
 
 /**
  * Where the cursor of the destination step is among its rows. When a reload took its row away, it is
- * back on where the session the step is about is now (see `cursorIndex`), or, with a filter, on the
+ * back on where what the step is about is now (see `cursorIndex`), or, with a filter, on the
  * first row that matches it.
  */
 function destinationIndex(
@@ -456,7 +475,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     // Nothing to do: the key is bound to no action, or starts a sequence still pending.
     if (!action) return;
     const s = uiRef.current;
-    const { treeRow, highlighted, rows, treeIndex, expanded, scope, destinations } = derive(s);
+    const { treeRow, highlighted, rows, treeIndex, expanded, scope } = derive(s);
     if (s.message) update({ message: null });
     switch (action) {
       case "down":
@@ -534,12 +553,22 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         if (highlighted) update({ mode: { kind: "rename", target: highlighted.name, value: highlighted.name } });
         return;
       case "move": {
-        // A session in the contexts view only: a heading has no move yet, and the sessions view no headings.
-        if (s.view !== "contexts" || treeRow?.node.kind !== "session") return;
-        const { id, name, group } = treeRow.node.session;
-        const subject = { kind: "sessions" as const, sessions: [{ id, name }], shown: name };
-        const cursorId = startRow(destinations, group);
-        return update({ mode: { kind: "destination", subject, cursorId, query: "", searching: false, busy: false } });
+        // In the contexts view only: the sessions view has no headings.
+        if (s.view !== "contexts" || !treeRow) return;
+        const open = (subject: Subject) => {
+          const mode = { kind: "destination" as const, subject, cursorId: "", query: "", searching: false, busy: false };
+          // The rows depend on the subject: a context is no row of its own step.
+          const rows = derive({ ...s, mode }).destinations;
+          update({ mode: { ...mode, cursorId: startRow(rows, subjectContext(mode, s.data)) } });
+        };
+        if (treeRow.node.kind === "group") {
+          // A heading moves its context, also the context of the scope or one above it when a query shows
+          // matches from all contexts.
+          const { path, title } = treeRow.node;
+          return open({ kind: "context", path, shown: title ?? path.at(-1)! });
+        }
+        const { id, name } = treeRow.node.session;
+        return open({ kind: "sessions", sessions: [{ id, name }], shown: name });
       }
       case "newSession": {
         const value = s.view === "sessions" ? s.query : "";
@@ -619,10 +648,11 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
       const row = rows[Math.max(0, Math.min(last, index))];
       if (row) update({ mode: { ...mode, cursorId: row.id } });
     };
-    /** With a filter that keeps nothing there is no row, and nothing is moved. */
+    /** With a filter that keeps nothing there is no row, and nothing is moved. A context is not moved yet. */
     const moveToRow = () => {
       const row = rows[at];
-      if (row) void moveSubject(mode, row.path);
+      const { subject } = mode;
+      if (row && subject.kind === "sessions") void moveSubject({ ...mode, subject }, row.path);
     };
     if (mode.searching) {
       if (key === "escape") return update({ mode: { ...mode, searching: false } });
@@ -662,7 +692,10 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * resolves once the move is made, the scope is reset to everything, and that is remembered. A move that
    * fails leaves the view as it was before the step, with the reason in the footer.
    */
-  const moveSubject = async (mode: Extract<Mode, { kind: "destination" }>, destination: readonly string[]) => {
+  const moveSubject = async (
+    mode: Extract<Mode, { kind: "destination" }> & { subject: Extract<Subject, { kind: "sessions" }> },
+    destination: readonly string[],
+  ) => {
     update({ mode: { ...mode, busy: true } });
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
     // Read while the step is still busy, so no reload started by a later key can be overtaken by this one.
@@ -771,8 +804,13 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
   const derived = derive(ui);
   const { matches, sessionsIndex, rows, expanded, treeIndex, highlighted, scope, outside, destinations } = derived;
   const destination = mode.kind === "destination" ? mode : null;
-  // The destination step is about one session, whatever row its cursor is on.
-  const previewed = destination ? destination.subject.shown : (highlighted?.name ?? null);
+  // The destination step is about one session, whatever row its cursor is on; one about a context shows
+  // no session, as a heading does.
+  const previewed = destination
+    ? destination.subject.kind === "sessions"
+      ? destination.subject.shown
+      : null
+    : (highlighted?.name ?? null);
   // Hidden, the preview is given no name, so nothing is captured from tmux.
   const preview = usePreview(ui.preview ? previewed : null, data, config.preview, ui.preview);
 
