@@ -43,7 +43,7 @@ const LABELS: Record<Action, string> = {
   confirm: "confirm a kill (any other key cancels)",
   rename: "rename a session, or a context from its heading",
   toggleSelection: "select the session, or take it out of the selection",
-  move: "move the session to a context, or to no context",
+  move: "move the selected sessions, or the session, to a context or to no context",
   newSession: "new session",
   quit: "quit",
   back: "clear the selection first, then the search, or quit; in the destination step, clear its filter or leave the step",
