@@ -26,9 +26,12 @@ export const usage = `  tms context adopt "<path>" [--session <name>]
                               path and of the contexts inside it, also once their sessions are gone
   tms context list [--json]   print the contexts as a tree, each by its context key, with its
                               title and its members
-  tms context move "<path>" (--under "<path>" | --top)
+  tms context move "<path>" (--under "<path>" | --top) [--replace-archived]
                               put the context, with its members and inner contexts, inside
-                              another, or at the top level; missing levels are created
+                              another, or at the top level; missing levels are created. Refused
+                              when the destination holds a context with the same context key.
+                              With --replace-archived, an archived one is cleared first, with
+                              the contexts inside it and their context history
   tms context rename "<path>" "<new context key>" [--replace-archived]
                               give the context at the path another context key; its members, its
                               inner contexts, its title and its context history stay. Refused
@@ -50,7 +53,8 @@ export async function context(args: string[]): Promise<boolean> {
   // title takes no flags, so it reads its arguments before the shared parsing: a text such as
   // "--json" or "--session=x" is a title like any other.
   if (args[0] === "title") return title(args.slice(1));
-  // Only move takes --under and --top, and only rename --replace-archived, and each reads its own.
+  // Only move takes --under and --top, and only move and rename --replace-archived, and each reads
+  // its own.
   // No path may start with "--", so to adopt they are refused as paths, and to release and list as
   // extra arguments.
   const { values, flags, positional } = parseArgs(args, ["session"], ["json"], { unknown: "keep" });
@@ -71,7 +75,8 @@ export async function context(args: string[]): Promise<boolean> {
       return true;
     }
     case "move": {
-      const move = parseArgs(args, ["session", "under"], ["json", "top"], { unknown: "keep" });
+      // --replace-archived may stand anywhere after "move", and given twice it is still one flag.
+      const move = parseArgs(args, ["session", "under"], ["json", "top", "replace-archived"], { unknown: "keep" });
       const [, ...moveRest] = move.positional;
       if (moveRest.length !== 1 || move.values.session !== undefined || move.flags.json) return false;
       // Exactly one destination. An empty --under is not the top level, a second --under does not
@@ -90,7 +95,8 @@ export async function context(args: string[]): Promise<boolean> {
         if ("problem" in parsedUnder) fail(parsedUnder.problem);
         destination = parsedUnder.contextKeys;
       }
-      await failing(() => moveContextTo(parsed.contextKeys, destination));
+      const options = { replaceArchived: move.flags["replace-archived"] };
+      await failing(() => moveContextTo(parsed.contextKeys, destination, options));
       return true;
     }
     case "clear": {
@@ -133,7 +139,7 @@ export async function context(args: string[]): Promise<boolean> {
       return true;
     }
     case "rename": {
-      // Only rename takes --replace-archived, and it reads it itself, as move does --under. It may
+      // rename reads --replace-archived itself, as move does. It may
       // stand anywhere after "rename", and given twice it is still one flag.
       const rename = parseArgs(args, ["session"], ["json", "replace-archived"], { unknown: "keep" });
       const [, ...renameRest] = rename.positional;
@@ -206,7 +212,7 @@ async function title(args: string[]): Promise<boolean> {
 }
 
 /** The flags `tms context move` takes, as typed. None of them is a destination. */
-const MOVE_FLAGS = ["--under", "--top", "--session", "--json"];
+const MOVE_FLAGS = ["--under", "--top", "--replace-archived", "--session", "--json"];
 
 /** Whether `--<name>` was given with an empty value, which parseArgs reads as not given. */
 const hasEmpty = (args: readonly string[], name: string) =>
