@@ -160,6 +160,8 @@ export interface Picker {
   styled(): string;
   /** Presses keys, by their tmux names: "C-t", "Enter", "j". */
   press(...keys: string[]): void;
+  /** Pastes `text` as a terminal does, between the marks of a bracketed paste when the picker asked for them. */
+  paste(text: string): void;
   /** Polls until the screen contains `text`; false when it never did. */
   shows(text: string, ms?: number): Promise<boolean>;
   /** Kills the picker's own server. The test's server stays the test's to kill. */
@@ -215,6 +217,10 @@ export function picker(
     styled: () => screen.run("capture-pane", "-p", "-e", "-t", "=picker:").stdout,
     press: (...keys) => {
       for (const key of keys) screen.tmux("send-keys", "-t", "=picker:", key);
+    },
+    paste: (text) => {
+      screen.tmux("set-buffer", "-b", "pasted", text);
+      screen.tmux("paste-buffer", "-d", "-p", "-b", "pasted", "-t", "=picker:");
     },
     shows: (text, ms) => until(() => read().includes(text), ms),
     close: () => screen.kill(),
