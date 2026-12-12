@@ -122,6 +122,8 @@ type Mode =
    * sessions the context is for, in the order of selecting. `place` is fixed when the prompt opens.
    * `contextKey` is the one confirmed at the first step; `value` the text of the step open. `error` is
    * why the text typed cannot be a context key; `busy` while the store creates the context.
+   * `replaceArchived` when the context key was confirmed under the line that it replaces an archived
+   * context: only then is the store asked to clear that one.
    */
   | {
       kind: "newContext";
@@ -132,6 +134,7 @@ type Mode =
       value: string;
       error: string | null;
       busy: boolean;
+      replaceArchived: boolean;
     }
   /** `then`: tree row to put the cursor on after the kill. */
   | { kind: "confirmKill"; target: string; then?: string }
@@ -265,11 +268,12 @@ function createDerive(config: Config) {
           : undefined;
     const step = destinations(whole, ui.mode.kind === "destination" ? ui.mode.query : "");
     // From the whole tree, never the scoped one: a context outside the scope is shown, not archived.
-    const parent = ui.mode.kind === "contextKey" ? ui.mode.path.slice(0, -1) : [];
     const line: KeyLine =
       ui.mode.kind === "contextKey"
-        ? keyLine(ui.mode.value, parent, ui.mode.path.at(-1)!, contextsInside(whole, ui.data.contexts, parent))
-        : { kind: "none" };
+        ? keyLine(ui.mode.value, ui.mode.path.slice(0, -1), ui.mode.path.at(-1)!, contextsInside(whole, ui.data.contexts, ui.mode.path.slice(0, -1)))
+        : ui.mode.kind === "newContext" && ui.mode.step === "contextKey"
+          ? keyLine(ui.mode.value, ui.mode.place, null, contextsInside(whole, ui.data.contexts, ui.mode.place))
+          : { kind: "none" };
     return {
       matches,
       sessionsIndex,
@@ -637,7 +641,7 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
         if (s.view !== "contexts") return;
         // A selection wins over the cursor, also on a heading: the place is that of the last selected.
         const last = selected.at(-1);
-        const prompt = { kind: "newContext" as const, step: "contextKey" as const, contextKey: "", value: "", error: null, busy: false };
+        const prompt = { kind: "newContext" as const, step: "contextKey" as const, contextKey: "", value: "", error: null, busy: false, replaceArchived: false };
         if (last) return update({ mode: { ...prompt, ids: selected.map((session) => session.id), place: last.context } });
         // With nothing selected, the session under the cursor: a context is never created without a member.
         if (treeRow?.node.kind !== "session") return;
@@ -1010,10 +1014,16 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
     if (key === "return") {
       if (mode.step === "title") return void createNewContext(mode);
+      // Nothing for an empty text, nor under a line that it cannot be the context key or is taken: the
+      // line is on screen. Under the line that it replaces an archived context, the title is asked with
+      // that line kept, and only then is the store asked to clear it.
       if (mode.value.trim() === "") return;
+      const line = derive(uiRef.current).keyLine;
+      if (line.kind === "invalid" || line.kind === "taken") return;
       const parsed = parseContextKey(mode.value);
-      if ("problem" in parsed) return update({ mode: { ...mode, error: parsed.problem } });
-      return update({ mode: { ...mode, step: "title", contextKey: parsed.contextKey, value: "", error: null } });
+      if ("problem" in parsed) return;
+      const replaceArchived = line.kind === "replaces";
+      return update({ mode: { ...mode, step: "title", contextKey: parsed.contextKey, value: "", error: null, replaceArchived } });
     }
     const value = editLine(mode.value, key);
     if (value !== null) update({ mode: { ...mode, value, error: null } });
@@ -1026,9 +1036,13 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
    * has ended is left out without a message, and with none left nothing is created. The place stays the
    * one the prompt named, also when the session that decided it has ended.
    *
-   * A create that the store refuses, or that fails, reads the view again and goes back to the context key,
-   * as typed, with the reason under it; the selection, the query, the folds, the cursor and the scope are
-   * left as they are. A completed create is followed as a move is: in one update with the data read again,
+   * The store is asked to clear an archived context in the way only when the context key was confirmed
+   * under the line that says so. A create that the store refuses, or that fails, reads the view again and
+   * goes back to the context key, as typed, with the selection, the query, the folds, the cursor and the
+   * scope left as they are. Under it, as after a refused rename: for a context that has a member, that it
+   * already exists; for one that turned out archived, its line, to be confirmed with another enter, or
+   * that it exists when the line does not say so; for a failure, the reason. The store's own message is
+   * never shown for a refusal: for an archived context it names `--replace-archived`. A completed create is followed as a move is: in one update with the data read again,
    * the query cleared, the selection ended, the way to the new heading unfolded and the cursor on the last
    * of the sessions; and the scope is reset to everything when the new context is outside it.
    */
@@ -1051,15 +1065,21 @@ export function App({ config, warning, initial, remembered, reload, remember, mo
     const last = sessions.at(-1);
     if (!last) return update({ ...before, mode: { kind: "nav" } });
     const path = [...mode.place, mode.contextKey];
-    let failure: string | null;
+    const back = { ...mode, step: "contextKey" as const, value: mode.contextKey, busy: false, error: null, replaceArchived: false };
+    const exists = `"${path.join(" / ")}" already exists`;
+    let refusal: CreateRefusal | null;
     try {
-      failure = (await createInStore(sessions, path, parsed.title, { replaceArchived: false }))?.message ?? null;
+      refusal = await createInStore(sessions, path, parsed.title, { replaceArchived: mode.replaceArchived });
     } catch (e) {
-      failure = said(e);
+      return update({ ...(await reread()), mode: { ...back, error: said(e) } });
     }
-    if (failure !== null) {
-      const back = { ...mode, step: "contextKey" as const, value: mode.contextKey, busy: false, error: failure };
-      return update({ ...(await reread()), mode: back });
+    if (refusal && !refusal.archived) return update({ ...(await reread()), mode: { ...back, error: exists } });
+    if (refusal) {
+      const read = await reread();
+      // A read that failed says why in the footer; the data it did not bring cannot say what is beside.
+      if (!read.data) return update({ ...read, mode: back });
+      const still = derive({ ...uiRef.current, ...read, mode: back }).keyLine.kind === "none";
+      return update({ ...read, mode: still ? { ...back, error: exists } : back });
     }
     // The context is created, so the view follows it also when it could not be read again: the reason is
     // then in the footer. The selection ends.
@@ -1731,6 +1751,12 @@ function Footer({
           <span bg={theme.accent}> </span>
           {mode.error ? (
             <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : mode.busy ? (
+            <span fg={theme.dim}>{"   creating…"}</span>
+          ) : line.kind === "invalid" || line.kind === "taken" ? (
+            <span fg={theme.error}>{`   ${line.text}`}</span>
+          ) : line.kind === "replaces" ? (
+            <span fg={theme.accent}>{`   ${line.text}`}</span>
           ) : (
             <span fg={theme.dim}>{"   enter next · esc cancel"}</span>
           )}
@@ -1742,8 +1768,13 @@ function Footer({
           <span bg={theme.accent}> </span>
           {mode.error ? (
             <span fg={theme.error}>{`   ${mode.error}`}</span>
+          ) : mode.busy ? (
+            <span fg={theme.dim}>{"   creating…"}</span>
+          ) : mode.replaceArchived ? (
+            // On screen at the enter that clears the archived context.
+            <span fg={theme.accent}>{"   replaces an archived context"}</span>
           ) : (
-            <span fg={theme.dim}>{mode.busy ? "   creating…" : "   enter create · esc cancel"}</span>
+            <span fg={theme.dim}>{"   enter create · esc cancel"}</span>
           )}
         </text>
       );
