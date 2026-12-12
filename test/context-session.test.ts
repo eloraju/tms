@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adoptSession, type Deps, Refused, releaseSession, usingStore } from "../src/context-session";
+import { adoptSession, createContextFor, type Deps, Refused, releaseSession, usingStore } from "../src/context-session";
 import { contextTree, renderTree } from "../src/contexts";
 import type { SessionRow } from "../src/session-id";
 import { openStore } from "../src/store";
@@ -23,6 +23,7 @@ const storeFile = (): string => {
 
 const QUOTAS: SessionRow = { id: "$1", name: "impl-quotas", tmsId: "11111111-1111-4111-8111-111111111111" };
 const SCRATCH: SessionRow = { id: "$2", name: "scratch", tmsId: "22222222-2222-4222-8222-222222222222" };
+const CALADAN: SessionRow = { id: "$3", name: "caladan-notes", tmsId: "44444444-4444-4444-8444-444444444444" };
 /** The session id of a session that is no longer live. */
 const ENDED = "33333333-3333-4333-8333-333333333333";
 
@@ -286,5 +287,119 @@ describe("usingStore", () => {
     };
     await usingStore({ create: false }, () => null, deps);
     expect(memberOf(path, ENDED)).toBeUndefined();
+  });
+});
+
+describe("Scenario: The function gives back a refusal, and adopting is unchanged", () => {
+  let terminal: ReturnType<typeof watchTerminal>;
+  beforeEach(() => {
+    terminal = watchTerminal();
+  });
+  afterEach(() => terminal.restore());
+
+  test("a context with a member in the way gives back the store's refusal, taken and not archived, and nothing is printed", async () => {
+    const path = storeFile();
+    inStore(path, (db) => adopt(db, QUOTAS.tmsId, ["Atreides", "Arrakis"], 100));
+    const refusal = await createContextFor(
+      [ref(QUOTAS), ref(CALADAN)],
+      ["Atreides", "Arrakis"],
+      "Spice",
+      [],
+      { replaceArchived: true },
+      fake(path, [QUOTAS, CALADAN]).deps,
+    );
+    const used = terminal.used();
+    terminal.restore();
+    expect(refusal).toEqual({ refused: "taken", archived: false, message: '"Atreides / Arrakis" already exists' });
+    expect(memberOf(path, CALADAN.tmsId)).toBeUndefined();
+    expect(used).toBe(0);
+  });
+
+  test("an archived context in the way is given back as archived when its replace is not asked for", async () => {
+    const path = storeFile();
+    inStore(path, (db) => adopt(db, ENDED, ["Atreides", "Giedi"], 100));
+    // ENDED has ended, so the drop leaves "Giedi" archived.
+    const refusal = await createContextFor(
+      [ref(QUOTAS)],
+      ["Atreides", "Giedi"],
+      null,
+      [],
+      { replaceArchived: false },
+      fake(path, [QUOTAS]).deps,
+    );
+    expect(refusal).toEqual({ refused: "taken", archived: true, message: '"Atreides / Giedi" already exists' });
+    // The refusal undid the drop of the ended membership with it.
+    expect(memberOf(path, ENDED)).toBe("Giedi");
+  });
+});
+
+describe("createContextFor", () => {
+  test("creates the context with the sessions as members and its title, creating the store", async () => {
+    const path = storeFile();
+    const refusal = await createContextFor(
+      [ref(QUOTAS), ref(CALADAN)],
+      ["Atreides", "Sietch"],
+      "Sietch planning",
+      [],
+      { replaceArchived: false },
+      fake(path, [QUOTAS, CALADAN]).deps,
+    );
+    expect(refusal).toBeNull();
+    expect(rendered(path, [QUOTAS, CALADAN])).toBe(
+      "Atreides\n  Sietch — Sietch planning\n    - caladan-notes\n    - impl-quotas\n",
+    );
+  });
+
+  test("every session is read before the live sessions, as adopting reads one", async () => {
+    const { deps, calls } = fake(storeFile(), [QUOTAS, CALADAN]);
+    await createContextFor([ref(QUOTAS), ref(CALADAN)], ["Atreides"], null, ["zsh"], { replaceArchived: false }, deps);
+    expect(calls).toEqual([
+      "ensureTmsId",
+      "runningAgentSessionsIn zsh",
+      "ensureTmsId",
+      "runningAgentSessionsIn zsh",
+      "liveSessionsByTmsId",
+    ]);
+  });
+
+  test("the agent sessions running in each session are recorded under its name", async () => {
+    const path = storeFile();
+    const running = [{ agentId: "agent-1", directory: "/srv/arrakis", configDir: "" }];
+    await createContextFor([ref(QUOTAS)], ["Atreides"], null, [], { replaceArchived: false }, fake(path, [QUOTAS], running).deps);
+    const { readHistory } = await import("../src/store/history");
+    const history = inStore(path, readHistory);
+    expect(history.map((row) => `${row.agentId} ${row.sessionName}`)).toEqual(["agent-1 impl-quotas"]);
+  });
+
+  test("an archived context is replaced when asked", async () => {
+    const path = storeFile();
+    inStore(path, (db) => {
+      adopt(db, ENDED, ["Atreides", "Giedi", "Prime"], 100);
+    });
+    const refusal = await createContextFor(
+      [ref(QUOTAS)],
+      ["Atreides", "Giedi"],
+      null,
+      [],
+      { replaceArchived: true },
+      fake(path, [QUOTAS]).deps,
+    );
+    expect(refusal).toBeNull();
+    expect(rendered(path, [QUOTAS])).toBe("Atreides\n  Giedi\n    - impl-quotas\n");
+  });
+
+  test("an error of tmux propagates as it is, and the store is not created", async () => {
+    const path = storeFile();
+    const error = await createContextFor(
+      [ref(QUOTAS), ref(SCRATCH)],
+      ["Atreides"],
+      null,
+      [],
+      { replaceArchived: false },
+      fake(path, [QUOTAS]).deps,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(Refused);
+    expect(existsSync(path)).toBe(false);
   });
 });

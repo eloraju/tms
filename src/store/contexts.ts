@@ -244,6 +244,55 @@ export function moveContext(
 }
 
 /**
+ * Why `createContext` refused: a context is already at the path. `archived`: no member row points at
+ * the context in the way or at a context inside it. The message names the path.
+ */
+export type CreateRefusal = { refused: "taken"; archived: boolean; message: string };
+
+/**
+ * Creates the context at `path` (context keys from the top down) with `members` as its first members,
+ * in their order, and gives it `title`. Each member is adopted as `adopt` adopts it, with the agent
+ * sessions `running` in it, so a member that was elsewhere moves and the context history is written;
+ * the levels above the last one are created when missing. A null `title` sets none.
+ *
+ * Refuses when a context is already at `path` (see `inTheWay`). One that is shown is refused whatever
+ * is asked. An archived one is refused too, unless `replaceArchived` is given: then it is removed
+ * first, with every context inside it and their context history, as `clearContexts` removes it.
+ *
+ * Returns the refusal, or null. All of it or nothing, in one transaction: a refusal changes nothing,
+ * and a failure part-way leaves the archived context in place and no member moved.
+ */
+export function createContext(
+  db: Database,
+  path: readonly string[],
+  members: readonly { tmsId: string; running: readonly AgentSessionRunning[] }[],
+  title: string | null,
+  now: number,
+  { replaceArchived = false }: { replaceArchived?: boolean } = {},
+): CreateRefusal | null {
+  if (path.length === 0) throw new Error("createContext: the path has no context keys");
+  // A context with no members would be archived the moment it was created.
+  if (members.length === 0) throw new Error("createContext: there are no members");
+  return db
+    .transaction((): CreateRefusal | null => {
+      const parent = path.slice(0, -1);
+      const there = inTheWay(db, parent, path.at(-1)!);
+      if (there.is !== "nothing") {
+        const archived = there.is === "archived";
+        if (!archived || !replaceArchived) {
+          return { refused: "taken", archived, message: `"${path.join(" / ")}" already exists` };
+        }
+        removeContexts(db, there.rows);
+      }
+      // Each is its own transaction, so a savepoint inside this one: saved or undone with it.
+      for (const { tmsId, running } of members) adopt(db, tmsId, path, now, running);
+      if (title !== null) setTitle(db, path, title, now);
+      return null;
+    })
+    .immediate();
+}
+
+/**
  * Why `renameContext` refused, as a message naming the path involved:
  * - `missing`: the context to rename does not exist;
  * - `taken`: another context beside it, one that is shown, already has the new context key;
