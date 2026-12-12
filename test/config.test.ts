@@ -511,7 +511,7 @@ test("the scope keys are not in the key overview without the contexts view", () 
 });
 
 describe("Scenario: The binding can be changed and is listed", () => {
-  const LABEL = "move the selected sessions, or the session, to a context or to no context";
+  const LABEL = "move the selected sessions, or the session or the context under the cursor";
 
   test('no configuration file: "move" is bound to "m", after "rename" in the session section', () => {
     const { config } = parseConfig(null, "/cfg.json");

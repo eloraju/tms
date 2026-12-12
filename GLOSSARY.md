@@ -52,7 +52,7 @@ The picker's flat view of all **Sessions**, with no headings. In config it is `s
 _Avoid_: list view, list, flat list
 
 **Destination step**:
-The picker's step, opened by a move, that lists the **Contexts** that are not **Archived** and one more row, and takes the choice of where what is moved goes.
+The picker's step, opened by a move, that lists the **Contexts** that are not **Archived** and one more row, and takes the choice of where what is moved goes. The row is "no context" when sessions are moved and "top level" when a **Context** is; a moved **Context** and the **Contexts** inside it are not listed.
 _Avoid_: target picker, move dialog, destination view
 
 **Selection**:
