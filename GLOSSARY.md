@@ -55,6 +55,10 @@ _Avoid_: list view, list, flat list
 The picker's step, opened by a move, that lists the **Contexts** that are not **Archived** and one more row, and takes the choice of where what is moved goes.
 _Avoid_: target picker, move dialog, destination view
 
+**Selection**:
+The **Sessions** chosen with `space` in the **Contexts view** for one move, in the order they were chosen. It is kept only while the picker is open, and is not one of **What the picker remembers**. A **Context** is never in it.
+_Avoid_: multi-select, marked sessions, picked sessions
+
 **Context history**:
 The record of the **Agent sessions** behind a **Context**: those that ran in its **Members**, and those its **Members** brought with them when they were adopted. It is kept after those **Sessions** end, and only grows until its **Context** is cleared.
 _Avoid_: history (on its own)
@@ -97,4 +101,6 @@ _Avoid_: task, step, ticket, to-do
 - "context" also means an agent session's context window. Resolved: that one is always written "context window".
 - "work item" (from #10 and the old slice 3 steps) is replaced by **Context**.
 - "name" and "description" were a **Context**'s two values. Resolved: they are its **Context key** and its **Title**. A **Session** still has a name.
+- "select" is the config's older word for what `enter` does: the action `select` switches to a **Session**, folds a heading, or moves to the row of the **Destination step**. Resolved: the action keeps its name, and to select a **Session** is to put it in the **Selection**, which the action `toggleSelection` does.
+- "selected" was also said of the row under the cursor. Resolved: that row is "highlighted"; "selected" is only for a **Session** in the **Selection**.
 - "task" was a level of the work tree in #10, and later the name of the GitHub issue for one pull request. Resolved: that issue is a **Scene**, and "task" is no longer a term.

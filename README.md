@@ -33,6 +33,7 @@ See `PLAN.md` for the original behaviour spec.
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r` | rename the session; on a heading of the contexts view, edit its context (see [Editing a context from its heading](#editing-a-context-from-its-heading)) |
 | `x` | kill the session (`y` confirms a kill) |
+| `space` | in the contexts view, select the session under the cursor, or take it out of the selection |
 | `m` | in the contexts view, open the destination step for the session under the cursor |
 | `esc` | clear the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
 
@@ -227,6 +228,24 @@ view one `ctrl+t` away:
 ```json
 { "views": ["sessions", "contexts"] }
 ```
+
+#### Selecting sessions
+
+`space` (`keys.toggleSelection`) on a session selects it, and `space` again takes it out of the
+selection. A selected session has the mark `●` in front of its name, and the title of the view says
+how many are selected for as long as any is: `3 selected` at everything, and after the scope when
+narrowed, as in `Atreides · 3 selected`, before the count of sessions outside the scope that need
+attention. Like that count, it is never cut. It counts every selected session, also those that a
+fold, the query or the scope keeps off screen.
+
+The selection stays while you look for the next session: through a change of query, folding and
+unfolding, and narrowing, widening and resetting the scope. A selected session that is renamed
+stays selected, and one that ends drops out of the selection and the count. The selection is kept
+only while the picker is open, and is not among what the picker remembers.
+
+`space` does nothing on a heading, since a context is never selected, nor in the sessions view. In
+the search input it is typed into the query like any other character; with a query left in place,
+it selects.
 
 #### Moving a session
 
