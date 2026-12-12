@@ -32,7 +32,7 @@ See `PLAN.md` for the original behaviour spec.
 | `J`/`K` | scroll the preview while it is shown |
 | `n` | new session, named in a prompt (see [New sessions](#new-sessions)) |
 | `r`, `x` | rename or kill the session (`y` confirms a kill) |
-| `m` | in the contexts view, open the destination step for the session under the cursor |
+| `m` | in the contexts view, open the destination step for the session or the context under the cursor |
 | `esc` | clear the search or the filter of the destination step, leave the step, or quit; `q` and `^c` quit |
 
 The picker opens with the preview hidden and its rows across the full width. `p`
@@ -241,8 +241,17 @@ The keys that move the cursor move it over these rows. `enter` moves the session
 under the cursor, as `tms context adopt` does, or out of its context for `no context`, as `tms
 context release` does. A session that is already where the cursor is stays as it is. `esc` goes back
 to the contexts view as it was, with its scope, folds, query and cursor, and `q` and `^c` close the
-picker. `/` filters the rows, as below. No other key does anything in the step. `m` does nothing on
-a heading, nor in the sessions view, which has no headings to show where a session is.
+picker. `/` filters the rows, as below. No other key does anything in the step. `m` does nothing in
+the sessions view, which has no headings to show where a session is.
+
+`m` on a heading opens the same step for moving its context, with its members, the contexts inside
+it and its title. The title of the pane says which context is moved, by its title or, with none,
+its context key, as in `move Arrakis to`, and the preview, when it is shown, is empty. The
+first row is `top level` in place of `no context`, and the context itself and the contexts inside it
+are not listed. The cursor starts on where the context is: on the heading of the context it sits in,
+or on `top level` for a top-level context. The keys and the filter are those of the step for a
+session, and the filter keeps `top level` when what is typed matches those words. `enter` does not
+move a context yet.
 
 `/` (`keys.search`) opens an input in the footer, and what is typed there filters the rows of the
 step. The filter is the step's own: it starts empty whatever the query of the contexts view, and

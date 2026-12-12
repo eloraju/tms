@@ -42,7 +42,7 @@ const LABELS: Record<Action, string> = {
   kill: "kill session",
   confirm: "confirm a kill (any other key cancels)",
   rename: "rename session",
-  move: "move the session to a context, or to no context",
+  move: "move a session or a context",
   newSession: "new session",
   quit: "quit",
   back: "clear the search or the filter of the destination step, leave the step, or quit",
