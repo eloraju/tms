@@ -1011,6 +1011,14 @@ describe.skipIf(!hasTmux)("the destination step says when a context is in the wa
     const row = p.styled().split("\n").find((line) => line.includes(text)) ?? "";
     return foregroundAt(row, row.indexOf(text));
   };
+  /** The foreground colour of the name on the row `label` of the step, cursor or not; never the kept line. */
+  const rowColour = (p: Picker, label: string) => {
+    const at = p.screen().split("\n").findIndex((line) => (line.split("│")[1] ?? "").slice(1).trim().startsWith(label));
+    expect(at).toBeGreaterThan(1);
+    const row = p.styled().split("\n")[at] ?? "";
+    const name = label.replace(/^[▾▸] /, "");
+    return foregroundAt(row, row.indexOf(name));
+  };
   /** Opens the step on the heading "Arrakis" under "Atreides". */
   const stepForArrakis = async (p: Picker) => {
     p.press("g", "g");
@@ -1083,13 +1091,16 @@ describe.skipIf(!hasTmux)("the destination step says when a context is in the wa
     const p = await open(tms);
     await stepForArrakis(p);
 
-    // The row of "Fremen" is dim before the cursor is on it, and stays dim under the cursor.
-    const heading = colourOf(p, "Atreides");
-    expect(colourOf(p, "Fremen")).not.toBe(heading);
+    // The row of "Fremen" is dim before the cursor is on it, and stays dim under the cursor: the colour
+    // of its own row, not of the kept line, which names "Fremen" too.
+    const before = rowColour(p, "▾ Fremen");
+    expect(before).not.toBe(rowColour(p, "▾ Harkonnen"));
     await stepTo(p, "▾ Fremen");
     const why = '"Fremen / Arrakis" already exists';
     expect(await until(() => kept(p) === why)).toBe(true);
-    expect(colourOf(p, "Fremen")).toBe(colourOf(p, why));
+    const dim = colourOf(p, why);
+    expect(before).toBe(dim);
+    expect(rowColour(p, "▾ Fremen")).toBe(dim);
 
     // Enter leaves the step open and moves nothing, from the filter's input too.
     // Keys are read in order: once "k" has moved the cursor, enter has been read.
