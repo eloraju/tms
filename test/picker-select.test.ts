@@ -133,7 +133,9 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     await settle(p);
     expect(p.screen()).toBe(onHeading);
 
-    // In the sessions view, on a session.
+    // In the sessions view, on a session. The contexts view's cursor is on a session too, so that only
+    // the view, and not a heading under that cursor, can be what stops the key.
+    await goTo(p, "feyd");
     p.press("C-t");
     expect(await until(() => title(p).startsWith("all sessions"))).toBe(true);
     const inSessions = p.screen();
