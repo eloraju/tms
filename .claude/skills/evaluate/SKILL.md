@@ -60,7 +60,9 @@ Then give one verdict:
   the plan, not the code.
 
 Do the same for each chapter scenario the scene says it completes, looking
-for the end-to-end test.
+for the end-to-end test in the file the scene names. A chapter scenario
+about a session following a skill has none: read the skill at the step
+the scene names instead, as in step 1.
 
 Also check:
 

@@ -30,7 +30,10 @@
 <!-- A list of Gherkin scenarios. Each describes one step at a seam in the
      code, never the interface. Refusals and error cases live here.
      One scenario means at least one test, except a scenario about a
-     session following a skill, which gets none (decision 32 of #170).
+     session following a skill, which gets none (decision 32 of #170):
+     name the skill and the step it is judged by under the scenario
+     instead. The evaluator judges it by reading that step against every
+     clause of the Then.
      A refactoring scene states the behaviour that must not change.
      Aim for about three; more usually means the scene should be split. -->
 
