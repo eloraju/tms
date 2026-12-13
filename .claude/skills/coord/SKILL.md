@@ -72,19 +72,21 @@ The adopt line files your own session under the chapter's context. Do what
 It adopts only the session it runs in: the `impl` and `retro` sessions you
 start adopt their own.
 
-Check that the developer has approved the chapter's plan:
+Check that the chapter's plan is complete:
 
 ```sh
 gh issue view $ARGUMENTS --json labels --jq '[.labels[].name] | join(" ")'
 ```
 
-If `ready-for-development` is not among them, start no scene. The plan
-may still rest on assumptions the developer has not seen, and nothing is
-built on those. Tell the developer, and the arc's legate if one is
-registered (`registry.ts peer --scope arc-<arc> --role legate`), that the
-chapter is not ready, and wait until the label is there. If the label goes
-away while the chapter is being built, start no further scene until it is
-back.
+The planner sets `ready-for-development` when every scene exists and the
+plan summary is posted, also with questions still assumed. With the label
+there, go on: you ask the developer nothing before you start the first
+scene. If the label is not among them, start no scene: the plan is not
+complete. Tell the arc's legate
+(`registry.ts peer --scope arc-<arc> --role legate`), or the developer
+when no legate is registered, that the chapter is not ready, and wait
+until the label is there. If the label goes away while the chapter is
+being built, start no further scene until it is back.
 
 The base branch is the `Base branch:` line in the Approach of the
 chapter's first scene. If the line is missing, nudge the chapter's `plan`
