@@ -600,8 +600,9 @@ this order:
    retro has started. Then tell the developer.
 5. If the arc has a legate registered
    (`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
-   "chapter #$ARGUMENTS has landed". It tells the planners of the
-   chapters that build on this one.
+   "chapter #$ARGUMENTS has landed". It tells the planner of the chapter
+   that builds on this one, when that chapter's coordinator has not
+   started yet.
 
 ### Your own end
 
