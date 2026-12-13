@@ -194,7 +194,8 @@ to merge to the developer itself, nudges you when the chapter is built,
 "chapter #<chapter> is built", and when it has landed: "chapter
 #<chapter> has landed". When the report is its first, see
 whether the next chapter may be planned (step 3). A later ready report,
-and the landing, are changes for the chapter above (step 6).
+and the landing, are changes for the chapter above (step 6), whether its
+planner or its coordinator has started.
 
 ## 6. A chapter it builds on has changed
 
@@ -211,8 +212,17 @@ completed. Then, for the open chapter blocked by it:
   its chapter, what it adjusted or that nothing changes, and nudges you:
   "#<chapter> is checked against #<changed chapter>". Then see whether it
   may be built (step 5).
-- **Its coordinator has started:** nudge nobody. The change reaches its
-  stack as a base that has moved, and its coordinator handles that.
+- **Its coordinator has started:** its stack sits on the changed
+  chapter's stack, and follows it without the developer asking. Nudge
+  that coordinator, as "Reaching a peer" in the conventions shows:
+  - when the changed chapter has landed ("chapter #<changed chapter> has
+    landed"): "#<changed chapter> has merged; your stack's base has
+    merged". The coordinator has its stack moved onto the branch the
+    stack below merged into.
+  - when the changed chapter has a new ready report ("chapter #<changed
+    chapter> is built" after its first): "#<changed chapter> has a new
+    ready report; your stack's base has moved". The coordinator has its
+    stack restacked onto the moved top branch below it.
 - **It is waiting to be planned:** nudge nobody. Its planner reads the
   base as it is when it starts.
 

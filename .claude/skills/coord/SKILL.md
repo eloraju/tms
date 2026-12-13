@@ -96,7 +96,8 @@ being built, start no further scene until it is back.
 
 The base branch is the `Base branch:` line in the Approach of the
 chapter's first scene. If the line is missing, nudge the chapter's `plan`
-session and wait.
+session and wait. Once the stack is moved onto another branch (step 7,
+"The base has merged"), that branch is the base from then on.
 
 Run every `gh stack` and `git` command of the steps below in your own
 folder: the stack's branches are checked out nowhere else. Where the steps
@@ -290,8 +291,10 @@ that stops holding ("The report stops holding"): the stack is put onto a
 moved base before the new evaluation.
 
 A base that moves after a ready report is posted ends the report, and the
-stack is restacked without the developer asking: "After the report" says
-how you notice it, and "The report stops holding" sends you back here.
+stack is restacked without the developer asking: "After the report" and
+"The base has moved" say how you notice it, and "The report stops
+holding" sends you back here. A base that merges is not restacked but
+moved ("The base has merged").
 
 ### The chapter evaluation
 
@@ -528,6 +531,10 @@ the chapter (`bun .claude/harness/scripts/chain.ts requests <scene>`); one
 closed as accepted since the report ends it: go to "The report stops
 holding".
 
+The legate's nudge that your stack's base has moved goes to "The base
+has moved", and its nudge that the base has merged to "The base has
+merged", whether a report holds or not.
+
 The developer's word asking you to merge the stack goes to "A merge is
 asked for". At each turn while the report holds, a merge request that
 stands on the chapter (its item 2) sends you to its item 3, without the
@@ -584,6 +591,62 @@ yet, a further cause only adds work, and you go on with item 3.
    and wait on the watches alone, as "After the report" shows, unless a
    standing merge request waits on open threads ("A merge is asked for",
    item 3).
+
+### The base has moved
+
+A chapter's stack may sit on the top branch of the chapter below it.
+When that chapter posts a new ready report after a fix, the arc's legate
+nudges you: "#<n> has a new ready report; your stack's base has moved".
+Look on GitHub before you act, as with any nudge: the new ready report
+of #<n> is on that chapter. Then call stack status
+(`mcp__tms-harness__stack_status`) from a branch of the stack, and see
+whether the bottom branch needs a restack (`"needsRestack": true`). If it
+does not, nothing has moved under the stack yet, and you do nothing.
+
+If it does, the stack is restacked without the developer asking:
+
+- **A ready report was posted:** it stops holding. Go to "The report
+  stops holding", which sends you through "The base": that nudges the
+  top scene's session to restack, and a new chapter evaluation follows.
+- **No ready report was posted:** nothing more now. "The base" runs when
+  the last scene is done, and a session that starts the next scene
+  restacks before it builds, as it does today.
+
+### The base has merged
+
+When the stack below merges, the branch your stack sits on has merged
+into another branch, and a restack cannot follow it: the stack is moved
+instead. The arc's legate nudges you: "#<n> has merged; your stack's
+base has merged". Without a legate, the developer's word, as "After the
+report" defines it, starts this subsection.
+
+1. Check on GitHub that the stack's base branch, the `base` stack status
+   (`mcp__tms-harness__stack_status`) names, has a merged PR, and read
+   the branch it merged into:
+
+   ```sh
+   gh pr list --head <the stack's base> --state merged --json number,baseRefName
+   ```
+
+   With no merged PR, nothing has merged under the stack: do nothing.
+2. See that the worktree is free (see conventions). Then nudge the
+   implementing session of the top scene: "your turn in the worktree:
+   move the stack onto <the branch it merged into>". Keep the timer
+   running, as "Waiting" shows, and set it again if it was stopped: the
+   session owes you the move.
+3. On "the stack of #$ARGUMENTS is on <base>", call stack status: its
+   `base` is the new branch, and every branch is pushed
+   (`"pushed": true`). The stack's base is that branch from then on.
+   - **A ready report was posted:** the move ends it. Go to "The report
+     stops holding"; the chapter evaluation runs again on the moved
+     stack before a new report.
+   - **No ready report was posted:** go on as before; step 7 runs as
+     usual when the last scene is done.
+4. On "stack move of #$ARGUMENTS is refused", the stack is not moved:
+   tell the developer, pointing to the session's comment on the chapter,
+   which holds stack move's answer: whether every branch is as it was, or
+   which commands are left. Wait for the developer's word before you
+   nudge anyone to move the stack again.
 
 ## 8. The developer's word on a thread
 
@@ -761,7 +824,8 @@ This step begins when the developer says the stack has merged, in the
 developer's word as step 7 "After the report" defines it: in this
 session, in a comment the developer wrote, or in a `The developer said:`
 comment on the chapter or a PR. Look at GitHub before you act, as with
-any nudge. The chapter's base branch is the one from step 1.
+any nudge. The chapter's base branch is the one from step 1, or the
+branch the stack was last moved onto (step 7, "The base has merged").
 
 This is the one place you close issues.
 
@@ -852,9 +916,10 @@ this order:
    retro has started. Then tell the developer.
 5. If the arc has a legate registered
    (`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
-   "chapter #$ARGUMENTS has landed". It tells the planner of the chapter
-   that builds on this one, when that chapter's coordinator has not
-   started yet.
+   "chapter #$ARGUMENTS has landed". It tells the chapter that builds on
+   this one: its planner, when that chapter's coordinator has not started
+   yet, and its coordinator once it has, whose stack sits on this one and
+   is moved onto the branch it merged into.
 
 ### Your own end
 
@@ -898,7 +963,7 @@ session you wait for is stopped.
 ### A stopped session
 
 A session owes something when you wait for it: an implementing session its
-PR, its replies, or a new entry or a restack it was nudged about, the plan
+PR, its replies, or a new entry, a restack or a move it was nudged about, the plan
 session a ruling, its decision on a change request to a scene body, or the scene or
 the fixes-scene entry that follows a failed chapter evaluation. A session that is idle with nothing owed is not
 stopped; leave it alone. That holds for a session that itself waits:
@@ -963,6 +1028,9 @@ You tell the developer in exactly these cases, and in no other:
    the stack they meant; or threads are open, each by its link and PR.
    While that step ends at its item 4, also that nothing blocks it: the
    stack has no open thread.
+9. **A move of the stack is refused** (step 7, "The base has merged"):
+   the stack is not on the branch its base merged into, and stack move's
+   answer is on the chapter.
 
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your wait: the timer keeps running, except

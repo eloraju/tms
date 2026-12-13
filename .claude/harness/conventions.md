@@ -315,11 +315,15 @@ What may rewrite a branch below the top of the stack:
   builds nothing until all of that holds and no branch needs a restack.
 - **A base that merged.** When the branch the stack sits on merges into
   another branch, its commits arrive there under new ids, and
-  `gh stack sync` cannot move the stack. The session of the top scene, on
-  coord's nudge, calls stack move (`mcp__tms-harness__stack_move` with the
-  new base) from a branch of the stack, with the worktree clean and every branch
-  pushed. It needs no leave from the developer: it refuses, changing
-  nothing, when the old base has no merged PR into the new one or is no
+  `gh stack sync` cannot move the stack. This happens to a chapter's
+  stack that sits on the stack of the chapter below when that stack
+  merges. The arc's legate, told by the lower chapter's coordinator that
+  it has landed, nudges the coordinator above, or without a legate the
+  developer tells it; the coordinator then nudges its top scene's session
+  (coord's "The base has merged"). That session calls stack move
+  (`mcp__tms-harness__stack_move` with the new base) from a branch of the
+  stack, with the worktree clean and every branch pushed. It needs no
+  leave from the developer: it refuses, changing nothing, when the old base has no merged PR into the new one or is no
   longer on origin (its answer names the push that puts it back), and puts
   every branch back, pushing nothing, when a rebase conflicts or would
   change a branch's changes against the branch below. Otherwise it rebases
