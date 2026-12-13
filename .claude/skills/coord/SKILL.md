@@ -98,32 +98,25 @@ say "the chapter's worktree", that is your own folder.
 
 Take the chapter's open scenes in an order that respects their blocking. A
 fixes scene is one more scene. Start a scene only when the one before it
-is done (step 6). For each:
+is done (step 6). Start each with one command, from the worktree:
 
-1. Choose a new id (`uuidgen | tr A-Z a-z`) and a name,
-   `impl-<scene number>-<two or three words>`.
-2. Register the session, before it exists:
+```sh
+bun .claude/harness/scripts/start.ts impl <scene> --model opus
+```
 
-   ```sh
-   bun .claude/harness/scripts/registry.ts register --scope chapter-$ARGUMENTS --role impl \
-     --issue <scene> --session-id <the id> --name <the name> \
-     --worktree <the chapter's worktree>
-   ```
-3. Start it in its own tmux session of that name, in the worktree:
+It chooses a new id and the name `impl-<scene>-<words>`, writes the
+session's registry entry under this chapter with the worktree as its
+folder, and starts `/impl <scene>` in a tmux session of that name. It
+prints the entry.
 
-   ```sh
-   tmux new-session -d -s <the name> -c <the chapter's worktree> \
-     "claude --permission-mode auto --name <the name> --session-id <the id> '/impl <scene>'"
-   ```
-
-   - The prompt is `/impl <scene>` and nothing after the number. Notes for
-     a run go in a comment on the scene, posted before you start it.
-   - A new tmux session gets the tmux server's environment, not yours.
-     Pass your own on: for each variable your own `claude` was started
-     with that the server lacks, such as `CLAUDE_CONFIG_DIR` when it is
-     set, add `-e "NAME=$NAME"`. Let the shell fill in the value; never
-     print or post it.
-   - Name no model, and add no flag that skips permission checks.
+- The prompt is `/impl <scene>` and nothing after the number. Notes for
+  a run go in a comment on the scene, posted before you start it.
+- A new tmux session gets the tmux server's environment, not yours. The
+  script passes `CLAUDE_CONFIG_DIR` on when it is set; for any other
+  variable your own `claude` was started with that the server lacks, add
+  `--env NAME`. It never prints a value.
+- `--model opus` is the model an implementing session starts on. Add no
+  flag that skips permission checks.
 
 Then wait, as "Waiting" below shows, for the session's nudge, "PR for
 #<scene> is open".
@@ -567,13 +560,17 @@ this order:
 
    `gh stack` refuses to run on a detached HEAD. Nothing after this
    point needs it: the stack has merged.
-3. Start the retro the way step 2 starts a scene's session, with the
-   commands shown there: a new id; a registry entry with role `retro`,
-   the chapter as its issue and `--worktree <the chapter's worktree>`; a
-   tmux session named `retro-$ARGUMENTS-<two or three words>`, in the
-   worktree; and the prompt `/retro $ARGUMENTS` with nothing after the
-   number. From then on the worktree is the retro's; you change nothing
-   in it.
+3. Start the retro the way step 2 starts a scene's session, from the
+   worktree:
+
+   ```sh
+   bun .claude/harness/scripts/start.ts retro $ARGUMENTS --model opus
+   ```
+
+   Its registry entry has role `retro`, the chapter as its issue and the
+   worktree as its folder; its prompt is `/retro $ARGUMENTS` with nothing
+   after the number. From then on the worktree is the retro's; you change
+   nothing in it.
 4. Post on the chapter what was closed, what stays open and why, each
    scene closed as not planned as closed without a merge, and that the
    retro has started. Then tell the developer.

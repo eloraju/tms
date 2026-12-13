@@ -146,10 +146,12 @@ bun $R end  --scope chapter-<n> --role <role> --issue <issue>
 
 - Register as the first step of a stage skill; mark the entry ended as the
   last. Never delete entries: `/retro` needs them and clears them itself.
-- Coord registers the implementing sessions it starts, with
-  `--worktree <the chapter's worktree>`, before it starts them. An
-  implementing session registers itself only in a chapter run without a
-  coordinator.
+- A session that starts another starts it with
+  `bun .claude/harness/scripts/start.ts <skill> <issue> --model <name>`,
+  which writes the new session's entry, with the folder it works in,
+  before it starts it in tmux. An implementing session registers itself
+  only in a chapter run without a coordinator; a plan or coord session
+  registers itself as well, which rewrites the same entry.
 - Your session name is the one the live session list reports for this
   session. Your session id is given in the skill text.
 - `--scope` is `chapter-<n>`. A discover session uses the issue it

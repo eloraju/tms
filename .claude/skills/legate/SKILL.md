@@ -95,28 +95,29 @@ plans to exist so that it can read them. It does not need them approved
 or built.
 
 Start every chapter that may be planned, several at once when the arc
-allows it. For each:
+allows it. Start each with one command, from the main checkout:
 
-1. Choose a new id (`uuidgen | tr A-Z a-z`) and a name,
-   `plan-<chapter number>-<two or three words>`.
-2. Start it in its own tmux session of that name, in the main checkout:
+```sh
+bun .claude/harness/scripts/start.ts plan-chapter <chapter> --model fable
+```
 
-   ```sh
-   tmux new-session -d -s <the name> -c <the main checkout> \
-     "claude --permission-mode auto --name <the name> --session-id <the id> '/plan-chapter <chapter>'"
-   ```
+It chooses a new id and the name `plan-<chapter>-<words>`, writes the
+session's registry entry under the chapter, and starts
+`/plan-chapter <chapter>` in a tmux session of that name, in the main
+checkout. It prints the entry.
 
-   - The prompt is `/plan-chapter <chapter>` and nothing after the number.
-     Notes for a run go in a comment on the chapter, posted before you
-     start it.
-   - A new tmux session gets the tmux server's environment, not yours.
-     Pass your own on: for each variable your own `claude` was started
-     with that the server lacks, such as `CLAUDE_CONFIG_DIR` when it is
-     set, add `-e "NAME=$NAME"`. Let the shell fill in the value; never
-     print or post it.
-   - Name no model, and add no flag that skips permission checks.
+- The prompt is `/plan-chapter <chapter>` and nothing after the number.
+  Notes for a run go in a comment on the chapter, posted before you
+  start it.
+- A new tmux session gets the tmux server's environment, not yours. The
+  script passes `CLAUDE_CONFIG_DIR` on when it is set; for any other
+  variable your own `claude` was started with that the server lacks, add
+  `--env NAME`. It never prints a value.
+- `--model fable` is the model a plan session starts on. Add no flag that
+  skips permission checks.
 
-The plan session registers and adopts itself. Then wait, as "Waiting"
+The plan session registers itself again, which rewrites the same entry,
+and adopts itself. Then wait, as "Waiting"
 below shows, for its nudge: "plan for #<chapter> is a draft".
 
 ## 4. A plan is a draft
@@ -168,9 +169,13 @@ For a chapter that may be built:
    ```
 
 3. Start the chapter's coordinator there, the way step 3 starts a plan
-   session: a new id, a tmux session named
-   `coord-<chapter number>-<two or three words>` in that worktree, and the
-   prompt `/coord <chapter>` with nothing after the number.
+   session:
+
+   ```sh
+   bun .claude/harness/scripts/start.ts coord <chapter> --model opus --cwd <that folder>
+   ```
+
+   Its prompt is `/coord <chapter>` with nothing after the number.
 
 From then on the chapter is its coordinator's. It reports the stack ready
 to merge to the developer itself, and nudges you when the chapter has
