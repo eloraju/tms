@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,10 +7,11 @@ import { main, type Place, type Ran, type Runners } from "./start.ts";
 const ok = (stdout = ""): Ran => ({ exitCode: 0, stdout, stderr: "" });
 const failed = (stderr: string): Ran => ({ exitCode: 1, stdout: "", stderr });
 
-const ISSUES: Record<number, { title: string; parent: { number: number } | null }> = {
-  7: { title: "Spice harvest quotas", parent: null },
-  12: { title: "Count the harvesters on Arrakis", parent: { number: 7 } },
-  13: { title: "An orphaned scene", parent: null },
+const labels = (name: string) => [{ name }];
+const ISSUES: Record<number, { title: string; labels: { name: string }[]; parent: { number: number } | null }> = {
+  7: { title: "Spice harvest quotas", labels: labels("chapter"), parent: { number: 3 } },
+  12: { title: "Count the harvesters on Arrakis", labels: labels("scene"), parent: { number: 7 } },
+  13: { title: "An orphaned scene", labels: labels("scene"), parent: null },
 };
 
 /** Fake runners that record every call; `taken` names the tmux sessions that exist. */
@@ -44,8 +45,16 @@ function fakes(taken: string[] = []) {
   return { runners, calls };
 }
 
+// Real folders, since start refuses a folder that does not exist.
+const SIETCH = await realpath(await mkdtemp(join(tmpdir(), "start-sietch-tabr-")));
+const JACURUTU = await realpath(await mkdtemp(join(tmpdir(), "start-jacurutu-")));
+afterAll(async () => {
+  await rm(SIETCH, { recursive: true, force: true });
+  await rm(JACURUTU, { recursive: true, force: true });
+});
+
 const HERE: Place = {
-  cwd: "/worktrees/sietch-tabr",
+  cwd: SIETCH,
   env: { CLAUDE_CONFIG_DIR: "/secret/config", HOME: "/home/stilgar" },
 };
 
@@ -71,7 +80,7 @@ describe("a scene's session is registered under its chapter and started", () => 
     expect(flag(reg, "--scope")).toBe("chapter-7");
     expect(flag(reg, "--role")).toBe("impl");
     expect(flag(reg, "--issue")).toBe("12");
-    expect(flag(reg, "--worktree")).toBe("/worktrees/sietch-tabr");
+    expect(flag(reg, "--worktree")).toBe(SIETCH);
     const id = flag(reg, "--session-id")!;
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     const name = flag(reg, "--name")!;
@@ -79,7 +88,7 @@ describe("a scene's session is registered under its chapter and started", () => 
 
     const created = calls.tmux.find((c) => c[0] === "new-session")!;
     expect(flag(created, "-s")).toBe(name);
-    expect(flag(created, "-c")).toBe("/worktrees/sietch-tabr");
+    expect(flag(created, "-c")).toBe(SIETCH);
     expect(created).toContain("CLAUDE_CONFIG_DIR=/secret/config");
     const line = created[created.length - 1]!;
     expect(line).toContain(`--session-id '${id}'`);
@@ -124,7 +133,7 @@ describe("a scene's session is registered under its chapter and started", () => 
   test("CLAUDE_CONFIG_DIR is passed only when set, and each --env NAME as well", async () => {
     const { runners, calls } = fakes();
     await start(runners, ["coord", "7", "--model", "opus", "--env", "HOME"], {
-      cwd: "/worktrees/sietch-tabr",
+      cwd: SIETCH,
       env: { HOME: "/home/stilgar" },
     });
     const created = calls.tmux.find((c) => c[0] === "new-session")!;
@@ -142,12 +151,33 @@ describe("a scene's session is registered under its chapter and started", () => 
 
   test("--name and --cwd override the name and the folder", async () => {
     const { runners, calls } = fakes();
-    await start(runners, ["coord", "7", "--model", "opus", "--name", "coord-7-quotas", "--cwd", "/worktrees/jacurutu"]);
+    await start(runners, ["coord", "7", "--model", "opus", "--name", "coord-7-quotas", "--cwd", JACURUTU]);
     expect(flag(calls.registry[0]!, "--name")).toBe("coord-7-quotas");
-    expect(flag(calls.registry[0]!, "--worktree")).toBe("/worktrees/jacurutu");
+    expect(flag(calls.registry[0]!, "--worktree")).toBe(JACURUTU);
     const created = calls.tmux.find((c) => c[0] === "new-session")!;
     expect(flag(created, "-s")).toBe("coord-7-quotas");
-    expect(flag(created, "-c")).toBe("/worktrees/jacurutu");
+    expect(flag(created, "-c")).toBe(JACURUTU);
+  });
+
+  test("a --cwd that is not a folder is refused before anything is written", async () => {
+    const { runners, calls } = fakes();
+    const result = await start(runners, ["coord", "7", "--model", "opus", "--cwd", join(SIETCH, "no-such-folder")]);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("no-such-folder");
+    expect(calls.gh).toHaveLength(0);
+    expect(calls.registry).toHaveLength(0);
+    expect(calls.tmux).toHaveLength(0);
+  });
+
+  test("an issue of the wrong kind is refused before anything is written", async () => {
+    for (const args of [["impl", "7"], ["coord", "12"]]) {
+      const { runners, calls } = fakes();
+      const result = await start(runners, [...args, "--model", "opus"]);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(`#${args[1]} is not a`);
+      expect(calls.registry).toHaveLength(0);
+      expect(calls.tmux).toHaveLength(0);
+    }
   });
 
   test("a scene without a parent chapter is refused before anything is written", async () => {
@@ -235,7 +265,7 @@ describe.skipIf(!hasTmux)("one command starts a session", () => {
     await writeFile(join(bin, "claude"), "#!/bin/sh\nexec sleep 30\n");
     await writeFile(
       join(bin, "gh"),
-      `#!/bin/sh\necho '${JSON.stringify({ title: "Count the harvesters on Arrakis", parent: { number: 7 } })}'\n`,
+      `#!/bin/sh\necho '${JSON.stringify({ title: "Count the harvesters on Arrakis", labels: [{ name: "scene" }], parent: { number: 7 } })}'\n`,
     );
     await chmod(join(bin, "claude"), 0o755);
     await chmod(join(bin, "gh"), 0o755);

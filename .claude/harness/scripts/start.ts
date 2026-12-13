@@ -18,8 +18,11 @@
 //               is passed on whenever it is set. No value is ever printed.
 //
 // Prints the registry entry. Every refusal comes before anything is written
-// or started. The process runners are injected, so the tests pass fakes.
+// or started. If tmux then fails to start the session, the entry stays
+// written and the error says so. The process runners are injected, so the
+// tests pass fakes.
 
+import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Gh, Ran } from "../../skills/tms-harness/shared.ts";
 
@@ -114,8 +117,10 @@ function quote(word: string): string {
   return `'${word.replace(/'/g, `'\\''`)}'`;
 }
 
-async function readIssue(gh: Gh, issue: number): Promise<{ title: string; parent: { number: number } | null }> {
-  const out = await gh(["issue", "view", String(issue), "--json", "title,parent"]);
+type IssueRead = { title: string; labels: { name: string }[]; parent: { number: number } | null };
+
+async function readIssue(gh: Gh, issue: number): Promise<IssueRead> {
+  const out = await gh(["issue", "view", String(issue), "--json", "title,labels,parent"]);
   if (out.exitCode !== 0) throw new Error(`cannot read #${issue}: ${out.stderr.trim()}`);
   return JSON.parse(out.stdout);
 }
@@ -129,7 +134,14 @@ async function run(runners: Runners, args: string[], place: Place, print: (line:
     if (place.env[name] === undefined) throw new Error(`--env ${name}: ${name} is not set`);
   }
 
+  const cwd = resolve(place.cwd, options.cwd ?? ".");
+  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${cwd} is not a folder`);
+
   const issue = await readIssue(runners.gh, options.issue);
+  const kind = role === "impl" ? "scene" : "chapter";
+  if (!issue.labels.some((label) => label.name === kind)) {
+    throw new Error(`#${options.issue} is not a ${kind}; ${options.skill} takes a ${kind}`);
+  }
   let chapter = options.issue;
   if (role === "impl") {
     if (!issue.parent) throw new Error(`scene #${options.issue} has no parent chapter`);
@@ -137,7 +149,6 @@ async function run(runners: Runners, args: string[], place: Place, print: (line:
   }
 
   const name = options.name ?? defaultName(role, options.issue, issue.title);
-  const cwd = resolve(place.cwd, options.cwd ?? ".");
 
   const existing = await runners.tmux(["has-session", "-t", `=${name}`]);
   if (existing.exitCode === 0) throw new Error(`a tmux session named ${name} already exists`);
