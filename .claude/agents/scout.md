@@ -34,8 +34,8 @@ gh issue view <chapter> --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number)
 2. **The chapters it is blocked by.** For each, find the comment that
    starts with "Plan summary" (issue comment list,
    `mcp__tms-harness__issue_comment_list`). Note what it says other
-   chapters will lean on. If that chapter has merged, the code is the
-   truth and the summary is background.
+   chapters will lean on. If that chapter is built (it has a ready report)
+   or has merged, the code is the truth and the summary is background.
 3. **The ADRs.** Every accepted one that touches the area, and every
    proposed one, marked as proposed.
 4. **The code.** For each scenario of the chapter, find where that
