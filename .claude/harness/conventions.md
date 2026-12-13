@@ -67,9 +67,17 @@ Two more labels sit beside the levels:
 ```sh
 bun .claude/harness/scripts/chain.ts <issue>             # saga, arc, chapter, scene, top down
 bun .claude/harness/scripts/chain.ts <issue> --comments  # plus the issue's comments
+bun .claude/harness/scripts/chain.ts <issue> --brief     # saga and arc as their heading line only
 bun .claude/harness/scripts/chain.ts adrs                # index of decisions
 bun .claude/harness/scripts/chain.ts requests <issue>    # change requests against it
 ```
+
+Each heading line names every label of the issue, its kind first:
+`# #12 [scene, draft-plan; open] Title`. For a scene, the chain also prints
+the chapter's questions that the scene's Approach names ("Rests on Q2"),
+from the plan session's comments on the chapter, and names a question it
+cannot find. Read this file in a call of its own, not together with the
+chain: the two together are more than one result holds.
 
 ### ADRs
 

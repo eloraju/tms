@@ -10,7 +10,7 @@ disable-model-invocation: true
 The stack for chapter #$ARGUMENTS has merged. Record that on GitHub. This
 stage records progress only: it changes no issue body.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 GitHub closes a scene by itself when its linked PR merges into the
 default branch. A PR that merges into any other branch, such as the branch
@@ -21,7 +21,7 @@ closed: closing is only for what is still open.
 
 ```sh
 bun .claude/harness/scripts/adopt.ts $ARGUMENTS
-bun .claude/harness/scripts/chain.ts $ARGUMENTS
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief
 gh pr list --state merged --search '"Scene: #<scene>" in:body' --json number,title,mergedAt,baseRefName
 ```
 
