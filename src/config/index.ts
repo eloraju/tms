@@ -1,80 +1,30 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import schema from "../../schema/config.schema.json";
+import { errorMessage } from "../utils";
+import { configLocation, expandHome, setFlagPath, type ConfigLocation } from "./paths";
 import { validate } from "./validate.generated.js";
 
-export const HOME = homedir();
-
-/** Expands a leading `~` to the home directory. */
-export const expandHome = (path: string) => path.replace(/^~(?=$|\/)/, HOME);
+export * from "./paths";
 
 export type SortKey = "lastAttached" | "activity" | "name";
-
-/** A view as named in the config. */
 export type ViewName = "sessions" | "contexts";
-
-export const SORT_LABELS: Record<SortKey, string> = {
-  lastAttached: "last attached",
-  activity: "last activity",
-  name: "name",
-};
-
-/** Keys that move the cursor while the search input is open. Typing owns every other key there. */
-export const SEARCH_KEYS = {
-  down: ["ctrl+n", "down"],
-  up: ["ctrl+p", "up"],
-} satisfies Record<string, string[]>;
-
-export type Action =
-  | "down"
-  | "up"
-  | "top"
-  | "bottom"
-  | "select"
-  | "search"
-  | "sort"
-  | "toggleView"
-  | "sessionsView"
-  | "contextsView"
-  | "collapse"
-  | "expand"
-  | "narrow"
-  | "widen"
-  | "resetScope"
-  | "togglePreview"
-  | "previewDown"
-  | "previewUp"
-  | "kill"
-  | "rename"
-  | "toggleSelection"
-  | "move"
-  | "newContext"
-  | "newSession"
-  | "quit"
-  | "back"
-  | "confirm"
-  | "help";
-
 export type AgentStateName = "waiting" | "done" | "running" | "idle";
 export type ReportedState = AgentStateName | "clear";
 
-export interface StateStyle {
-  icon: string;
-  color: string;
-  bold: boolean;
-  showAge: boolean;
-  colorName: boolean;
-  showTasks: boolean;
-}
+export const SORT_LABELS: Record<SortKey, string> = { lastAttached: "last attached", activity: "last activity", name: "name" };
+export const SEARCH_KEYS = { down: ["ctrl+n", "down"], up: ["ctrl+p", "up"] } satisfies Record<string, string[]>;
 
-export interface Resolver {
-  command: string;
-  source?: string;
-  timeoutMs?: number;
-}
+export type Action =
+  | "down" | "up" | "top" | "bottom" | "select" | "search" | "sort"
+  | "toggleView" | "sessionsView" | "contextsView"
+  | "collapse" | "expand" | "narrow" | "widen" | "resetScope"
+  | "togglePreview" | "previewDown" | "previewUp"
+  | "kill" | "rename" | "toggleSelection" | "move" | "newContext" | "newSession"
+  | "quit" | "back" | "confirm" | "help";
 
-/** The config after defaults are filled in: every key present. Mirrors schema/config.schema.json. */
+export interface StateStyle { icon: string; color: string; bold: boolean; showAge: boolean; colorName: boolean; showTasks: boolean }
+export interface Resolver { command: string; source?: string; timeoutMs?: number }
+
 export interface Config {
   views: ViewName[];
   sessions: { sortOrder: SortKey[]; excludeCurrentSession: boolean; pinNeedsMe: boolean };
@@ -88,106 +38,36 @@ export interface Config {
     resolverTimeoutMs: number;
     resolvers: Partial<Record<ReportedState, Resolver[]>>;
   };
-  theme: {
-    accent: string;
-    dim: string;
-    border: string;
-    selectedBg: string;
-    match: string;
-    heading: string;
-    current: string;
-    error: string;
-  };
+  theme: { accent: string; dim: string; border: string; selectedBg: string; match: string; heading: string; current: string; error: string };
 }
 
-export interface LoadedConfig {
-  config: Config;
-  /** Where the config was read from, or would be. */
-  path: string;
-  /** Set when the file couldn't be used; the config is then all defaults. */
-  warning: string | null;
-}
+export interface LoadedConfig { config: Config; path: string; warning: string | null }
 
-export interface ConfigLocation {
-  path: string;
-  /** Given with $TMS_CONFIG_PATH or `-C`. A missing default file just means defaults; a missing given one is a mistake. */
-  given: boolean;
-}
+let loaded: LoadedConfig | null = null;
+export function setConfigFlag(path: string): void { setFlagPath(path); loaded = null; }
 
-/** The path given with `-C` / `--configuration-path`. */
-let flagPath: string | undefined;
-
-/** Records the path given with `-C` / `--configuration-path`. Call before the config is first loaded. */
-export function setConfigFlag(path: string): void {
-  flagPath = path;
-  loaded = null;
-}
-
-/**
- * $TMS_CONFIG_PATH, else the path given with `-C`, else $XDG_CONFIG_HOME/tms/config.json, else
- * ~/.config/tms/config.json. A given path is resolved against the working directory.
- */
-export function configLocation(env: NodeJS.ProcessEnv = process.env, flag = flagPath): ConfigLocation {
-  const given = env.TMS_CONFIG_PATH || flag;
-  if (given) return { path: resolve(expandHome(given)), given: true };
-  return { path: join(env.XDG_CONFIG_HOME || join(HOME, ".config"), "tms", "config.json"), given: false };
-}
-
-export const configPath = (env: NodeJS.ProcessEnv = process.env, flag = flagPath) => configLocation(env, flag).path;
-
-/** $XDG_STATE_HOME/tms, else ~/.local/state/tms: logs. */
-export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME || join(HOME, ".local", "state"), "tms");
-}
-
-/**
- * Validates config file text and fills in defaults. `null` text (no file) gives the defaults.
- * A file that isn't valid JSON or doesn't match the schema also gives the defaults, plus a warning.
- */
 export function parseConfig(text: string | null, path: string): LoadedConfig {
   if (text === null) return { config: withDefaults({}), path, warning: null };
-
   let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (e) {
-    return fallback(path, `not valid JSON (${e instanceof Error ? e.message : e})`);
-  }
-  // The validator fills defaults in place, so it gets its own copy.
+  try { raw = JSON.parse(text); } catch (e) { return fallback(path, `not valid JSON (${errorMessage(e)})`); }
   const config = structuredClone(raw);
   if (!validate(config)) return fallback(path, describeErrors(validate.errors ?? []));
   return { config: finish(config as Config), path, warning: null };
 }
 
-/** Reads and parses the config file. A missing file isn't an error, unless its path was given. */
 export function loadConfig({ path, given }: ConfigLocation = configLocation()): LoadedConfig {
-  let text: string | null;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      return fallback(path, `can't be read (${e instanceof Error ? e.message : e})`);
-    }
-    if (given) return fallback(path, "doesn't exist");
-    text = null;
+  try { return parseConfig(readFileSync(path, "utf8"), path); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return fallback(path, `can't be read (${errorMessage(e)})`);
+    return given ? fallback(path, "doesn't exist") : parseConfig(null, path);
   }
-  return parseConfig(text, path);
 }
 
-let loaded: LoadedConfig | null = null;
+export const getConfig = (): LoadedConfig => (loaded ??= loadConfig());
 
-/** The config for this run, loaded on first use. */
-export function getConfig(): LoadedConfig {
-  return (loaded ??= loadConfig());
-}
-
-function fallback(path: string, problem: string): LoadedConfig {
-  return {
-    config: withDefaults({}),
-    path,
-    warning: `config ${path} ${problem}; using defaults`,
-  };
-}
+const fallback = (path: string, problem: string): LoadedConfig => ({
+  config: withDefaults({}), path, warning: `config ${path} ${problem}; using defaults`,
+});
 
 function withDefaults(raw: object): Config {
   const config = structuredClone(raw);
@@ -197,10 +77,6 @@ function withDefaults(raw: object): Config {
 
 const STATE_DEFAULTS = schema.properties.agent.properties.states.properties;
 
-/**
- * What the schema's defaults can't do: expand `~`, fill partly given state styles, and give a key
- * written `space` the form `keyName` gives the space key, which every comparison of a binding sees.
- */
 function finish(config: Config): Config {
   config.newSession.directory = expandHome(config.newSession.directory);
   for (const action of Object.keys(config.keys) as Action[]) {
@@ -212,35 +88,21 @@ function finish(config: Config): Config {
   return config;
 }
 
-interface SchemaError {
-  instancePath: string;
-  message?: string;
-  params: Record<string, unknown>;
-}
+interface SchemaError { instancePath: string; message?: string; params: Record<string, unknown> }
 
-/** The first few problems, as `/keys: unknown key "jump"`. */
 function describeErrors(errors: SchemaError[]): string {
-  const lines = errors.map((e) => {
+  const unique = [...new Set(errors.map((e) => {
     const where = e.instancePath || "/";
     if (e.params.additionalProperty) return `${where}: unknown key "${e.params.additionalProperty}"`;
     if (e.params.missingProperty) return `${where}: missing "${e.params.missingProperty}"`;
-    if (Array.isArray(e.params.allowedValues)) {
-      return `${where}: must be one of ${e.params.allowedValues.map((v) => JSON.stringify(v)).join(", ")}`;
-    }
+    if (Array.isArray(e.params.allowedValues)) return `${where}: must be one of ${e.params.allowedValues.map((v) => JSON.stringify(v)).join(", ")}`;
     return `${where}: ${e.message}`;
-  });
-  const unique = [...new Set(lines)];
-  const shown = unique.slice(0, 3).join("; ");
-  return `has errors: ${shown}${unique.length > 3 ? ` (and ${unique.length - 3} more)` : ""}`;
+  }))];
+  return `has errors: ${unique.slice(0, 3).join("; ")}${unique.length > 3 ? ` (and ${unique.length - 3} more)` : ""}`;
 }
 
-/** The action that goes straight to each view. */
-export const VIEW_ACTIONS = {
-  sessions: "sessionsView",
-  contexts: "contextsView",
-} as const satisfies Record<ViewName, Action>;
+export const VIEW_ACTIONS = { sessions: "sessionsView", contexts: "contextsView" } as const satisfies Record<ViewName, Action>;
 
-/** Where an action that goes straight to a view leads: null for other actions and views not in `views`. */
 export function viewForAction(config: Config, action: Action): ViewName | null {
   const view = (Object.keys(VIEW_ACTIONS) as ViewName[]).find((v) => VIEW_ACTIONS[v] === action);
   return view && config.views.includes(view) ? view : null;

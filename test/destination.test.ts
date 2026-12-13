@@ -10,8 +10,8 @@ import {
   startRow,
   withoutContext,
   type DestinationRow,
-} from "../src/destination";
-import { buildTree, groupId, scopeNode, type GroupedSession } from "../src/tree";
+} from "../src/ui/tree";
+import { buildTree, groupId, scopeNode, type GroupedSession } from "../src/ui/tree";
 import { session } from "./fixtures";
 
 const member = (name: string, group: string[]): GroupedSession => ({ ...session(name, 1), group });

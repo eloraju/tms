@@ -1,6 +1,6 @@
 import { type Metadata, validateKey, validateValue } from "../../meta";
 import * as tmux from "../../tmux";
-import { fail, parseArgs, targetSession } from "../shared";
+import { fail, parseArgs, printOutput, targetSession } from "../shared";
 
 export const usage = `  tms meta set <key> <value>  store a value on the session; a value of - is read from stdin
   tms meta get <key>          print a value; exits 1 when the key isn't set
@@ -10,7 +10,6 @@ export const usage = `  tms meta set <key> <value>  store a value on the session
   tms meta clear              remove all of the session's metadata
                               (all take --session <name>; the default is the caller's session)`;
 
-/** `tms meta <command>`. Returns false for an unknown command. Problems print to stderr and exit 1. */
 export async function meta(args: string[]): Promise<boolean> {
   const { session, json, all, rest } = parse(args);
   const [command, key, value] = rest;
@@ -25,7 +24,8 @@ export async function meta(args: string[]): Promise<boolean> {
     }
     case "get": {
       if (key === undefined) return false;
-      if (validateKey(key)) fail(validateKey(key)!);
+      const err = validateKey(key);
+      if (err) fail(err);
       const found = (await tmux.showMeta((await targetSession(session)).id))[key];
       if (found === undefined) process.exit(1);
       console.log(found);
@@ -33,23 +33,21 @@ export async function meta(args: string[]): Promise<boolean> {
     }
     case "unset": {
       if (key === undefined) return false;
-      if (validateKey(key)) fail(validateKey(key)!);
+      const err = validateKey(key);
+      if (err) fail(err);
       await tmux.unsetMeta((await targetSession(session)).id, key);
       return true;
     }
     case "list": {
       if (all) {
-        const sessions = await tmux.snapshot([]).then((s) => s.sessions);
-        if (json) {
-          console.log(JSON.stringify(Object.fromEntries(sessions.map((s) => [s.name, s.meta])), null, 2));
-        } else {
-          for (const s of sessions) for (const line of formatLines(s.meta)) console.log(`${s.name}\t${line}`);
-        }
-        return true;
+        const sessions = (await tmux.snapshot([])).sessions;
+        printOutput(json, Object.fromEntries(sessions.map((s) => [s.name, s.meta])), () =>
+          sessions.flatMap((s) => formatLines(s.meta).map((line) => `${s.name}\t${line}`)).join("\n"),
+        );
+      } else {
+        const found = await tmux.showMeta((await targetSession(session)).id);
+        printOutput(json, found, () => formatLines(found).join("\n"));
       }
-      const found = await tmux.showMeta((await targetSession(session)).id);
-      if (json) console.log(JSON.stringify(found, null, 2));
-      else for (const line of formatLines(found)) console.log(line);
       return true;
     }
     case "clear": {
@@ -62,22 +60,9 @@ export async function meta(args: string[]): Promise<boolean> {
   }
 }
 
-/** `key=value` lines, keys sorted. */
-export function formatLines(meta: Metadata): string[] {
-  return Object.keys(meta)
-    .sort()
-    .map((k) => `${k}=${meta[k]}`);
-}
+export const formatLines = (meta: Metadata): string[] => Object.keys(meta).sort().map((k) => `${k}=${meta[k]}`);
 
-interface MetaArgs {
-  session?: string;
-  json: boolean;
-  all: boolean;
-  rest: string[];
-}
-
-/** `--session <name>` (or `--session=<name>`), `--json` and `--all` anywhere; the rest in order. */
-export function parse(args: string[]): MetaArgs {
+export function parse(args: string[]) {
   const { values, flags, positional } = parseArgs(args, ["session"], ["json", "all"], { unknown: "keep" });
   return { ...values, ...flags, rest: positional };
 }

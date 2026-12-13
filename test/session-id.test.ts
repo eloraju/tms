@@ -3,9 +3,7 @@ import { resolve } from "node:path";
 import {
   indexByTmsId,
   newTmsId,
-  ownIdArgs,
   parseOwnIdOption,
-  parseOwnIds,
   parseSessionOptions,
   type SessionRow,
   sharedIdMessage,
@@ -64,22 +62,6 @@ describe("indexByTmsId", () => {
   });
 });
 
-describe("own ids", () => {
-  test("one marker and one show-options per session, in one tmux call", () => {
-    expect(ownIdArgs(["$1", "$4"])).toEqual([
-      "display-message", "-p", "$1", ";", "show-options", "-qv", "-t", "$1", "@tms_id",
-      ";", "display-message", "-p", "$4", ";", "show-options", "-qv", "-t", "$4", "@tms_id",
-    ]);
-  });
-
-  test("a value follows its session's marker; a session without one has no line", () => {
-    expect([...parseOwnIds("$1\naaa\n$2\n$4\nbbb\n")]).toEqual([
-      ["$1", "aaa"],
-      ["$4", "bbb"],
-    ]);
-  });
-});
-
 describe("the id in a session's show-options output", () => {
   const id = "11111111-2222-4333-8444-555555555555";
 
@@ -108,7 +90,7 @@ describe("the id in a session's show-options output", () => {
  * The arguments travel as JSON, so an array stays an array.
  */
 async function call(server: Server, fn: string, ...args: unknown[]): Promise<{ ok: boolean; value: unknown }> {
-  const module = resolve(import.meta.dir, "../src/tmux.ts");
+  const module = resolve(import.meta.dir, "../src/tmux/index.ts");
   const script = `
     const tmux = await import(${JSON.stringify(module)});
     try {

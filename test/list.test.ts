@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { filterSessions, sortSessions } from "../src/list";
+import { filterSessions, sortSessions } from "../src/ui/list";
 import { moreUrgent } from "../src/tmux";
 import { session } from "./fixtures";
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { nameColor } from "../src/app";
+import { nameColor } from "../src/ui/Rows";
 import { parseConfig } from "../src/config";
 import type { Agent } from "../src/tmux";
 

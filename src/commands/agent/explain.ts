@@ -1,42 +1,23 @@
-/**
- * `tms agent explain [<pane>]`: everything tms knows about one pane's agent state, so a marker
- * that looks wrong can be traced to what reported it. It only reads.
- */
 import { getConfig } from "../../config";
 import { tally } from "../../tasks";
 import * as tmux from "../../tmux";
+import { formatAge } from "../../utils";
 import { isAlive } from "./status";
 
 export interface PaneFacts {
-  /** The pane's id, e.g. `%86`. */
   pane: string;
-  /** `session:window.pane`. */
   where: string;
-  /** The pane's foreground command. */
   command: string;
   options: tmux.PaneOptions;
-  /** The process in `@agent_pid` runs. */
   isPidAlive: boolean;
-  /** The foreground command is a shell: the agent is gone and its marker is left over. */
   isAtShell: boolean;
-  /** Which tmux hooks that mark switches as seen are loaded. */
   seenHooks: tmux.SeenHooks;
-  /** `statusBar.enabled`: which variant of the seen hooks fits. */
   statusBar: boolean;
-  /** Unix seconds. */
   now: number;
 }
 
 const row = (label: string, value: string) => `${label.padEnd(12)}${value}`;
 
-function age(seconds: number): string {
-  if (seconds < 60) return `${seconds} s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h`;
-  return `${Math.floor(seconds / 86400)} d`;
-}
-
-/** Which seen hooks are loaded, and whether they fit the status-bar setting. */
 function seenHooksLine(hooks: tmux.SeenHooks, statusBar: boolean): string {
   if (!hooks) return "not installed";
   const reload = ": load the lines from tms agent setup again";
@@ -44,7 +25,6 @@ function seenHooksLine(hooks: tmux.SeenHooks, statusBar: boolean): string {
   return statusBar ? `installed, without the status-bar summary, which is on${reload}` : "installed";
 }
 
-/** What `tms agent explain` prints for a pane. */
 export function explainLines(facts: PaneFacts): string[] {
   const { options } = facts;
   const count = tally(options.tasks);
@@ -61,7 +41,7 @@ export function explainLines(facts: PaneFacts): string[] {
   return [
     row("pane", `${facts.pane}  ${facts.where}`),
     row("shows", facts.isAtShell ? "nothing (the marker is left over, see stale)" : shown),
-    row("recorded", recorded ? `${recorded}${since > 0 ? `, ${age(Math.max(0, facts.now - since))} ago` : ""}` : "none"),
+    row("recorded", recorded ? `${recorded}${since > 0 ? `, ${formatAge(facts.now - since, "spaced")} ago` : ""}` : "none"),
     row("seen", options.seen === "1" ? "yes" : "no"),
     row("reporter", reporter),
     row("why", options.why || "none"),
@@ -78,24 +58,16 @@ export function explainLines(facts: PaneFacts): string[] {
   ];
 }
 
-/** Prints the explanation for a pane (default: the caller's). False when there is no such pane. */
 export async function explain(args: string[]): Promise<boolean> {
   const pane = args[0] ?? process.env.TMUX_PANE;
-  if (!pane) {
-    console.error("tms: not in tmux (pass a pane id, e.g. %86)");
-    return false;
-  }
+  if (!pane) return console.error("tms: not in tmux (pass a pane id, e.g. %86)"), false;
   const read = await tmux.explainPaneOf(pane).catch(() => null);
-  if (!read) {
-    console.error(`tms: no pane ${pane}`);
-    return false;
-  }
+  if (!read) return console.error(`tms: no pane ${pane}`), false;
   const { config } = getConfig();
-  const shells = config.agent.ignoreWhenPaneRuns;
   const lines = explainLines({
     ...read,
     isPidAlive: isAlive(Number(read.options.pid)),
-    isAtShell: shells.includes(read.command.replace(/^-/, "")),
+    isAtShell: config.agent.ignoreWhenPaneRuns.includes(read.command.replace(/^-/, "")),
     seenHooks: await tmux.seenHooks().catch(() => null),
     statusBar: config.statusBar.enabled,
     now: Math.floor(Date.now() / 1000),
