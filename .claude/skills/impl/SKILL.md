@@ -314,8 +314,8 @@ the worktree: threads on PR <n>". Then:
      (`mcp__tms-harness__stack_push`). No fix ever rewrites a branch below
      yours. The push is verified when stack push answers without a
      refusal. A thread names one place. Before you commit, search your
-     diff and the text above for the same claim elsewhere, and fix every
-     place in the one commit. Before you reply, read the fix commit's
+     diff and the places step 4 item 2 lists for the same claim
+     elsewhere, and fix every place in the one commit. Before you reply, read the fix commit's
      whole diff, its comments and test names included: the reply and the
      commit must say the same.
    - **Change request:** raise it as "When the plan or spec looks wrong"
