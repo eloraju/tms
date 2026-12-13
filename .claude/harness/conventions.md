@@ -30,7 +30,10 @@ Paths below are relative to the project root. Scripts run with `bun`.
   it.
 - **State is looked up, not remembered.** Whether a peer is busy comes from
   the live session list. Whether a scene's PR exists comes from the stack.
-  Whether a worktree is free comes from `git status`.
+  Whether a worktree is free comes from `git status`. The one exception:
+  whether a reviewer call answered, which leaves nothing on GitHub when it
+  opens no thread. The coordinator knows it from its own calls, and its
+  skill says how the ready report uses it.
 
 ## Language
 
