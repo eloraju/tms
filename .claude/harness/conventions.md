@@ -131,7 +131,7 @@ session is busy or done.
 R=.claude/harness/scripts/registry.ts
 bun $R register --scope chapter-<n> --role <role> --issue <issue> \
                 --session-id <your session id> --name <your session name>
-bun $R peer --scope chapter-<n> --role <role> --issue <issue>
+bun $R peer --scope chapter-<n> --role <role> [--issue <issue>]
 bun $R list --scope chapter-<n>          # live entries; --all includes ended
 bun $R end  --scope chapter-<n> --role <role> --issue <issue>
 ```
@@ -146,6 +146,10 @@ bun $R end  --scope chapter-<n> --role <role> --issue <issue>
   session. Your session id is given in the skill text.
 - `--scope` is `chapter-<n>`. A discover session uses the issue it
   produces: `saga-<n>`, `arc-<n>` or `chapter-<n>`.
+- `peer` without `--issue` answers with the one entry of the role in the
+  scope that is not ended. With none it says `no such session is
+  registered`; with several it names each one's issue and session name and
+  asks for `--issue`.
 - Before trusting an entry, check that its name is in the live session
   list. Ignore entries that are not.
 
@@ -192,8 +196,12 @@ bun .claude/harness/scripts/adopt.ts <issue>
 ### Reaching a peer
 
 1. Look the peer up in the registry.
-2. Check it against the live list of local Claude sessions.
-3. Send it a one-line nudge naming the issue or PR to look at.
+2. Check it against the live list of local Claude sessions: the `ListAgents`
+   tool. Its first line names your own session ("This session is
+   <name>"); that is your session name.
+3. Send it a one-line nudge naming the issue or PR to look at: `SendMessage`
+   to the peer's name as `ListAgents` prints it. When two live rows share
+   that name, add the row's ` [ref]` to the name, as `ListAgents` says.
 4. If it is not registered or not live, tell the developer which session to
    start (role, issue, and the skill to run). Do not do the peer's job.
 
