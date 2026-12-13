@@ -61,9 +61,13 @@ check both again.
    It prints one line for each blocker, and nothing for a scene with
    none. Each blocker is `CLOSED`, or its branch, `<type>/<blocker>-…`,
    is in the stack below yours: stack status
-   (`mcp__tms-harness__stack_status`) lists the stack's branches, and
-   answers `no stack yet` for the scene that starts one.
-2. **The worktree is free** (see conventions).
+   (`mcp__tms-harness__stack_status`), called from the stack's top
+   branch, lists the stack's branches. It answers `no stack yet` on a
+   detached HEAD or a branch in no stack: for the scene that starts the
+   stack, with no branch of a scene below it, that is the answer.
+2. **The worktree is free** (see conventions). You are registered and
+   working yourself: only another implementing session of the chapter
+   counts.
 
 Either nudge may be lost. If coord nudges you about the scene in any other
 words while you wait, it does not know that you wait: nudge it again, the
