@@ -161,9 +161,29 @@ out of a difficult implementation.
      error from the log: the failing assertion and its message, with no
      local paths. Name the issue in your session report under
      Problems. Then go on.
-2. Run the `code-review` skill on this scene's diff and fix the real
-   findings. If they changed anything, commit and run the whole suite
-   again, as item 1 shows.
+2. Run the `code-review` skill at `medium` on this scene's commits only,
+   `<base>...HEAD`, where `<base>` is the ref your branch sits on, and
+   give it the scene's Approach and Out of scope:
+
+   ```text
+   /code-review medium <base>...HEAD <the scene's Approach and Out of scope>
+   ```
+
+   If the review covers more than the scene's commits, drop every finding
+   that lies outside them. Hold each finding against the Approach and Out
+   of scope, and give it exactly one outcome:
+   - right, and the scene's own: fix it;
+   - settled by the Approach: leave it out, written nowhere;
+   - right, in work an unbuilt scene of this chapter will do: list it
+     under Declined findings as "belongs to #<scene>";
+   - right, outside the scene and owned by no unbuilt scene, including the
+     code of a scene already built: open a plain issue with no label, and
+     list it under Declined findings with the issue's number;
+   - wrong: list it under Declined findings with the reason.
+
+   A right finding outside your scene is never fixed in your scene.
+   If the fixes changed anything, commit and run the whole suite again, as
+   item 1 shows.
 3. Call the `evaluator` agent. Every call, here and wherever this skill
    calls it again, judges a commit the whole suite ran on, as item 1
    shows, with every failure in your scene fixed and every failure outside
@@ -200,7 +220,10 @@ The description has, in this order:
 - **Verdict:** the evaluator's passing verdict, one line per scenario.
 - **Deviations:** files touched outside the list and why, or "None".
 - **Declined findings:** each finding from your own code review that you
-  did not fix, with its reason, or "None".
+  did not fix and did not leave out, as step 4 sorts them: "belongs to
+  #<scene>" for one an unbuilt scene of this chapter will do, the number
+  of the plain issue you opened for one outside the scene, or the reason
+  for one you think is wrong; or "None".
 - **Change requests:** numbers and outcomes, or "None".
 
 Leave it a draft. Before you report or nudge, call stack status
