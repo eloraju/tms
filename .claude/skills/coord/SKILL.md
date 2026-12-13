@@ -695,8 +695,9 @@ These are yours, and you never ask the developer about them:
 - one more nudge to a stopped session, up to the second;
 - when the chapter evaluation runs, and that it runs again (step 7).
 
-An implementing session that finds it may not begin, because a blocker is
-open or the worktree is not free, nudges you and waits. Look, settle whose
+An implementing session whose checks hold begins without your nudge. One
+that finds it may not begin, because a blocker is open or the worktree is
+not free, nudges you and waits. Look, settle whose
 turn it is, and nudge it when it may begin: "you may begin #<scene>".
 It begins on those words and no others. So when a session you have told
 it may begin is stopped with no branch for its scene in the stack, your
