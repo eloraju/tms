@@ -396,8 +396,8 @@ restarts you.
 ## 12. Stay alive: the fixes scene
 
 A problem in an earlier scene that shows only later is fixed at the top of
-the stack, in one scene: "Fixes from the chapter review". Fixes scene #132
-of chapter #112 is an example of its body. Two nudges lead here:
+the stack, in one scene: "Fixes from the chapter review". Two nudges lead
+here:
 
 - one names a thread: an implementing session has answered a review finding,
   or a ruling sent back, as a fix forward;

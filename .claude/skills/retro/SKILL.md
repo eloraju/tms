@@ -158,8 +158,8 @@ command. Post it as a comment on the arc, headed
 - a table of calls by command, most frequent first;
 - a few lines on what stands out.
 
-The comment on #106 is the model. Like everything on GitHub, it holds no
-transcript excerpts, local paths or session names.
+Like everything on GitHub, the comment holds no transcript excerpts,
+local paths or session names.
 
 ## 4. Investigate the hot spots
 
