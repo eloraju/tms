@@ -178,13 +178,126 @@ describe("the handlers", () => {
   });
 });
 
+describe("comment_edit", () => {
+  const COMMENT = "repos/{owner}/{repo}/issues/comments/601";
+  const patches = (calls: string[][]) => calls.filter((a) => a.includes("PATCH"));
+  /** A fake gh with comment 601 on GitHub holding `body`; a PATCH answers with the comment edited. */
+  const onGitHub = (body: string, patched: (args: string[]) => unknown = (args) => ({ ...raw("jessica", postedBody(args), undefined, 601) })) =>
+    fakeGh((args) => (args.includes("PATCH") ? patched(args) : args[1] === COMMENT ? raw("jessica", body, undefined, 601) : undefined));
+  const edit = (gh: ReturnType<typeof fakeGh>["gh"], input: Input) => serve(tool("comment_edit"), { gh, git }, input);
+
+  // Scenario: an edit of a marked comment keeps the mark
+  test("a marked comment is edited to the new body with the mark as its last line, once", async () => {
+    const { gh, calls } = onGitHub(`Q2: Which worm?\n${MARK}`);
+    const out = await edit(gh, { comment: 601, body: "Q2: Which worm, and when?" });
+    expect(out).toEqual({ result: JSON.stringify({ id: 601, url: raw("x", "", undefined, 601).html_url }, null, 2) });
+    expect(calls[0]).toEqual(["api", COMMENT]);
+    expect(patches(calls)).toEqual([["api", "-X", "PATCH", COMMENT, "-f", `body=Q2: Which worm, and when?\n${MARK}`]]);
+  });
+
+  test("a new body that already ends with the mark is not marked twice", async () => {
+    const { gh, calls } = onGitHub(`old\n${MARK}`);
+    await edit(gh, { comment: 601, body: `new\n\n${MARK}\n` });
+    const sent = postedBody(patches(calls)[0]!);
+    expect(sent).toBe(`new\n${MARK}`);
+    expect(sent.split(MARK)).toHaveLength(2);
+  });
+
+  // Scenario: a comment without the mark is refused
+  test("the developer's comment, without the mark, is refused as not a session's, and no edit is sent", async () => {
+    const { gh, calls } = onGitHub("Run note: no spice on Sundays");
+    expect(await edit(gh, { comment: 601, body: "x" })).toEqual({
+      deny: "comment_edit: comment 601 is not a session's: it does not end with the mark, and a session edits only its own. Nothing was changed.",
+    });
+    expect(patches(calls)).toEqual([]);
+  });
+
+  test("a comment that names the mark but does not end with it is not a session's", async () => {
+    const { gh, calls } = onGitHub(`${MARK}\nThe developer's words after it`);
+    const out = await edit(gh, { comment: 601, body: "x" });
+    expect("deny" in out && out.deny).toContain("is not a session's");
+    expect(patches(calls)).toEqual([]);
+  });
+
+  // Scenario: an id that is not there is refused
+  test("an id GitHub answers with 404 is refused, saying nothing was changed", async () => {
+    const { gh, calls } = fakeGh(() => ({ exitCode: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }));
+    expect(await edit(gh, { comment: 99999, body: "x" })).toEqual({
+      deny: "comment_edit: gh: Not Found (HTTP 404); is there a comment 99999 in this repository? Nothing was changed.",
+    });
+    expect(patches(calls)).toEqual([]);
+  });
+
+  test("bad input is refused before GitHub, saying nothing was changed", async () => {
+    const refusals: [Input, string][] = [
+      [{ comment: 601 }, "comment_edit: body must be a string that is not empty, got nothing. Nothing was changed."],
+      [{ comment: 601, body: MARK }, "comment_edit: the body is empty. Nothing was changed."],
+      [{ comment: "601", body: "x" }, 'comment_edit: comment must be a whole number from 1 up, got "601". Nothing was changed.'],
+    ];
+    for (const [input, said] of refusals) {
+      const { gh, calls } = onGitHub(`x\n${MARK}`);
+      expect(await edit(gh, input)).toEqual({ deny: said });
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  test("an edit GitHub refuses with a 4xx says nothing was changed", async () => {
+    const { gh } = onGitHub(`x\n${MARK}`, () => ({ exitCode: 1, stdout: "", stderr: "HTTP 422: Validation Failed" }));
+    expect(await edit(gh, { comment: 601, body: "y" })).toEqual({ deny: "comment_edit: HTTP 422: Validation Failed. Nothing was changed." });
+  });
+
+  test("a failure after the edit reached GitHub says it may have been made, and to list the comments first", async () => {
+    for (const patched of [
+      () => ({ exitCode: 1, stdout: "", stderr: "HTTP 502: Bad Gateway" }),
+      () => ({ exitCode: 0, stdout: "<html>", stderr: "" }),
+      () => ({ exitCode: 0, stdout: "{}", stderr: "" }),
+    ]) {
+      const { gh } = onGitHub(`x\n${MARK}`, patched);
+      const out = await edit(gh, { comment: 601, body: "y" });
+      if (!("deny" in out)) throw new Error(out.result);
+      expect(out.deny).toEndWith(
+        "The edit may have been made, so call issue_comment_list or pr_comment_list with ours before you call comment_edit again.",
+      );
+      expect(out.deny).not.toContain("Nothing was changed");
+    }
+  });
+
+  test("a stopped edit says to list the comments before editing again; a stopped lookup says nothing was changed", async () => {
+    const stopped = { exitCode: -1, stdout: "", stderr: "gh api -X did not start, or was stopped before it ended: timeout" };
+    const late = await edit(onGitHub(`x\n${MARK}`, () => stopped).gh, { comment: 601, body: "y" });
+    if (!("deny" in late)) throw new Error(late.result);
+    expect(late.deny).toEndWith("call issue_comment_list or pr_comment_list with ours before you call comment_edit again");
+    expect(late.deny).not.toContain("Nothing was changed");
+
+    const early = await edit(fakeGh(() => ({ ...stopped, stderr: "gh api repos/{owner}/{repo}/issues/comments/601 did not start, or was stopped before it ended: timeout" })).gh, {
+      comment: 601,
+      body: "y",
+    });
+    if (!("deny" in early)) throw new Error(early.result);
+    expect(early.deny).toEndWith("Nothing was changed.");
+    expect(early.deny).not.toContain("may already have written");
+  });
+});
+
+/** The tools for one kind and act, named <kind>_comment_<act>. */
+const kindTools = commentTools.filter((t) => t.name !== "comment_edit");
+
 describe("the schemas", () => {
-  test("the group offers exactly its four tools, one for each kind and act", () => {
-    expect(commentTools.map((t) => t.name)).toEqual(["issue_comment_post", "issue_comment_list", "pr_comment_post", "pr_comment_list"]);
+  test("the group offers exactly its five tools: one for each kind and act, and one edit for both kinds", () => {
+    expect(commentTools.map((t) => t.name)).toEqual(["issue_comment_post", "issue_comment_list", "pr_comment_post", "pr_comment_list", "comment_edit"]);
+  });
+
+  test("comment_edit takes the comment's id as an integer and the body, and nothing else", () => {
+    const t = tool("comment_edit");
+    expect(t.inputSchema.additionalProperties).toBe(false);
+    expect(t.inputSchema.required).toEqual(["comment", "body"]);
+    expect((t.inputSchema.properties as any).comment.type).toBe("integer");
+    expect((t.inputSchema.properties as any).body.type).toBe("string");
+    expect(t.beforeRetry).toBeDefined();
   });
 
   test("every field is typed, and no other field is taken; each tool takes the number of its own kind", () => {
-    for (const t of commentTools) {
+    for (const t of kindTools) {
       expect(t.inputSchema.additionalProperties).toBe(false);
       for (const field of Object.values(t.inputSchema.properties as Record<string, { type?: string }>)) {
         expect(field.type).toBeDefined();
@@ -204,7 +317,7 @@ describe("the schemas", () => {
       issue: { says: "an issue that is not a PR", other: "pr", sendTo: "use pr_comment_<act> for a PR." },
       pr: { says: "a PR", other: "issue", sendTo: "use issue_comment_<act> for an issue." },
     } as const;
-    for (const t of commentTools) {
+    for (const t of kindTools) {
       const [kind, , act] = t.name.split("_") as ["issue" | "pr", string, string];
       const { says, other, sendTo } = kinds[kind];
       expect(t.description).toContain(says);
