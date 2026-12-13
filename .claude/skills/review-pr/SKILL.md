@@ -68,6 +68,10 @@ Your threads are the ones whose first reply starts with `Finding:`. A
 thread that starts any other way was not opened by a reviewer; it does not
 count here, and you leave it alone in either pass.
 
+Sessions other than the reviewer open no threads. A note for the developer
+is a PR comment that starts with `For the developer:`, not a thread; you
+read only threads, so you do not read it, and it is never a finding.
+
 - **None of your threads exist:** this is the first pass.
 - **One of your threads has a reply:** this is the second pass, however
   many times you have been called before.
