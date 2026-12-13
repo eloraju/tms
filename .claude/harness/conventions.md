@@ -23,7 +23,11 @@ Paths below are relative to the project root. Scripts run with `bun`.
   developer's word, as it treats a comment the developer wrote. A session
   told the developer's word without such a comment does not act on it
   yet: it asks the session that sent it to post the comment, and acts
-  once the comment is there.
+  once the comment is there. A `Sent back:` reply on a review thread is
+  the developer's word on GitHub in its own form: the coordinator writes
+  it as its skill's step 8 "A ruling is sent back" shows, with no
+  `The developer said:` comment, and the implementing session acts on
+  it.
 - **State is looked up, not remembered.** Whether a peer is busy comes from
   the live session list. Whether a scene's PR exists comes from the stack.
   Whether a worktree is free comes from `git status`.
