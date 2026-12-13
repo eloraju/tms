@@ -129,15 +129,16 @@ gh issue create --label chapter --parent <arc> --title "<what this part does>" \
 Name the first chapter only, the one blocked by nothing: the chapters
 after it wait for the one before them to be built.
 
-- When the arc has a legate (`bun .claude/harness/scripts/registry.ts peer
-  --scope arc-<arc> --role legate`, and its name is in the live session
-  list), the legate starts the first chapter's plan session. Nudge it:
-  "#<arc> is split, its first chapter is #<chapter>".
-- Otherwise tell the developer the next step for the first chapter: start
-  a `plan` session and run `/plan-chapter <chapter number>`.
+- For an arc, the legate starts the first chapter's plan session, in the
+  chapter's own worktree. Look it up with `bun .claude/harness/scripts/registry.ts
+  peer --scope arc-<arc> --role legate`. When it is registered and its
+  name is in the live session list, nudge it: "#<arc> is split, its first
+  chapter is #<chapter>". Otherwise tell the developer to start the arc's
+  `legate` session and run `/legate <arc>`; do not tell them to start a
+  plan session themselves.
+- For a single chapter that stands alone, tell the developer the next
+  step: start a `plan` session and run `/plan-chapter <chapter number>`.
 
-A single chapter that stands alone is the first chapter: tell the
-developer to start its `plan` session the same way.
 For a saga, step 3 says what to tell the developer.
 
 ## 6. Finish
