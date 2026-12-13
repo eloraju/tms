@@ -88,4 +88,4 @@ Tell the developer:
   machine before the sessions' transcripts age out.
 
 If this ran in a session of its own, post a session report on the chapter
-only if something went wrong.
+(see conventions).

@@ -385,10 +385,12 @@ the issue the session worked on, with issue comment post
 (`mcp__tms-harness__issue_comment_post`): the issue's number, and the filled
 template as the body.
 
-Keep the three headings exactly. Leave out an empty heading; if all are
-empty, post nothing. Report what happened plainly. `/retro` compares the
-report with the transcript, and trouble the report left out counts against
-the harness, not for the session.
+Every session posts its report, always. Keep the three headings exactly,
+and leave out a heading with nothing under it: with nothing under any
+heading, the report is the title line alone. A missing report then always
+means one was not written. Report what happened plainly. `/retro` compares
+the report with the transcript, and trouble the report left out counts
+against the harness, not for the session.
 
 ## Never
 
