@@ -109,21 +109,36 @@ When it returns:
   and the developer know never reached the issue. Fix the arc body first,
   then run the splitter again if much was missing.
 - Present its proposal to the developer: each chapter's title, what it
-  delivers, and what it depends on. You hold the intent; say where you
+  delivers, and the chapter before it in the line. You hold the intent; say where you
   think the split is wrong.
 - Iterate until the developer approves the split.
 
-Then create the chapters, blockers first, from `templates/chapter.md`:
+Then create the chapters from `templates/chapter.md`, one at a time, in
+the line's order. The chapters of an arc form one line: each builds on the
+one before it and on no other. Create the first with no `--blocked-by`,
+and each one after it with `--blocked-by` the chapter you created just
+before it, and no other:
 
 ```sh
 gh issue create --label chapter --parent <arc> --title "<what this part does>" \
-  --body-file <file> [--blocked-by <chapter>]
+  --body-file <file> [--blocked-by <the chapter created just before it>]
 ```
 
 ## 5. Hand over
 
-Tell the developer the next step for each chapter that is not blocked:
-start a `plan` session and run `/plan-chapter <chapter number>`.
+Name the first chapter only, the one blocked by nothing: the chapters
+after it wait for the one before them to be built.
+
+- When the arc has a legate (`bun .claude/harness/scripts/registry.ts peer
+  --scope arc-<arc> --role legate`, and its name is in the live session
+  list), the legate starts the first chapter's plan session. Nudge it:
+  "#<arc> is split, its first chapter is #<chapter>".
+- Otherwise tell the developer the next step for the first chapter: start
+  a `plan` session and run `/plan-chapter <chapter number>`.
+
+A single chapter that stands alone is the first chapter: tell the
+developer to start its `plan` session the same way.
+For a saga, step 3 says what to tell the developer.
 
 ## 6. Finish
 
