@@ -161,7 +161,15 @@ out of a difficult implementation.
      error from the log: the failing assertion and its message, with no
      local paths. Name the issue in your session report under
      Problems. Then go on.
-2. Run the `code-review` skill at `medium` on this scene's commits only,
+2. Search the whole repository for text that describes what you changed,
+   and correct what is no longer true: the README, the descriptions in the
+   config schema, the key overview, `GLOSSARY.md`, comments, and tests
+   that pin wording. Search for the existing thing whose meaning changed
+   (a key, a view, a command, a step), not only for the name of what you
+   added. A test that pins a sentence word for word passes on a stale
+   sentence, and the code review reads only your diff. Commit what you
+   correct.
+3. Run the `code-review` skill at `medium` on this scene's commits only,
    `<base>...HEAD`, where `<base>` is the ref your branch sits on, and
    give it the scene's Approach and Out of scope:
 
@@ -186,7 +194,7 @@ out of a difficult implementation.
    A right finding outside your scene is never fixed in your scene.
    If the fixes changed anything, commit and run the whole suite again, as
    item 1 shows.
-3. Call the `evaluator` agent. Every call, here and wherever this skill
+4. Call the `evaluator` agent. Every call, here and wherever this skill
    calls it again, judges a commit the whole suite ran on, as item 1
    shows, with every failure in your scene fixed and every failure outside
    it recorded as an issue. One run serves: if nothing is committed or
@@ -197,7 +205,7 @@ out of a difficult implementation.
    Do not describe what you did, what was difficult, or what you think of
    the result. It must judge the diff against the issues, not against your
    account of it.
-4. Read the verdict:
+5. Read the verdict:
    - **Not met:** fix it, and call the evaluator again, the same way.
    - **Can't tell:** the criterion is too vague to judge. That is a finding
      about the plan: raise a change request to sharpen it.
@@ -219,8 +227,8 @@ out of a difficult implementation.
      commit, as item 1 shows, even when only leftovers went. If an action
      changed code other than leftovers, or a change request raised for a
      remark has been decided, call the evaluator again, the same way, as
-     item 3 shows.
-5. Count the rounds. You will report the number.
+     item 4 shows.
+6. Count the rounds. You will report the number.
 
 Do not argue with the evaluator in a follow-up prompt, and do not open the
 PR on a failing verdict. While the evaluator is still running, open no PR
@@ -305,7 +313,11 @@ the worktree: threads on PR <n>". Then:
      it is the top of the stack, and push with stack push
      (`mcp__tms-harness__stack_push`). No fix ever rewrites a branch below
      yours. The push is verified when stack push answers without a
-     refusal.
+     refusal. A thread names one place. Before you commit, search your
+     diff and the text above for the same claim elsewhere, and fix every
+     place in the one commit. Before you reply, read the fix commit's
+     whole diff, its comments and test names included: the reply and the
+     commit must say the same.
    - **Change request:** raise it as "When the plan or spec looks wrong"
      shows, before you write any code. The build of the scene was the real
      attempt, and the thread is the new fact; no second attempt in code
