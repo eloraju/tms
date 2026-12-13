@@ -489,7 +489,8 @@ and you act once it is there. Such a comment is ours: to find it, list
 the comments with `ours` true, or without `ours`.
 
 No session owes you anything now, so you wait without a timer. Stop the
-timer "Waiting" keeps, and watch every open PR of the stack with pr watch
+timer "Waiting" keeps, unless a standing merge request waits on open
+threads ("A merge is asked for", item 3), and watch every open PR of the stack with pr watch
 (`mcp__tms-harness__pr_watch`, the PR's number), one call for each. Then
 end your turn. A watch reads its PR outside the model and starts a turn
 in this session only when someone other than a harness session changed
@@ -580,7 +581,9 @@ yet, a further cause only adds work, and you go on with item 3.
    stack is ready, until that evaluation has passed ("A passed
    evaluation"). Then "The ready report" posts a new report and tells the
    developer the stack is ready again. Once it is posted, stop the timer,
-   and wait on the watches alone, as "After the report" shows.
+   and wait on the watches alone, as "After the report" shows, unless a
+   standing merge request waits on open threads ("A merge is asked for",
+   item 3).
 
 ## 8. The developer's word on a thread
 
@@ -672,14 +675,21 @@ nothing yourself, whatever the answer below.
    once it is there. A comment on the chapter starts no turn of yours:
    no watch reads the chapter. You see one that comes without a nudge
    only at your next look, so at each look list the chapter's comments
-   too.
+   too. A request on the chapter is new when no comment of ours follows
+   it. Once you have answered it, through item 2, 3 or 4, post a comment
+   of your own on the chapter, `Merge request answered: <link to the
+   request>`, unless the `Merge request stands:` comment of item 2
+   already follows it. A request you have answered is not read again: a
+   request stopped by open threads in item 3 needs the developer to ask
+   again, unless it stands.
 2. **The ready report must hold.** If it does not, merge nothing. It
    holds when it is the latest ready report on the chapter
    (`### Ready to merge: chapter #$ARGUMENTS`) and nothing on GitHub is
    newer than it:
    - no push to a PR of the stack: no PR has a commit committed after
      the report, and the PR's timeline
-     (`gh api repos/{owner}/{repo}/issues/<pr>/timeline`) has no
+     (`gh api --paginate repos/{owner}/{repo}/issues/<pr>/timeline`,
+     every page, as the newest events come last) has no
      `head_ref_force_pushed` event after it;
    - no developer's thread, opened or replied on after the report;
    - no `Sent back:` reply after the report;
@@ -953,7 +963,8 @@ You tell the developer in exactly these cases, and in no other:
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your wait: the timer keeps running, except
 after the ready report (case 4). There you wait on the PR
-watches alone, as "After the report" in step 7 says.
+watches alone, as "After the report" in step 7 says, unless a standing
+merge request waits on open threads ("A merge is asked for", item 3).
 
 ### What you decide yourself
 
