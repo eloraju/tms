@@ -436,7 +436,8 @@ tells you in this session, a comment the developer wrote, or a comment
 by another session that starts `The developer said:` ("The record" in
 the conventions), on the chapter or on a PR of the stack. A session that
 relays the developer's word without such a comment is asked to post it,
-and you act once it is there.
+and you act once it is there. Such a comment is ours: to find it, list
+the comments with `ours` true, or without `ours`.
 
 No session owes you anything now, so you wait without a timer. Stop the
 timer "Waiting" keeps, and watch every open PR of the stack with pr watch
