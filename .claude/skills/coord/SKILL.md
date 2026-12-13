@@ -222,8 +222,8 @@ entry. Look at the scene's comments.
   top: the chapter evaluation runs again.
 
 This holds before and after a ready report. While an entry is not built,
-post no ready report, and a ready report already posted no longer holds:
-do not tell the developer the stack is ready.
+post no ready report. A ready report already posted stops holding: go to
+"The report stops holding" (step 7).
 
 ## 7. When the last scene is done
 
@@ -264,12 +264,12 @@ conflicts, nudge the owner as in 2, and once that push is verified, nudge
 the starting session "you may begin #<scene>" again.
 
 This holds each time step 7 runs from the top, also after a ready report
-that no longer holds (a later fix, entry or accepted change request): the
-stack is put onto a moved base before the new evaluation.
+that stops holding ("The report stops holding"): the stack is put onto a
+moved base before the new evaluation.
 
-A base that moves while a posted ready report still holds is only
-reported to the developer (see "The developer"), once per move. Nudge
-nobody to restack. "After the report" says how you notice it.
+A base that moves after a ready report is posted ends the report, and the
+stack is restacked without the developer asking: "After the report" says
+how you notice it, and "The report stops holding" sends you back here.
 
 ### The chapter evaluation
 
@@ -292,9 +292,10 @@ passed or failed, with issue comment post
 Keep the URL it answers with.
 
 A verdict holds only for the stack it judged. After any later scene, and
-after any fix pushed to a PR of the stack, the verdict and any ready
-report before it count for nothing: once every scene is done again, go
-through this step again from the top.
+after any fix pushed to a PR of the stack, the verdict counts for nothing:
+once every scene is done again, go through this step again from the top.
+A ready report posted on it stops holding: go to "The report stops
+holding".
 
 ### A failed evaluation
 
@@ -317,7 +318,8 @@ Mark each PR of the stack ready (`gh stack view --json` lists them):
 gh pr ready <pr>
 ```
 
-That is routing, not judging: the evaluator judged.
+That is routing, not judging: the evaluator judged. A PR already ready,
+from a report that stopped holding, stays as it is.
 
 ### The ready report
 
@@ -447,16 +449,50 @@ in this session only when someone other than a harness session changed
 the PR, or it merged or closed; a watch on a PR that merged or closed
 ends by itself.
 
-At each such turn, and whenever the developer writes, check whether the
-base branch has moved since the evaluation, as "The stack" in the
-conventions shows. If it has, tell the developer, and nudge nobody to
-restack. Tell the developer once per move. A base that moved because
-the stack's PRs merged into it has not moved under the stack: report
-nothing, and wait for the developer's word, as above. When a ruling is
-sent back (step 8) or a fixes scene gains an entry (step 6), set the
-timer again for that wait, as "Waiting" shows; the watches stay. Once you
-report the stack ready again, stop the timer, and wait on the watches
-alone.
+At each such turn, and whenever the developer writes, look for what ends
+the report. Two things end it here:
+
+- **The developer's word that the stack be restacked.**
+- **A base that has moved** since the evaluation, seen at any look:
+  check it as "The stack" in the conventions shows. The developer need
+  not ask for this restack. A base that moved because the stack's PRs
+  merged into it has not moved under the stack: it ends nothing, and you
+  wait for the developer's word, as above.
+
+Either one ends the report: go to "The report stops holding". It sends you
+through "The base", which nudges the top scene's session to restack, as
+before any evaluation. A ruling sent back (step 8) and a new entry in a
+fixes scene (step 6) end the report as well, as those steps say.
+
+### The report stops holding
+
+A posted ready report stops holding when the stack it reported on changes
+or gains work: a restack or a move of the stack, a thread of the
+developer's, a ruling sent back (step 8), a new entry in a fixes scene
+(step 6), or a fix pushed to a PR of the stack. Every place that ends a
+report sends you here. Whatever the cause:
+
+- The PRs of the stack stay ready. A ready PR never goes back to draft:
+  no session turns one back, and you mark nothing as a draft.
+- Whether the stack may be merged is told by a ready report that holds
+  and by the open threads, never by the PRs' draft state.
+
+Then, in this order:
+
+1. Tell the developer that the stack of chapter #$ARGUMENTS is not ready
+   any more, and what ended the report. The report on the chapter stays
+   as it was: you edit no comment of it.
+2. Set the timer again, as "Waiting" shows: sessions owe you work again.
+   The PR watches stay.
+3. Once the work that ended the report is done, go through step 7 again
+   from "The base". For a restack or a move, that work is "The base"
+   itself. For a thread, a ruling sent back, an entry or a fix, it is done
+   when its own step says so. "The base" leads to a new chapter
+   evaluation: post no ready report, and do not tell the developer the
+   stack is ready, until that evaluation has passed ("A passed
+   evaluation"). Then "The ready report" posts a new report and tells the
+   developer the stack is ready again. Once it is posted, stop the timer,
+   and wait on the watches alone, as "After the report" shows.
 
 ## 8. A ruling is sent back
 
@@ -476,10 +512,10 @@ the developer is right is not yours to weigh.
    The body is what the developer said about this thread, word for word.
    Add nothing of your own: no summary, no reason, no
    instruction. This is the only reply you ever write on a thread.
-3. The ready report no longer holds. From now on, and for as long as any
-   thread's last reply is `Sent back:` or a sent-back thread is otherwise
-   not handled (below), post no ready report and do not tell the developer
-   the stack is ready.
+3. The ready report stops holding: go to "The report stops holding" (step
+   7). For as long as any thread's last reply is `Sent back:` or a
+   sent-back thread is otherwise not handled (below), post no ready report
+   and do not tell the developer the stack is ready.
 4. See that the worktree is free (see conventions). Then nudge the
    implementing session that owns the PR, the one registered for the scene
    on the PR's `Scene:` line: "your turn in the worktree: threads on PR
@@ -509,24 +545,15 @@ not weigh the answer.
 
 ### Ready again
 
-Once every sent-back thread is handled, step 7 reports the stack ready
-again. When an answer is a `Fix forward:`, the stack is ready again only
-when the entry it links to is built and the chapter evaluation has passed
-again: building the entry pushes to the fixes scene's PR, so the first
-case below holds.
+Once every sent-back thread is handled, go through step 7 again from
+"The base", as "The report stops holding" says: the chapter evaluation
+runs again, and a new ready report is posted only once it has passed.
+When an answer is a `Fix forward:`, the thread is handled only when the
+entry it links to is built.
 
-- **If anything was pushed to a PR of the stack since the verdict, or a
-  change request against a scene of the chapter was accepted since
-  then,** the verdict counts for nothing: go through step 7 from the top,
-  and the chapter evaluation runs again.
-- **Otherwise** the verdict still holds. Do not run the evaluation again:
-  go to "The ready report" in step 7, and collect and post a new report
-  with the same verdict link.
-
-Either way the new report lists the thread under "Sent back and
-answered", and you tell the developer again that the stack is ready. The
-developer may send a thread back more than once; each time is this step
-again.
+The new report lists the thread under "Sent back and answered", and you
+tell the developer again that the stack is ready. The developer may send
+a thread back more than once; each time is this step again.
 
 ## 9. After the merge
 
@@ -724,8 +751,8 @@ You tell the developer in exactly these cases, and in no other:
    evaluator reports a lowered bar.
 3. **A thread carries `For the developer:`.** Name the PR and the thread.
 4. **The stack is ready to merge** (step 7).
-5. **The base branch has moved after the ready report.** Say so, and
-   nudge nobody to restack.
+5. **A ready report stops holding** (step 7, "The report stops
+   holding"): the stack is not ready any more, and what ended the report.
 6. **Something is left open after the merge** (step 9): name what is
    open and why.
 7. **A clean land** (step 9): the chapter is closed and the retro has
@@ -733,7 +760,7 @@ You tell the developer in exactly these cases, and in no other:
 
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your wait: the timer keeps running, except
-after the ready report (cases 4 and 5). There you wait on the PR
+after the ready report (case 4). There you wait on the PR
 watches alone, as "After the report" in step 7 says.
 
 ### What you decide yourself
