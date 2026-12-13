@@ -109,8 +109,8 @@ When it returns:
   and the developer know never reached the issue. Fix the arc body first,
   then run the splitter again if much was missing.
 - Present its proposal to the developer: each chapter's title, what it
-  delivers, and the chapter before it in the line. You hold the intent; say where you
-  think the split is wrong.
+  delivers, and the chapter before it in the line. You hold the intent;
+  say where you think the split is wrong.
 - Iterate until the developer approves the split.
 
 Then create the chapters from `templates/chapter.md`, one at a time, in
@@ -130,8 +130,8 @@ Name the first chapter only, the one blocked by nothing: the chapters
 after it wait for the one before them to be built.
 
 - For an arc, the legate starts the first chapter's plan session, in the
-  chapter's own worktree. Look it up with `bun .claude/harness/scripts/registry.ts
-  peer --scope arc-<arc> --role legate`. When it is registered and its
+  chapter's own worktree. Look it up with
+  `bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role legate`. When it is registered and its
   name is in the live session list, nudge it: "#<arc> is split, its first
   chapter is #<chapter>". Otherwise tell the developer to start the arc's
   `legate` session and run `/legate <arc>`; do not tell them to start a
