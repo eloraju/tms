@@ -247,10 +247,15 @@ evaluated is what will merge. You restack nothing yourself.
    implementing session of the top scene: "your turn in the worktree:
    restack before the chapter evaluation". Wait, as "Waiting" shows, for
    its nudge "the stack of #$ARGUMENTS is restacked".
-2. If it nudges you instead that a lower branch conflicts, nudge the
-   session that owns that branch: "your turn in the worktree: <branch>
-   conflicts with the moved base". Wait for its nudge "<branch> is
-   restacked", check that push as below, and go back to 1.
+2. If it nudges you instead "<branch> conflicts in the restack", see
+   that the worktree is free, and nudge the session that owns that
+   branch: "your turn in the worktree: <branch> conflicts in the
+   restack". That session resolves the conflict, runs the sync again
+   itself and pushes. Wait for either "the stack of #$ARGUMENTS is
+   restacked" or a new "<branch> conflicts in the restack", from
+   whichever session sends it. On a new conflict, do 2 again for the
+   branch it names; on "restacked", go on to 3. You do not send the top
+   scene's session back to sync after a resolution.
 3. Call stack status: every branch of the stack is pushed (`"pushed": true`)
    and no branch needs a restack. Call the evaluator only once both hold.
    While a push is missing, nudge the session that owes it, as "A stopped
@@ -260,8 +265,10 @@ evaluated is what will merge. You restack nothing yourself.
 
 A session that starts the next scene restacks the same way, before it
 builds (see the conventions). When it nudges you that a lower branch
-conflicts, nudge the owner as in 2, and once that push is verified, nudge
-the starting session "you may begin #<scene>" again.
+conflicts, route the conflict to its owner as in 2, and each next one the
+same way. Once a session nudges "the stack of #$ARGUMENTS is restacked"
+and stack status shows what 3 asks, nudge the starting session "you may
+begin #<scene>" again.
 
 This holds each time step 7 runs from the top, also after a ready report
 that stops holding ("The report stops holding"): the stack is put onto a

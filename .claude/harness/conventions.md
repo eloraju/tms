@@ -329,10 +329,17 @@ What may rewrite a branch below the top of the stack:
   nudges coord, naming that branch, and waits. Nobody resolves a conflict
   in another scene's code: coord gives the worktree to the session that
   owns the branch, which checks it out, runs `gh stack rebase --downstack`,
-  resolves the conflict in its own code, runs `gh stack rebase --continue`,
-  pushes with stack push, and nudges coord. Then the restack starts again
-  from the sync. A conflict in the restacking session's own branch it
-  resolves the same way itself.
+  resolves the conflict in its own code, and runs
+  `gh stack rebase --continue`. A downstack rebase rewrites every branch
+  below the owner's as well as its own, which is why the owner pushes them
+  with stack push before anyone else syncs. The owner carries the restack
+  on: it runs `gh stack sync` again itself, from its branch, which goes on
+  with the branches above it. If that sync stops on another branch, the
+  owner pushes what it has with stack push and nudges coord, naming that
+  branch, and coord gives the turn to that branch's owner, who does the
+  same. If it finishes, the owner pushes with stack push, runs the tests
+  at the top and nudges coord that the stack is restacked. A conflict in
+  the restacking session's own branch it resolves the same way itself.
 - The session that restacked says so in its session report, naming the
   branches that moved.
 
