@@ -299,8 +299,8 @@ For each answer:
 
    Say in the Resolution what changed. "Nothing changed" is said in words.
 3. A scene the developer rejects is closed, never deleted, with the reason
-   in a comment, so that a later session can find out why it is not there. Post the reason on the scene with issue comment
-   post, then:
+   in a comment, so that a later session can find out why it is not there.
+   Post the reason on the scene with issue comment post, then:
 
    ```sh
    gh issue close <scene> --reason "not planned"
