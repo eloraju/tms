@@ -663,24 +663,35 @@ a thread of the developer's; each time is this step again.
 The developer may ask you to merge the stack, at any time. You merge
 nothing yourself, whatever the answer below.
 
-1. **The request.** It is the developer's word: what the developer tells
-   you in this session, or a comment on the chapter carrying the
-   developer's word, one the developer wrote or one by another session
-   that starts `The developer said:` ("The record" in the conventions).
+1. **The request.** It is the developer's word, as step 7 "After the
+   report" defines it: what the developer tells you in this session, or a
+   comment carrying the developer's word, one the developer wrote or one
+   by another session that starts `The developer said:` ("The record" in
+   the conventions), on the chapter or on a PR of the stack.
    The arc's legate passes a request on that way and nudges you "merge
    asked for on #$ARGUMENTS": look for the comment on the chapter, with
    issue comment list (`mcp__tms-harness__issue_comment_list`), and act
-   once it is there.
+   once it is there. A comment on the chapter starts no turn of yours:
+   no watch reads the chapter. You see one that comes without a nudge
+   only at your next look, so at each look list the chapter's comments
+   too.
 2. **The ready report must hold.** If it does not, merge nothing. It
    holds when it is the latest ready report on the chapter
    (`### Ready to merge: chapter #$ARGUMENTS`) and nothing on GitHub is
    newer than it:
    - no push to a PR of the stack: no PR has a commit committed after
-     the report;
+     the report, and the PR's timeline
+     (`gh api repos/{owner}/{repo}/issues/<pr>/timeline`) has no
+     `head_ref_force_pushed` event after it;
    - no developer's thread, opened or replied on after the report;
    - no `Sent back:` reply after the report;
    - no entry added to a fixes scene after the report;
-   - no restack or move of the stack (it shows as a push).
+   - no restack or move of the stack (it shows as a push), and no base
+     that has moved under the stack since the evaluation, checked as
+     "The stack" in the conventions shows;
+   - no change request against a scene of the chapter closed as
+     accepted after the report
+     (`bun .claude/harness/scripts/chain.ts requests <scene>`).
 
    With no ready report at all, it does not hold either. The draft state
    of the PRs is not the test: a PR stays ready while a thread on it is
@@ -718,9 +729,19 @@ nothing yourself, whatever the answer below.
    none left out. Give no view on any of them. The request stands as
    item 2 says, or, asked while the report held, the developer asks
    again once they have resolved the threads.
+
+   A resolved thread starts no turn of yours: a watch wakes you only
+   for a comment, a review, a commit, a merge or a close. So while a
+   standing request waits on open threads, keep the timer "Waiting"
+   describes running beside the watches, and at each look come back to
+   this item. Stop it once no thread is open.
 4. **Nothing blocks.** Until the merge itself is added to this step,
    the step ends here: tell the developer that the stack of chapter
    #$ARGUMENTS has no open thread.
+
+At items 2, 3 and 4, tell the developer only what differs from what you
+last told them about this request: a standing request that comes back to
+the same answer at each look adds nothing to repeat.
 
 ## 9. After the merge
 
@@ -851,7 +872,8 @@ screen.
   little more, so
   that a lost nudge costs a delay and nothing more. The one wait without
   it is the wait after the ready report, which watches the PRs instead
-  (step 7, "After the report"). Set a timer as a
+  (step 7, "After the report"), unless a standing merge request waits
+  on open threads ("A merge is asked for", item 3). Set a timer as a
   background command that sleeps and exits; a sleep in the foreground is
   refused. When it ends, look, and set it again. Never run two.
 
