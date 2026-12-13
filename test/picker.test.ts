@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,8 +8,12 @@ import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until,
 const server = startServer("tms-picker-e2e");
 const opened: Picker[] = [];
 
+afterEach(() => {
+  for (const p of opened.splice(0)) p.close();
+});
+
 afterAll(() => {
-  for (const p of opened) p.close();
+  for (const p of opened.splice(0)) p.close();
   server.kill();
 });
 
@@ -192,8 +196,12 @@ describe.skipIf(!hasTmux)("Scenario: The list keeps its cursor without the tree 
   const tms = cli(fleet);
   const pickers: Picker[] = [];
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
+
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     fleet.kill();
   });
 
@@ -263,8 +271,12 @@ describe.skipIf(!hasTmux)("the two views in the new words", () => {
   /** The last line of the screen: the footer. */
   const footer = (p: Picker) => p.screen().trimEnd().split("\n").at(-1) ?? "";
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
+
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     fleet.kill();
   });
 
@@ -396,8 +408,12 @@ describe.skipIf(!hasTmux)("the preview is hidden until its key shows it", () => 
   const TEXT = "melange-harvest-report";
   const pickers: Picker[] = [];
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
+
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     hidden.kill();
   });
 
@@ -542,8 +558,12 @@ describe.skipIf(!hasTmux)("the picker remembers whether the preview was shown", 
   const servers: ReturnType<typeof startServer>[] = [];
   const pickers: Picker[] = [];
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
+
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     for (const s of servers) s.kill();
     rmSync(kept, { recursive: true, force: true });
   });

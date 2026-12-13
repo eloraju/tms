@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
 import { cli, type Cli, goToRow, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
@@ -71,9 +71,12 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -284,9 +287,12 @@ describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading"
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -446,9 +452,12 @@ describe.skipIf(!hasTmux)("the context key prompt says when the context key is t
     for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -584,9 +593,12 @@ describe.skipIf(!hasTmux)("an edited heading is on screen after the edit", () =>
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 

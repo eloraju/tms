@@ -22,9 +22,12 @@ import {
 const server = startServer("tms-picker-contexts");
 const opened: Picker[] = [];
 
+afterEach(() => {
+  for (const p of opened.splice(0)) p.close();
+});
 
 afterAll(() => {
-  for (const p of opened) p.close();
+  for (const p of opened.splice(0)) p.close();
   server.kill();
 });
 
@@ -325,9 +328,12 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
       .trim();
   };
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     rollup.kill();
   });
 
@@ -470,9 +476,12 @@ describe.skipIf(!hasTmux)("the picker has no auto-groups view", () => {
   /** The footer line with the config warning. */
   const footer = (p: Picker) => p.screen().split("\n").find((line) => line.includes("using defaults")) ?? "";
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     groupless.kill();
   });
 
@@ -575,9 +584,12 @@ describe.skipIf(!hasTmux)("the picker has no jump keys", () => {
   /** Rows that start with a mark such as "(3)" after the cursor marker. */
   const marked = (screen: string) => paneRows(screen).filter((row) => /^.\(\S\) /.test(row));
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     keyless.kill();
   });
 
@@ -674,9 +686,12 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
       .map((row) => (status === undefined ? row.replace(/\s{2,}[!·✓⋯].*$/, "") : row.slice(0, -status)).slice(1).trim())
       .find((row) => row.startsWith(`▾ ${starts}`) || row.startsWith(`▸ ${starts}`)) ?? "";
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     headed.kill();
   });
 
@@ -807,9 +822,12 @@ describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
   const shown = (p: Picker) => rows(p.screen()).map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").replace(/^▌/, ""));
   const pane = (name: string) => named.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     named.kill();
   });
 
@@ -919,9 +937,12 @@ describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to t
   const headings = (p: Picker) => shown(p).map((row) => row.trim()).filter((row) => /^[▾▸] /.test(row));
   const pane = (name: string) => folded.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     folded.kill();
   });
 
@@ -1056,9 +1077,12 @@ describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
     expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
   };
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     scoped.kill();
   });
 
@@ -1221,9 +1245,12 @@ describe.skipIf(!hasTmux)("the title of a narrowed contexts view", () => {
   const PATH = "Atreides / Arrakis / Spice quotas";
   const TITLE = "Quota rules for the harvesters of the deep desert";
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     long.kill();
   });
 
@@ -1299,7 +1326,7 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
   };
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     outside.kill();
   });
 
@@ -1317,6 +1344,7 @@ describe.skipIf(!hasTmux)("the title counts what needs me outside the scope", ()
 
   // States are put back after every test, so a failure in one leaves the next alone.
   afterEach(async () => {
+    for (const p of pickers.splice(0)) p.close();
     for (const name of ["feyd", "salusa", "impl-quotas"]) await status(name, "idle");
     await Bun.write(tms.configPath, "{}\n");
   });
@@ -1441,9 +1469,12 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
     expect(members.every(([name]) => ids.has(name))).toBe(true);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     for (const s of servers) s.kill();
     rmSync(kept, { recursive: true, force: true });
   });
@@ -1556,9 +1587,12 @@ describe.skipIf(!hasTmux)("the remembered scope follows a renamed context", () =
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
     rmSync(kept, { recursive: true, force: true });
   });
@@ -1640,9 +1674,12 @@ describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
     await Bun.write(tms.configPath, JSON.stringify({ theme: { dim: "#123456" } }));
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     searched.kill();
   });
 
