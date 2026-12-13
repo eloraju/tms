@@ -378,7 +378,7 @@ const RED_RISING: Record<number, Issue> = {
     number: 62,
     title: "Take the House of Mars",
     body: "## Goal\n\nHold the castle.\n",
-    labels: labelled("chapter", "draft-plan"),
+    labels: labelled("chapter", "ready-for-development"),
     parent: ref(61, "OPEN", "Carve the Institute"),
     comments: [
       { author: { login: "darrow" }, createdAt: "2026-11-01T10:00:00Z", body: "### Q1: Who leads the howlers?\n\nSevro." + MARKED },
@@ -421,7 +421,7 @@ describe("the brief chain", () => {
 
 # #61 [arc; open] Carve the Institute
 
-# #62 [chapter, draft-plan; open] Take the House of Mars
+# #62 [chapter, ready-for-development; open] Take the House of Mars
 
 ## Goal
 
@@ -470,10 +470,10 @@ The Golds test their young.
 });
 
 describe("every heading shows the issue's labels", () => {
-  test("a chapter labelled chapter and draft-plan, with or without --brief", async () => {
+  test("a chapter labelled chapter and ready-for-development, with or without --brief", async () => {
     for (const args of [["62"], ["62", "--brief"]]) {
       const { gh } = fakeGh({ issues: RED_RISING });
-      expect((await runMain(gh, args)).stdout).toContain("# #62 [chapter, draft-plan; open] Take the House of Mars\n");
+      expect((await runMain(gh, args)).stdout).toContain("# #62 [chapter, ready-for-development; open] Take the House of Mars\n");
     }
   });
 
@@ -591,7 +591,7 @@ describe("the chapter scenario: a scene's chain fits in one result", () => {
     // each issue's labels
     expect(stdout).toContain("# #60 [saga; open] Break the chains of Mars\n");
     expect(stdout).toContain("# #61 [arc; open] Carve the Institute\n");
-    expect(stdout).toContain("# #62 [chapter, draft-plan; open] Take the House of Mars\n");
+    expect(stdout).toContain("# #62 [chapter, ready-for-development; open] Take the House of Mars\n");
     expect(stdout).toContain("# #63 [scene; open] Storm the gate\n");
     // no saga or arc body
     expect(stdout).not.toContain("The Reds rise.");
