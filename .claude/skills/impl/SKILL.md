@@ -264,16 +264,16 @@ it says `"pushed": true` for it. If it is not, push with stack push
 ## 6. Report
 
 Post the session report on the scene (see conventions). Include the number
-of evaluator rounds under Problems when it was more than one. Coord checks
-that the report is there, so in a chapter it runs, post it even when every
-heading is empty: the title line alone.
+of evaluator rounds under Problems when it was more than one. As for every
+session, post it even when every heading is empty: the title line alone.
+Coord checks that it is there.
 
 If your scene is the fixes scene, also comment on it once for each entry
 you built, naming the entry and its commit: `Entry <n> is built in
 <commit>.` Coord counts an entry as built only by that comment.
 
-Nudge coord: "PR for #$ARGUMENTS is open". Do **not** mark your registry
-entry ended.
+Nudge coord: "PR #<pr> for #$ARGUMENTS is open", with your PR's number.
+Do **not** mark your registry entry ended.
 
 ## 7. Stay alive: review comments on your PR
 
