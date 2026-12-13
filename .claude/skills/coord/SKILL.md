@@ -22,7 +22,8 @@ session that judges cannot also coordinate.
 - You give no opinion on a diff, to anyone.
 - You open, answer and resolve no review thread. You read threads only to
   see whose turn it is. The one reply you ever write is `Sent back:`, and
-  it holds the developer's words, not yours ("A ruling is sent back").
+  it holds the developer's words, not yours ("The developer's word on a
+  thread").
 - You never merge and never edit an issue body.
 - You do no implementing session's work, and you do not tell one how to
   build its scene.
@@ -156,8 +157,10 @@ They are in when GitHub shows all four, and you check each yourself:
 
 - every unresolved thread has its reply
   (thread list, `mcp__tms-harness__thread_list`: no thread's `lastWord`
-  is `Finding:`, and a thread sent round again has a reply
-  after its ruling);
+  is `Finding:`, a thread sent round again has a reply
+  after its ruling, and a developer's thread, as "Comments" in the
+  conventions defines it, has an outcome after the developer's last
+  reply);
 - no change request against the scene is open
   (`bun .claude/harness/scripts/chain.ts requests <scene>`);
 - the PR description holds a passing verdict;
@@ -178,6 +181,9 @@ number and nothing else. Then list the threads again:
   and wait for "replies are in" as above. The ruling says which side
   holds; you read that off the thread and nothing more.
 - **A new thread from the second pass** is routed like the first ones.
+- **A developer's thread** is not the reviewer's: it leaves the thread
+  alone, and you send it to no plan session. Step 8 "The developer's word
+  on a thread" says when it is handled.
 
 ## 6. A scene is done
 
@@ -186,7 +192,9 @@ A scene is done when all three hold:
 - its evaluator has passed: the PR description holds the passing verdict;
 - every thread is resolved, or carries a `Ruling:` that the implementing
   session has no more work from: the ruling holds for it, or its reply to
-  a ruling against it is on the thread;
+  a ruling against it is on the thread; or it is a developer's thread
+  that is handled (step 8, "The thread is handled"), which stays
+  unresolved until the developer resolves it;
 - the push is verified: stack status says `"pushed": true` for the branch.
 
 A fixes scene is done only when, besides, every entry in its body is
@@ -230,7 +238,8 @@ post no ready report. A ready report already posted stops holding: go to
 The last scene is done when every scene of the chapter is done (step 6)
 and the chapter has no open scene without a PR in the stack. A fixes scene
 created later is one more scene: this step waits for it too. A ruling the
-developer sent back holds this step as well, until it is handled (step 8).
+developer sent back, and a developer's thread, hold this step as well,
+until each is handled (step 8).
 
 ### The base
 
@@ -347,10 +356,13 @@ Collect what the report holds. All of it is looked up:
 
 - **The threads:** for each PR of the stack,
   thread list (`mcp__tms-harness__thread_list`) with `all`.
-  - If any thread has a reply starting with `Sent back:` and is not yet
-    handled (step 8), stop here: post no report and tell the developer
-    nothing. A thread whose last reply is `Sent back:` (its `lastWord`) is
-    never handled.
+  - If any thread has a reply starting with `Sent back:`, or is a
+    developer's thread, and is not yet handled (step 8), stop here: post
+    no report and tell the developer nothing. A thread whose last reply
+    is `Sent back:` (its `lastWord`), or the developer's, is never
+    handled.
+  - A developer's thread that is not resolved goes under "Your threads",
+    whatever its replies, and under no other heading.
   - A thread that is not resolved and has a reply starting with `Ruling:`
     is a ruled thread. It may have replies after the ruling; it is still
     one.
@@ -393,6 +405,10 @@ Top branch: <branch>
 
 - Q<n> <title>: <link to the question>, on PR #<pr>, #<pr>
 
+#### Your threads
+
+- <link to the thread>, on PR #<pr>
+
 #### Ruled threads
 
 - <link to the thread>, on PR #<pr>
@@ -417,7 +433,9 @@ Top branch: <branch>
 
 - Every ruled thread is in the list, each with its PR. Leave none out
   because the ruling looks plainly right or the matter small. The same
-  holds for every thread that was sent back and answered.
+  holds for every thread that was sent back and answered, and for every
+  developer's thread not yet resolved: each blocks a merge until the
+  developer resolves it.
 - A thread or a note is a link and its PR, nothing more. Give no view on
   a ruling, on a thread, on a note or on the diff, and do not say which
   side a ruling took.
@@ -458,7 +476,7 @@ the PR, or it merged or closed; a watch on a PR that merged or closed
 ends by itself.
 
 At each such turn, and whenever the developer writes, look for what ends
-the report. Two things end it here:
+the report. Three things end it here:
 
 - **The developer's word that the stack be restacked.**
 - **A base that has moved** since the evaluation, seen at any look:
@@ -466,17 +484,36 @@ the report. Two things end it here:
   not ask for this restack. A base that moved because the stack's PRs
   merged into it has not moved under the stack: it ends nothing, and you
   wait for the developer's word, as above.
+- **A developer's thread with no outcome after the developer's last
+  reply.** At a turn a watch starts, list the threads of the PR it names
+  (thread list, `mcp__tms-harness__thread_list`). A developer's thread,
+  as "Comments" in the conventions defines it, whose last reply is the
+  developer's (`ours: false`) is new work: the developer opened it, or
+  replied on it again.
 
-Either one ends the report: go to "The report stops holding". It sends you
-through "The base", which nudges the top scene's session to restack, as
-before any evaluation. A ruling sent back (step 8) and a new entry in a
-fixes scene (step 6) end the report as well, as those steps say.
+A restack or a moved base ends the report: go to "The report stops
+holding". It sends you through "The base", which nudges the top scene's
+session to restack, as before any evaluation. A developer's thread ends
+it too: go to "The report stops holding", which leaves the PRs ready, and
+then to step 8 "The developer's word on a thread", which gives the PR's
+implementing session its turn. A ruling sent back (step 8) and a new
+entry in a fixes scene (step 6) end the report as well, as those steps
+say.
 
 So does a change request against a scene of the chapter that was accepted
 after the report. At each look, list the requests against each scene of
 the chapter (`bun .claude/harness/scripts/chain.ts requests <scene>`); one
 closed as accepted since the report ends it: go to "The report stops
 holding".
+
+A plain comment the developer writes on a PR of the stack, not in a
+review thread, does not end the report: it cannot block a merge, and the
+PRs stay ready. At a turn a watch starts, list the PR's comments (PR
+comment list, `mcp__tms-harness__pr_comment_list`); a comment that is not
+ours, with no comment of ours after it, is new. See that the worktree is
+free (see conventions), then nudge the implementing session that owns the
+PR, the one registered for the scene on its `Scene:` line: "your turn: a
+comment on PR <n>". It answers with one comment and changes no code.
 
 ### The report stops holding
 
@@ -501,10 +538,12 @@ yet, a further cause only adds work, and you go on with item 3.
 2. Set the timer again, as "Waiting" shows: sessions owe you work again.
    The PR watches stay.
 3. Once the work that ended the report is done, and the last scene is
-   done as the opening of step 7 says (no scene, entry or sent-back ruling
-   still open), go through step 7 again from "The base". For a restack or
-   a move, that work is "The base" itself. For a thread, a ruling sent
-   back, an entry or a fix, it is done when its own step says so. For an
+   done as the opening of step 7 says (no scene, entry, sent-back ruling
+   or developer's thread still open), go through step 7 again from "The
+   base". For a restack or
+   a move, that work is "The base" itself. For a developer's thread, a
+   ruling sent back, an entry or a fix, it is done when its own step says
+   so. For an
    accepted change request, it is done when the scene's implementing
    session has built the changed body: its PR description holds a passing
    verdict and names the request under "Change requests" as accepted, and
@@ -515,14 +554,22 @@ yet, a further cause only adds work, and you go on with item 3.
    developer the stack is ready again. Once it is posted, stop the timer,
    and wait on the watches alone, as "After the report" shows.
 
-## 8. A ruling is sent back
+## 8. The developer's word on a thread
 
-After the ready report, the developer may tell you that a ruling is wrong,
-in the developer's word as step 7 "After the report" defines it: in this
-session, in a comment the developer wrote, or in a `The developer said:`
-comment on the chapter or the PR. The developer names the thread, one
-from the report's "Ruled threads" or "Sent back and answered". Whether
-the developer is right is not yours to weigh.
+After the ready report, the developer's word reaches a review thread in
+one of two ways, and you handle both the same way. Whether the developer
+is right is not yours to weigh.
+
+- **A ruling sent back.** The developer tells you that a ruling is wrong,
+  in the developer's word as step 7 "After the report" defines it: in
+  this session, in a comment the developer wrote, or in a
+  `The developer said:` comment on the chapter or the PR. The developer
+  names the thread, one from the report's "Ruled threads" or "Sent back
+  and answered". Items 1 and 2 below write it on the thread.
+- **A developer's thread.** The developer opens a review thread on a PR
+  of the stack, or replies again on one, as "After the report" finds it.
+  The thread is the developer's word on GitHub already: you write nothing
+  on it, and go on from item 3.
 
 1. Find the thread and its PR:
    thread list (`mcp__tms-harness__thread_list`) gives each thread's
@@ -534,9 +581,10 @@ the developer is right is not yours to weigh.
    Add nothing of your own: no summary, no reason, no
    instruction. This is the only reply you ever write on a thread.
 3. The ready report stops holding: go to "The report stops holding" (step
-   7). For as long as any thread's last reply is `Sent back:` or a
-   sent-back thread is otherwise not handled (below), post no ready report
-   and do not tell the developer the stack is ready.
+   7), which leaves the PRs ready. For as long as any thread's last reply
+   is `Sent back:` or the developer's, or such a thread is otherwise not
+   handled (below), post no ready report and do not tell the developer
+   the stack is ready.
 4. See that the worktree is free (see conventions). Then nudge the
    implementing session that owns the PR, the one registered for the scene
    on the PR's `Scene:` line: "your turn in the worktree: threads on PR
@@ -549,9 +597,10 @@ It is handled when you see all of these yourself:
 
 - the thread's last reply is one of the implementing session's five
   outcomes (`Fix:`, `Disagree:`, `Change request:`, `Fix forward:`,
-  `Follow-up:`), written after the `Sent back:`. Any other reply after the
-  `Sent back:`, such as a comment somebody added by hand, is not an
-  answer: the thread still waits for its outcome;
+  `Follow-up:`), written after the `Sent back:`, or, on a developer's
+  thread, after the developer's last reply. Any other reply after it,
+  such as a comment somebody added by hand, is not an answer: the thread
+  still waits for its outcome;
 - for a `Fix:`, the push is verified: stack status says `"pushed": true`
   for the branch;
 - no change request against the scene is open
@@ -561,20 +610,24 @@ It is handled when you see all of these yourself:
   fix is in the fixes scene, run as "A fixes scene gains an entry" shows.
 
 Do not call the reviewer again on the thread's PR, and do not send the
-thread to the plan session: the developer has decided. The thread stays unresolved. You do
-not weigh the answer.
+thread to the plan session: the developer has decided. The thread stays
+unresolved: only the developer resolves a developer's thread. You do not
+weigh the answer.
 
 ### Ready again
 
-Once every sent-back thread is handled, go through step 7 again from
+Once every sent-back thread and every developer's thread is handled, go
+through step 7 again from
 "The base", as "The report stops holding" says: the chapter evaluation
 runs again, and a new ready report is posted only once it has passed.
 When an answer is a `Fix forward:`, the thread is handled only when the
 entry it links to is built.
 
-The new report lists the thread under "Sent back and answered", and you
-tell the developer again that the stack is ready. The developer may send
-a thread back more than once; each time is this step again.
+The new report lists a sent-back thread under "Sent back and answered",
+and a developer's thread under "Your threads" until the developer
+resolves it, and you tell the developer again that the stack is ready.
+The developer may send a thread back more than once, or reply again on
+a thread of the developer's; each time is this step again.
 
 ## 9. After the merge
 
