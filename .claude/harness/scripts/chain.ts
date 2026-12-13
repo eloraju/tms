@@ -82,7 +82,7 @@ export async function chainOf(
 /**
  * The heading line of an issue in the chain: its kind first, then its other
  * labels in the order GitHub gives them, then its state.
- * `# #12 [scene, draft-plan; open] Title`
+ * `# #12 [scene, ready-for-development; open] Title`
  */
 export function heading(issue: Issue): string {
   const level = kind(issue);
