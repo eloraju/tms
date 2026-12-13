@@ -192,20 +192,21 @@ describe("kind", () => {
 });
 
 // The expected output below was recorded from chain.ts as it was before it
-// took gh as an argument, run against a gh that gave the same answers.
+// took gh as an argument, run against a gh that gave the same answers. The
+// headings have since gained every label of the issue.
 describe("the printed chain does not change", () => {
   test("a chapter with --comments", async () => {
     const { gh } = fakeGh();
     expect(await runMain(gh, ["31", "--comments"])).toEqual({
       code: 0,
       stderr: "",
-      stdout: `# #30 [arc, open] Spice quotas for Arrakis
+      stdout: `# #30 [arc; open] Spice quotas for Arrakis
 
 ## Why
 
 The Guild wants its spice.
 
-# #31 [chapter, open] Count the harvesters
+# #31 [chapter, enhancement; open] Count the harvesters
 
 ## Goal
 
@@ -242,19 +243,19 @@ Two harvesters lost near the Shield Wall.
     expect(await runMain(gh, ["32"])).toEqual({
       code: 0,
       stderr: "",
-      stdout: `# #30 [arc, open] Spice quotas for Arrakis
+      stdout: `# #30 [arc; open] Spice quotas for Arrakis
 
 ## Why
 
 The Guild wants its spice.
 
-# #31 [chapter, open] Count the harvesters
+# #31 [chapter, enhancement; open] Count the harvesters
 
 ## Goal
 
 Know how many harvesters run.
 
-# #32 [scene, open] Read the harvester log
+# #32 [scene; open] Read the harvester log
 
 (empty body)
 
@@ -347,10 +348,147 @@ describe("failures are reported the same way", () => {
     expect(await runMain(gh, [])).toEqual({
       code: 1,
       stdout: "",
-      stderr: "chain: usage: chain.ts <issue> [--comments] | adrs | requests <issue>\n",
+      stderr: "chain: usage: chain.ts <issue> [--comments] [--brief] | adrs | requests <issue>\n",
     });
     expect((await runMain(gh, ["spice"])).stderr).toBe('chain: "spice" is not an issue number\n');
     expect((await runMain(gh, ["requests", "x"])).stderr).toBe("chain: requests needs an issue number\n");
     expect(calls).toEqual([]);
+  });
+});
+
+// A saga, an arc, a chapter with its questions as comments, and scenes
+// resting on some of them. The marked comments are a plan session's; the
+// unmarked ones the developer's.
+const MARKED = "\n<!-- tms-harness -->";
+const RED_RISING: Record<number, Issue> = {
+  60: issue({
+    number: 60,
+    title: "Break the chains of Mars",
+    body: "## Goal\n\nThe Reds rise.\n",
+    labels: labelled("saga"),
+  }),
+  61: issue({
+    number: 61,
+    title: "Carve the Institute",
+    body: "## Why\n\nThe Golds test their young.\n",
+    labels: labelled("arc"),
+    parent: ref(60, "OPEN", "Break the chains of Mars"),
+  }),
+  62: issue({
+    number: 62,
+    title: "Take the House of Mars",
+    body: "## Goal\n\nHold the castle.\n",
+    labels: labelled("chapter", "draft-plan"),
+    parent: ref(61, "OPEN", "Carve the Institute"),
+    comments: [
+      { author: { login: "darrow" }, createdAt: "2026-11-01T10:00:00Z", body: "### Q1: Who leads the howlers?\n\nSevro." + MARKED },
+      { author: { login: "darrow" }, createdAt: "2026-11-01T10:05:00Z", body: "### Q2: Where is the castle gate?\n\nNorth wall.\n" + MARKED + "\n" },
+      { author: { login: "darrow" }, createdAt: "2026-11-01T10:06:00Z", body: "Q2: the developer thinks the south wall." },
+      { author: { login: "darrow" }, createdAt: "2026-11-01T10:07:00Z", body: "### Q2: an unmarked copy" },
+      { author: { login: "darrow" }, createdAt: "2026-11-01T10:10:00Z", body: "### Q5: How long is the siege?\n\nA winter." + MARKED },
+    ],
+  }),
+  63: issue({
+    number: 63,
+    title: "Storm the gate",
+    body: "## Goal\n\nOpen the gate. See Q9 of the arc.\n\n## Approach\n\nRests on Q2 and Q5.\n\n- Climb the north wall.\n\n## Out of scope\n\nQ1 is for another scene.\n",
+    labels: labelled("scene"),
+    parent: ref(62, "OPEN", "Take the House of Mars"),
+    blockedBy: nodes([ref(64, "CLOSED", "Steal the standard")]),
+  }),
+  65: issue({
+    number: 65,
+    title: "Hold the castle",
+    body: "## Approach\n\nRests on Q5, Q7 and Q5 again.\n",
+    labels: labelled("scene"),
+    parent: ref(62, "OPEN", "Take the House of Mars"),
+  }),
+  66: issue({
+    number: 66,
+    title: "Count the slaves",
+    body: "## Approach\n\nCount them.\n",
+    labels: labelled("scene"),
+    parent: ref(62, "OPEN", "Take the House of Mars"),
+  }),
+};
+
+describe("the brief chain", () => {
+  test("the saga and the arc show only their heading lines; the chapter and the scene print in full", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { code, stdout } = await runMain(gh, ["66", "--brief"]);
+    expect(code).toBe(0);
+    expect(stdout).toBe(`# #60 [saga; open] Break the chains of Mars
+
+# #61 [arc; open] Carve the Institute
+
+# #62 [chapter, draft-plan; open] Take the House of Mars
+
+## Goal
+
+Hold the castle.
+
+# #66 [scene; open] Count the slaves
+
+## Approach
+
+Count them.
+
+`);
+  });
+
+  test("the target prints in full even when it is the arc", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["--brief", "61"]);
+    expect(stdout).toBe(`# #60 [saga; open] Break the chains of Mars
+
+# #61 [arc; open] Carve the Institute
+
+## Why
+
+The Golds test their young.
+
+`);
+  });
+
+  test("without --brief the saga and the arc bodies are printed", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["66"]);
+    expect(stdout).toContain("The Reds rise.");
+    expect(stdout).toContain("The Golds test their young.");
+  });
+
+  test("relations and comments of the target are still printed", async () => {
+    const { gh } = fakeGh({ issues: { ...ISSUES, ...RED_RISING } });
+    const { stdout } = await runMain(gh, ["31", "--brief", "--comments"]);
+    expect(stdout).toContain("# #30 [arc; open] Spice quotas for Arrakis\n\n# #31");
+    expect(stdout).not.toContain("The Guild wants its spice.");
+    expect(stdout).toContain("## Blocked by\n\n- #29 [closed] Map the deep desert");
+    expect(stdout).toContain("## Blocking\n\n- #35");
+    expect(stdout).toContain("## Sub-issues\n\n- #32");
+    expect(stdout).toContain("## Comments on #31\n");
+  });
+});
+
+describe("every heading shows the issue's labels", () => {
+  test("a chapter labelled chapter and draft-plan, with or without --brief", async () => {
+    for (const args of [["62"], ["62", "--brief"]]) {
+      const { gh } = fakeGh({ issues: RED_RISING });
+      expect((await runMain(gh, args)).stdout).toContain("# #62 [chapter, draft-plan; open] Take the House of Mars\n");
+    }
+  });
+
+  test("the kind comes first, whatever the order of the labels", async () => {
+    const { gh } = fakeGh();
+    expect((await runMain(gh, ["31"])).stdout).toContain("# #31 [chapter, enhancement; open] Count the harvesters\n");
+  });
+
+  test("an issue with no level label shows its labels, or unlabelled", async () => {
+    const loose = {
+      70: issue({ number: 70, title: "Loose end", labels: labelled("enhancement", "bug"), state: "CLOSED" }),
+      71: issue({ number: 71, title: "Bare", labels: [] }),
+    };
+    const { gh } = fakeGh({ issues: loose });
+    expect((await runMain(gh, ["70"])).stdout).toStartWith("# #70 [enhancement, bug; closed] Loose end\n");
+    expect((await runMain(gh, ["71"])).stdout).toStartWith("# #71 [unlabelled; open] Bare\n");
   });
 });
