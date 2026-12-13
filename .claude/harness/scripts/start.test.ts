@@ -156,3 +156,51 @@ describe("a scene's session is registered under its chapter and started", () => 
     expect(calls.tmux).toHaveLength(0);
   });
 });
+
+describe("the model is required and passed on", () => {
+  test("with --model opus the claude line names --model opus", async () => {
+    const { runners, calls } = fakes();
+    expect((await start(runners, ["impl", "12", "--model", "opus"])).code).toBe(0);
+    const created = calls.tmux.find((c) => c[0] === "new-session")!;
+    expect(created[created.length - 1]).toContain("--model 'opus'");
+  });
+
+  test("without a model it exits 1 naming --model, and nothing is registered or started", async () => {
+    const { runners, calls } = fakes();
+    const result = await start(runners, ["impl", "12"]);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("--model");
+    expect(calls.registry).toHaveLength(0);
+    expect(calls.tmux).toHaveLength(0);
+    expect(calls.gh).toHaveLength(0);
+  });
+});
+
+describe("a skill it does not know is refused before anything happens", () => {
+  test("review-pr exits 1 naming the skills it knows", async () => {
+    const { runners, calls } = fakes();
+    const result = await start(runners, ["review-pr", "12", "--model", "opus"]);
+    expect(result.code).toBe(1);
+    for (const skill of ["impl", "plan-chapter", "coord", "retro"]) expect(result.err).toContain(skill);
+    expect(calls.registry).toHaveLength(0);
+    expect(calls.tmux).toHaveLength(0);
+    expect(calls.gh).toHaveLength(0);
+  });
+});
+
+describe("a name already taken is refused", () => {
+  test("it exits 1 naming the session, and nothing is registered or started", async () => {
+    const { runners, calls } = fakes(["impl-12-count-the-harvesters"]);
+    const result = await start(runners, ["impl", "12", "--model", "opus"]);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("impl-12-count-the-harvesters");
+    expect(calls.registry).toHaveLength(0);
+    expect(calls.tmux.filter((c) => c[0] === "new-session")).toHaveLength(0);
+  });
+
+  test("tmux is asked for the exact name, not a prefix", async () => {
+    const { runners, calls } = fakes();
+    await start(runners, ["impl", "12", "--model", "opus"]);
+    expect(calls.tmux[0]).toEqual(["has-session", "-t", "=impl-12-count-the-harvesters"]);
+  });
+});
