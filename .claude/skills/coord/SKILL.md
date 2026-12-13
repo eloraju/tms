@@ -360,7 +360,10 @@ Collect what the report holds. All of it is looked up:
 - **The notes for the developer:** for each PR of the stack, PR comment
   list (`mcp__tms-harness__pr_comment_list`); each comment that starts
   with `For the developer:` is a note.
-- **The base,** if it has moved again since the evaluation.
+- **The base:** if it has moved since the evaluation, as "The stack" in
+  the conventions shows, post no report and tell the developer nothing:
+  go through step 7 again from "The base", and the stack is restacked
+  and evaluated again before a report is posted.
 - **Manual checks:** what each scene of the chapter lists under "Manual
   checks".
 
@@ -397,10 +400,6 @@ Top branch: <branch>
 
 - #<issue>
 
-#### Base
-
-`<base>` has moved since the chapter evaluation. Nothing was restacked.
-
 #### Manual checks
 
 - [ ] <the check, as the scene words it> (scene #<scene>)
@@ -412,8 +411,7 @@ Top branch: <branch>
 - A thread or a note is a link and its PR, nothing more. Give no view on
   a ruling, on a thread, on a note or on the diff, and do not say which
   side a ruling took.
-- Under a heading with nothing to list, write "None". Leave the "Base"
-  heading out when the base has not moved.
+- Under a heading with nothing to list, write "None".
 
 Then tell the developer: the stack of chapter #$ARGUMENTS is ready to
 merge, and the report is on the chapter. The report is the record; your
@@ -469,25 +467,30 @@ fixes scene (step 6) end the report as well, as those steps say.
 A posted ready report stops holding when the stack it reported on changes
 or gains work: a restack or a move of the stack, a thread of the
 developer's, a ruling sent back (step 8), a new entry in a fixes scene
-(step 6), or a fix pushed to a PR of the stack. Every place that ends a
-report sends you here. Whatever the cause:
+(step 6), a fix pushed to a PR of the stack, or a change request against
+a scene of the chapter accepted. Every place that ends a report sends you
+here. Whatever the cause:
 
 - The PRs of the stack stay ready. A ready PR never goes back to draft:
   no session turns one back, and you mark nothing as a draft.
 - Whether the stack may be merged is told by a ready report that holds
   and by the open threads, never by the PRs' draft state.
 
-Then, in this order:
+Then, in this order. Items 1 and 2 are for the report that held until
+now: when a report has already stopped holding and no new one is posted
+yet, a further cause only adds work, and you go on with item 3.
 
 1. Tell the developer that the stack of chapter #$ARGUMENTS is not ready
    any more, and what ended the report. The report on the chapter stays
    as it was: you edit no comment of it.
 2. Set the timer again, as "Waiting" shows: sessions owe you work again.
    The PR watches stay.
-3. Once the work that ended the report is done, go through step 7 again
-   from "The base". For a restack or a move, that work is "The base"
-   itself. For a thread, a ruling sent back, an entry or a fix, it is done
-   when its own step says so. "The base" leads to a new chapter
+3. Once the work that ended the report is done, and the last scene is
+   done as the opening of step 7 says (no scene, entry or sent-back ruling
+   still open), go through step 7 again from "The base". For a restack or
+   a move, that work is "The base" itself. For a thread, a ruling sent
+   back, an entry, a fix or a change request, it is done when its own
+   step says so. "The base" leads to a new chapter
    evaluation: post no ready report, and do not tell the developer the
    stack is ready, until that evaluation has passed ("A passed
    evaluation"). Then "The ready report" posts a new report and tells the
