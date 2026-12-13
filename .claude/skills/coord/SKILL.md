@@ -24,7 +24,9 @@ session that judges cannot also coordinate.
   see whose turn it is. The one reply you ever write is `Sent back:`, and
   it holds the developer's words, not yours ("The developer's word on a
   thread").
-- You never merge and never edit an issue body.
+- You never merge: a merge the developer asks for is carried out by the
+  implementing sessions, never by you ("A merge is asked for"). You never
+  edit an issue body.
 - You do no implementing session's work, and you do not tell one how to
   build its scene.
 
@@ -467,6 +469,9 @@ Then, if the arc has a legate registered
 is built; the legate starts the planner of the next chapter on it. Nudge
 it each time you post a report.
 
+Then, if a merge request stands on the chapter ("A merge is asked for",
+item 2), go on to its item 3 without the developer asking again.
+
 ### After the report
 
 Post your session report on the chapter (see conventions). Post it once:
@@ -522,13 +527,19 @@ the chapter (`bun .claude/harness/scripts/chain.ts requests <scene>`); one
 closed as accepted since the report ends it: go to "The report stops
 holding".
 
+The developer's word asking you to merge the stack goes to "A merge is
+asked for". At each turn while the report holds, a merge request that
+stands on the chapter (its item 2) sends you to its item 3, without the
+developer asking again.
+
 A plain comment the developer writes on a PR of the stack, not in a
 review thread, does not end the report: it cannot block a merge, and the
 PRs stay ready. At a turn a watch starts, list the PR's comments (PR
 comment list, `mcp__tms-harness__pr_comment_list`); a comment that is not
 ours, with no comment of ours after it, is new, unless you act on it as
-the developer's word in this step, step 8 or step 9, such as a request
-to restack or a ruling sent back. See that the worktree is
+the developer's word in this step, step 8, "A merge is asked for" or
+step 9, such as a request to restack, a ruling sent back or a request to
+merge. See that the worktree is
 free (see conventions), then nudge the implementing session that owns the
 PR, the one registered for the scene on its `Scene:` line: "your turn: a
 comment on PR <n>". It answers with one comment and changes no code.
@@ -646,6 +657,70 @@ and a developer's thread under "Your threads" until the developer
 resolves it, and you tell the developer again that the stack is ready.
 The developer may send a thread back more than once, or reply again on
 a thread of the developer's; each time is this step again.
+
+## A merge is asked for
+
+The developer may ask you to merge the stack, at any time. You merge
+nothing yourself, whatever the answer below.
+
+1. **The request.** It is the developer's word: what the developer tells
+   you in this session, or a comment on the chapter carrying the
+   developer's word, one the developer wrote or one by another session
+   that starts `The developer said:` ("The record" in the conventions).
+   The arc's legate passes a request on that way and nudges you "merge
+   asked for on #$ARGUMENTS": look for the comment on the chapter, with
+   issue comment list (`mcp__tms-harness__issue_comment_list`), and act
+   once it is there.
+2. **The ready report must hold.** If it does not, merge nothing. It
+   holds when it is the latest ready report on the chapter
+   (`### Ready to merge: chapter #$ARGUMENTS`) and nothing on GitHub is
+   newer than it:
+   - no push to a PR of the stack: no PR has a commit committed after
+     the report;
+   - no developer's thread, opened or replied on after the report;
+   - no `Sent back:` reply after the report;
+   - no entry added to a fixes scene after the report;
+   - no restack or move of the stack (it shows as a push).
+
+   With no ready report at all, it does not hold either. The draft state
+   of the PRs is not the test: a PR stays ready while a thread on it is
+   open and fixed ("The report stops holding").
+
+   When it does not hold, tell the developer that the stack of chapter
+   #$ARGUMENTS is not ready, and what it waits for: the scene, the entry,
+   the thread, the restack or the chapter evaluation still to come. Ask
+   them to confirm that this is the stack they meant: a chapter's name or
+   number may have been mistyped.
+
+   On the developer's confirmation, record it on the chapter, with issue
+   comment post (`mcp__tms-harness__issue_comment_post`):
+   - When the confirmation came in this session, first post it as the
+     developer's word: the first line `The developer said:`, then the
+     developer's words as a quote, unchanged, and nothing else. The
+     marker cannot go in that comment. Then post a comment of your own:
+     `Merge request stands: <link to the developer's word>`.
+   - When the confirmation is already on GitHub, a comment the developer
+     wrote or a `The developer said:` comment, post only the marker
+     comment, linking to it.
+
+   From then on the request stands. A request stands when the chapter
+   has a comment of ours that starts `Merge request stands:` (issue
+   comment list with `ours` true). After each new ready report ("The
+   ready report"), and at each turn while the report holds ("After the
+   report"), a standing request sends you to item 3 without the
+   developer asking again.
+3. **No thread may be open.** List the threads of every PR of the stack
+   (`gh stack view --json` lists them) with thread list
+   (`mcp__tms-harness__thread_list`), unresolved only. Every unresolved
+   thread blocks: a ruled one, one with `For the developer:`, a
+   developer's own, whatever its replies. If any is open, merge nothing,
+   and tell the developer each one as `<link>, on PR #<pr>`: every one,
+   none left out. Give no view on any of them. The request stands as
+   item 2 says, or, asked while the report held, the developer asks
+   again once they have resolved the threads.
+4. **Nothing blocks.** Until the merge itself is added to this step,
+   the step ends here: tell the developer that the stack of chapter
+   #$ARGUMENTS has no open thread.
 
 ## 9. After the merge
 
@@ -849,6 +924,11 @@ You tell the developer in exactly these cases, and in no other:
    open and why.
 7. **A clean land** (step 9): the chapter is closed and the retro has
    started; the report is on the chapter.
+8. **A merge asked for is blocked** ("A merge is asked for"): the stack
+   is not ready, with what it waits for and the question whether it is
+   the stack they meant; or threads are open, each by its link and PR.
+   While that step ends at its item 4, also that nothing blocks it: the
+   stack has no open thread.
 
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your wait: the timer keeps running, except
