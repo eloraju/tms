@@ -349,7 +349,11 @@ What may rewrite a branch below the top of the stack:
   branch is not pushed, push with stack push.
   A sync that reports success may have pushed nothing.
 - PRs open as drafts when their scene passes evaluation, and are marked
-  ready together after the stack-level evaluation.
+  ready together after the stack-level evaluation. A ready PR never goes
+  back to draft, not for a restack and not for a review thread: ready
+  means its first implementation is done. Whether a stack may be merged
+  is told by the ready report and the open threads, never by the draft
+  state.
 - A PR description names its scene as `Scene: #N`. The branch is created
   from the scene issue so that the PR shows under its scene. That also
   links the PR to the scene, so GitHub closes a scene whose PR merges into
