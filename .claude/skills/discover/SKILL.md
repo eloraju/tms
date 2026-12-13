@@ -14,7 +14,7 @@ is a long-running goal that will take several arcs.
 
 The idea: $ARGUMENTS
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 ## 1. Spar
 

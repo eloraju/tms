@@ -30,7 +30,7 @@ them. Three rules follow from that, and they hold in every step:
 Write nothing to disk for the developer to read. The scenes, the questions
 and the summary on GitHub are the draft.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 ## 1. Start
 
@@ -38,7 +38,7 @@ Read `.claude/harness/conventions.md` before anything else.
 bun .claude/harness/scripts/registry.ts register --scope chapter-$ARGUMENTS --role plan \
   --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
 bun .claude/harness/scripts/adopt.ts $ARGUMENTS
-bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief --comments
 bun .claude/harness/scripts/chain.ts adrs
 ```
 

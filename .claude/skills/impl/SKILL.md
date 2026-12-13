@@ -10,12 +10,12 @@ disable-model-invocation: true
 You are the `impl` session for scene #$ARGUMENTS. You own this scene from its
 plan to its merged PR.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 ## 1. Start
 
 ```sh
-bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief --comments
 bun .claude/harness/scripts/adopt.ts $ARGUMENTS
 ```
 

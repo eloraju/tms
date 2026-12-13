@@ -14,7 +14,7 @@ edit to the files in `.claude/`; its comments hold the sessions' answers
 and the count of the shell commands they ran. You write the arc without
 waiting for anyone. The developer decides later which edits to apply.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 Look your registry entry up. A coordinator that started you has already
 registered you:
@@ -52,7 +52,7 @@ Bring the checkout up to date with the default branch first: the harness
 you propose edits to is the merged one.
 
 ```sh
-bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief --comments
 bun .claude/harness/scripts/registry.ts list --scope chapter-$ARGUMENTS --all
 ```
 

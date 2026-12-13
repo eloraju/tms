@@ -11,7 +11,7 @@ You are the `coord` session for chapter #$ARGUMENTS. You get its scenes
 built and reviewed, one at a time, and report the stack ready to merge.
 Once it has merged, you close its issues and start the retro.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 ## What you are
 
@@ -64,7 +64,7 @@ Otherwise, go on:
 bun .claude/harness/scripts/registry.ts register --scope chapter-$ARGUMENTS --role coord \
   --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
 bun .claude/harness/scripts/adopt.ts $ARGUMENTS
-bun .claude/harness/scripts/chain.ts $ARGUMENTS --comments
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief --comments
 ```
 
 The adopt line files your own session under the chapter's context. Do what

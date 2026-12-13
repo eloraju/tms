@@ -12,7 +12,7 @@ the arc's discovery and will go through each chapter's plan. Everything
 between those two is yours to keep moving: the right session started at
 the right moment, and told what it needs to look at.
 
-Read `.claude/harness/conventions.md` before anything else.
+Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
 ## What you are
 
@@ -42,7 +42,7 @@ sessions you start work there.
 bun .claude/harness/scripts/registry.ts register --scope arc-$ARGUMENTS --role legate \
   --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
 bun .claude/harness/scripts/adopt.ts $ARGUMENTS
-bun .claude/harness/scripts/chain.ts $ARGUMENTS
+bun .claude/harness/scripts/chain.ts $ARGUMENTS --brief
 ```
 
 The adopt line files your own session under the arc's context. Do what
