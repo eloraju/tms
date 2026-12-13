@@ -14,6 +14,16 @@ Paths below are relative to the project root. Scripts run with `bun`.
   never information. A nudge about a decision goes out only once GitHub
   shows the decision, for example the change request closed or the comment
   posted.
+- **The developer's word is on GitHub before a session acts on it.** A
+  session that passes on something the developer said, for another
+  session to act on, first posts a comment on the issue the word is
+  about: the first line is `The developer said:`, then the developer's
+  words as a quote, unchanged, and nothing else. Only then does it nudge,
+  naming the issue. Every session treats such a comment as the
+  developer's word, as it treats a comment the developer wrote. A session
+  told the developer's word without such a comment does not act on it
+  yet: it asks the session that sent it to post the comment, and acts
+  once the comment is there.
 - **State is looked up, not remembered.** Whether a peer is busy comes from
   the live session list. Whether a scene's PR exists comes from the stack.
   Whether a worktree is free comes from `git status`.

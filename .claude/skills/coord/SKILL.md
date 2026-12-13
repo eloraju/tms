@@ -431,6 +431,13 @@ since the first. Then stay alive until the developer says the stack has
 merged, and go on from step 9 then. Do not mark your registry entry
 ended.
 
+The developer's word, here and in steps 8 and 9, is what the developer
+tells you in this session, a comment the developer wrote, or a comment
+by another session that starts `The developer said:` ("The record" in
+the conventions), on the chapter or on a PR of the stack. A session that
+relays the developer's word without such a comment is asked to post it,
+and you act once it is there.
+
 No session owes you anything now, so you wait without a timer. Stop the
 timer "Waiting" keeps, and watch every open PR of the stack with pr watch
 (`mcp__tms-harness__pr_watch`, the PR's number), one call for each. Then
@@ -444,17 +451,20 @@ base branch has moved since the evaluation, as "The stack" in the
 conventions shows. If it has, tell the developer, and nudge nobody to
 restack. Tell the developer once per move. A base that moved because
 the stack's PRs merged into it has not moved under the stack: report
-nothing, and wait for the developer's word. When a ruling is sent back
-(step 8) or a fixes scene gains an entry (step 6), set the timer again
-for that wait, as "Waiting" shows; the watches stay. Once you report the
-stack ready again, stop the timer, and wait on the watches alone.
+nothing, and wait for the developer's word, as above. When a ruling is
+sent back (step 8) or a fixes scene gains an entry (step 6), set the
+timer again for that wait, as "Waiting" shows; the watches stay. Once you
+report the stack ready again, stop the timer, and wait on the watches
+alone.
 
 ## 8. A ruling is sent back
 
-After the ready report, the developer may tell you that a ruling is wrong.
-The developer names the thread, one from the report's "Ruled threads" or
-"Sent back and answered". Whether the developer is right is not yours to
-weigh.
+After the ready report, the developer may tell you that a ruling is wrong,
+in the developer's word as step 7 "After the report" defines it: in this
+session, in a comment the developer wrote, or in a `The developer said:`
+comment on the chapter or the PR. The developer names the thread, one
+from the report's "Ruled threads" or "Sent back and answered". Whether
+the developer is right is not yours to weigh.
 
 1. Find the thread and its PR:
    thread list (`mcp__tms-harness__thread_list`) gives each thread's
@@ -519,9 +529,11 @@ again.
 
 ## 9. After the merge
 
-This step begins when the developer says the stack has merged. Look at
-GitHub before you act, as with any nudge. The chapter's base branch is
-the one from step 1.
+This step begins when the developer says the stack has merged, in the
+developer's word as step 7 "After the report" defines it: in this
+session, in a comment the developer wrote, or in a `The developer said:`
+comment on the chapter or a PR. Look at GitHub before you act, as with
+any nudge. The chapter's base branch is the one from step 1.
 
 This is the one place you close issues.
 
@@ -569,8 +581,10 @@ When something is left open:
 - tell the developer what is open and why: the scene or the request, and
   what the land skill's check or the request shows.
 
-Then wait for the developer's word that it is settled, and run this
-step again from the top. Your timer does not end this wait.
+Then wait for the developer's word that it is settled, in this session,
+in a comment the developer wrote, or in a `The developer said:` comment
+on the chapter or a PR, and run this step again from the top. Your
+timer does not end this wait.
 
 ### A clean land
 

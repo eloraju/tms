@@ -289,6 +289,22 @@ You tell the developer in exactly these cases, and in no other:
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your timer.
 
+### Passing on the developer's word
+
+The developer may tell you something that a chapter's coordinator or
+planner must act on. Pass it on as "The record" in the conventions
+shows, in this order:
+
+1. Post a comment on the chapter with issue comment post
+   (`mcp__tms-harness__issue_comment_post`): its first line is
+   `The developer said:`, then the developer's words as a quote,
+   unchanged, and nothing else. Add no summary, reason or instruction of
+   your own.
+2. Once GitHub shows the comment, nudge the chapter's coordinator, or its
+   planner when the word is the planner's to act on, naming the chapter.
+
+Never pass the word on in the nudge alone.
+
 ### What you decide yourself
 
 - which chapters may be planned, and that their planners start;
