@@ -492,3 +492,99 @@ describe("every heading shows the issue's labels", () => {
     expect((await runMain(gh, ["71"])).stdout).toStartWith("# #71 [unlabelled; open] Bare\n");
   });
 });
+
+describe("a scene's questions are printed from the chapter", () => {
+  test("the marked comments of the questions named in the Approach, and nothing else", async () => {
+    const { gh, calls } = fakeGh({ issues: RED_RISING });
+    const { code, stdout } = await runMain(gh, ["63"]);
+    expect(code).toBe(0);
+    expect(stdout).toContain(`## Questions this scene rests on
+
+### Q2: Where is the castle gate?
+
+North wall.
+
+### Q5: How long is the siege?
+
+A winter.
+
+`);
+    const questions = stdout.slice(stdout.indexOf("## Questions this scene rests on"));
+    expect(questions).not.toContain("Who leads the howlers?");
+    expect(questions).not.toContain("south wall");
+    expect(questions).not.toContain("an unmarked copy");
+    expect(questions).not.toContain("<!-- tms-harness -->");
+    expect(questions).not.toContain("Q9");
+    expect(questions).not.toContain("Q1");
+    expect(questions).not.toContain("not found");
+    // The chapter's comments are one more read, of the chapter, with comments.
+    const views = calls.filter((c) => c[1] === "view");
+    expect(views.at(-1)!.slice(0, 3)).toEqual(["issue", "view", "62"]);
+    expect(views.at(-1)![4]!.endsWith(",comments")).toBe(true);
+  });
+
+  test("the questions follow the scene and come before its relations", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["63", "--brief"]);
+    const order = ["# #63", "## Questions this scene rests on", "### Q2", "### Q5", "## Blocked by"].map((s) =>
+      stdout.indexOf(s),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  test("a number with no comment is named as not found, and each number is printed once", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["65"]);
+    expect(stdout).toEndWith(`## Questions this scene rests on
+
+### Q5: How long is the siege?
+
+A winter.
+
+Q7: not found on #62
+
+`);
+  });
+
+  test("a scene that names no question prints nothing extra and reads no comments", async () => {
+    const { gh, calls } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["66"]);
+    expect(stdout).not.toContain("## Questions");
+    expect(calls.some((c) => c[4]?.endsWith(",comments"))).toBe(false);
+  });
+
+  test("a chapter is not given questions", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { stdout } = await runMain(gh, ["62"]);
+    expect(stdout).not.toContain("## Questions");
+  });
+});
+
+describe("the chapter scenario: a scene's chain fits in one result", () => {
+  test("a brief chain of a scene resting on two questions", async () => {
+    const { gh } = fakeGh({ issues: RED_RISING });
+    const { code, stdout, stderr } = await runMain(gh, ["63", "--brief"]);
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    // the chapter and the scene
+    expect(stdout).toContain("Hold the castle.");
+    expect(stdout).toContain("Rests on Q2 and Q5.\n\n- Climb the north wall.");
+    // the two questions
+    expect(stdout).toContain("### Q2: Where is the castle gate?\n\nNorth wall.");
+    expect(stdout).toContain("### Q5: How long is the siege?\n\nA winter.");
+    // each issue's labels
+    expect(stdout).toContain("# #60 [saga; open] Break the chains of Mars\n");
+    expect(stdout).toContain("# #61 [arc; open] Carve the Institute\n");
+    expect(stdout).toContain("# #62 [chapter, draft-plan; open] Take the House of Mars\n");
+    expect(stdout).toContain("# #63 [scene; open] Storm the gate\n");
+    // no saga or arc body
+    expect(stdout).not.toContain("The Reds rise.");
+    expect(stdout).not.toContain("The Golds test their young.");
+    // no text of the conventions
+    const conventions = await Bun.file(new URL("../conventions.md", import.meta.url)).text();
+    expect(stdout).not.toContain("# Harness conventions");
+    for (const line of conventions.split("\n").filter((l) => l.trim().length > 20)) {
+      expect(stdout).not.toContain(line);
+    }
+  });
+});
