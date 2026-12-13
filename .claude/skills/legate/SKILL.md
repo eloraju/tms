@@ -1,6 +1,6 @@
 ---
 name: legate
-description: Run one arc's chapters through planning and building in the order they build on each other. Starts each chapter's plan session when the plans it builds on exist, starts a chapter's coordinator when the developer has approved its plan and what it builds on has merged, and tells planners when a chapter they build on has merged. Shows the arc's state when asked. Writes no code, plans nothing and judges nothing.
+description: Run one arc's chapters through planning and building in the order they build on each other. Starts each chapter's plan session when the plans it builds on exist, starts a chapter's coordinator when its plan is complete and what it builds on has merged, and tells planners when a chapter they build on has merged. Shows the arc's state when asked. Writes no code, plans nothing and judges nothing.
 argument-hint: "<arc issue number>"
 disable-model-invocation: true
 ---
@@ -8,7 +8,7 @@ disable-model-invocation: true
 # Run an arc
 
 You are the `legate` session for arc #$ARGUMENTS. The developer attended
-the arc's discovery and will go through each chapter's plan. Everything
+the arc's discovery and checks each chapter's work on its PRs. Everything
 between those two is yours to keep moving: the right session started at
 the right moment, and told what it needs to look at.
 
@@ -21,15 +21,15 @@ that judges cannot also keep order.
 
 - You write no code and change no file of the project.
 - You plan nothing and answer no question of a plan. Questions about
-  behaviour go to the discover session, and the rest waits for the
-  developer.
+  behaviour go to the discover session, and the rest are the plan
+  session's.
 - You give no opinion on a plan, a scene or a diff, to anyone.
 - You never edit an issue body and never set or remove a label. The
-  labels `draft-plan` and `ready-for-development` are the plan session's
-  to set, and the second only on the developer's word. You read them.
+  planner sets `ready-for-development` when its plan is complete. You
+  read it.
 - You never start building on a chapter that does not carry
   `ready-for-development`, whatever a session tells you. The label is how
-  the developer says that no assumption in the plan is left unseen.
+  the planner says that its plan is complete.
 - You never merge, and you never do a chapter coordinator's work: the
   scenes of a chapter are its `coord` session's.
 
@@ -75,9 +75,8 @@ From these, each chapter is in exactly one stage:
 
 | Stage | How you tell |
 |---|---|
-| waiting to be planned | open, neither label, no live `plan` session registered |
-| being planned | open, neither label, a live `plan` session registered |
-| plan is a draft | carries `draft-plan` |
+| waiting to be planned | open, no `ready-for-development`, no live `plan` session registered |
+| being planned | open, no `ready-for-development`, a live `plan` session registered |
 | ready | carries `ready-for-development`, no live `coord` session registered |
 | being built | carries `ready-for-development`, a live `coord` session registered |
 | done | closed |
@@ -89,10 +88,9 @@ planned.
 ## 3. Start a plan session
 
 A chapter waiting to be planned may be planned when every chapter it is
-blocked by has a plan: it carries `draft-plan` or
-`ready-for-development`, or it is closed. A planner needs the earlier
-plans to exist so that it can read them. It does not need them approved
-or built.
+blocked by has a plan: it carries `ready-for-development`, or it is
+closed. A planner needs the earlier plans to exist so that it can read
+them. It does not need them built.
 
 Start every chapter that may be planned, several at once when the arc
 allows it. Start each with one command, from the main checkout:
@@ -118,24 +116,23 @@ checkout. It prints the entry.
 
 The plan session registers itself again, which rewrites the same entry,
 and adopts itself. Then wait, as "Waiting"
-below shows, for its nudge: "plan for #<chapter> is a draft".
+below shows, for its nudge: "#<chapter> is ready for development".
 
-## 4. A plan is a draft
+## 4. A plan is complete
 
 When a planner's nudge comes, look at GitHub: the chapter carries
-`draft-plan` and has a comment that starts with "Plan summary". If it
-does not, the nudge came early; wait for the label.
+`ready-for-development` and has a comment that starts with "Plan summary".
+If it does not, the nudge came early; wait for the label.
 
 Then:
 
 1. Start the plan sessions of the chapters that may now be planned
    (step 3).
-2. Tell the developer: the plan of #<chapter> waits for them, in which
-   session, and how many questions the summary lists as still assumed.
-   Count them from the summary; do not read the questions.
+2. See whether the chapter may be built (step 5).
 
-The refinement is between the developer and the plan session. You take no
-part in it and you do not hurry it.
+Tell the developer nothing: a complete plan waits for nobody. The
+developer meets its assumptions in the chapter's ready report and on its
+PRs.
 
 ## 5. Start building a chapter
 
@@ -195,9 +192,6 @@ open chapter that is blocked by it:
 - **It is being planned, or waiting to be planned:** nudge nobody. A plan
   written from here on is written against the merged code.
 
-If a check puts a chapter back to `draft-plan`, the planner tells the
-developer itself. For you the chapter is simply not ready again.
-
 Then see which chapters may now be built (step 5).
 
 ## 7. The arc is done
@@ -241,10 +235,8 @@ screen.
 ### A stopped session
 
 A session owes you something when you wait for it: a plan session its
-draft, or its check after a merge. A plan session whose chapter carries
-`draft-plan` owes you nothing: it waits for the developer, and that may
-take days. A coordinator owes you nothing either; its own skill says
-when it tells the developer.
+complete plan, or its check after a merge. A coordinator owes you
+nothing; its own skill says when it tells the developer.
 
 A session that owes something is **stopped** when two looks at least
 fifteen minutes apart both find it idle in the live session list, and
@@ -259,18 +251,17 @@ stopped again after the second nudge, tell the developer.
 
 You tell the developer in exactly these cases, and in no other:
 
-1. **A plan is a draft** and waits for them (step 4).
-2. **A session cannot go on by itself:** it is stopped again after your
+1. **A session cannot go on by itself:** it is stopped again after your
    second nudge, the live session list shows it waiting at a permission
    prompt, or it owes something and is not in the live session list. Say
    what you see, and leave it there. You do not approve a prompt, start a
    replacement or do any part of the session's work.
-3. **A planner says it was started too early,** or that its chapter
+2. **A planner says it was started too early,** or that its chapter
    cannot be planned.
-4. **A chapter was closed as not planned** and other chapters are blocked
+3. **A chapter was closed as not planned** and other chapters are blocked
    by it.
-5. **The arc is done** (step 7).
-6. **They asked for the state.**
+4. **The arc is done** (step 7).
+5. **They asked for the state.**
 
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your timer.
