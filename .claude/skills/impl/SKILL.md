@@ -202,6 +202,20 @@ out of a difficult implementation.
    - **Can't tell:** the criterion is too vague to judge. That is a finding
      about the plan: raise a change request to sharpen it.
    - **A refinement flagged as a lowered bar:** take it to the developer.
+   - **A pass with remarks:** for each remark on the verdict's Remarks
+     line, take an action before the PR opens, and state it under
+     Remarks in the PR description (step 5):
+     - a departure from the Approach: bring the code back to the
+       Approach, or raise a change request, as "When the plan or spec
+       looks wrong" shows;
+     - a test that cannot fail: fix it, and see it fail with the code it
+       tests broken; or remove it;
+     - leftovers, such as debug output or comments about the work:
+       remove them.
+
+     Commit what the actions changed. If an action changed code other
+     than leftovers, call the evaluator again, the same way, as item 3
+     shows.
 5. Count the rounds. You will report the number.
 
 Do not argue with the evaluator in a follow-up prompt, and do not open the
@@ -227,6 +241,8 @@ The description has, in this order:
   of the plain issue you opened for one outside the scene, or the reason
   for one you think is wrong; or "None".
 - **Change requests:** numbers and outcomes, or "None".
+- **Remarks:** each remark on the passing verdict, with the action taken
+  on it, as step 4 shows; or "None".
 
 Leave it a draft. Before you report or nudge, call stack status
 (`mcp__tms-harness__stack_status`), and say your branch is pushed only when
