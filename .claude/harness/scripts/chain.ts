@@ -97,15 +97,24 @@ const ABOVE_CHAPTER = ["saga", "arc"];
 /**
  * The numbers of the questions a scene's Approach names: every "Q" followed
  * by a number ("Rests on Q2.", "Q3 and Q6"), each once, in the order named.
+ * A fenced code block neither ends the section nor names a question.
  */
 export function questionsNamed(body: string): number[] {
-  const lines = body.split("\n");
-  const start = lines.findIndex((line) => /^##\s+Approach\s*$/.test(line.trim()));
-  if (start < 0) return [];
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
-  const approach = (end < 0 ? rest : rest.slice(0, end)).join("\n");
-  const numbers = [...approach.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1]));
+  const numbers: number[] = [];
+  let inApproach = false;
+  let inFence = false;
+  for (const line of body.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (/^#{1,2}\s/.test(line)) {
+      inApproach = /^##\s+Approach\s*$/.test(line.trim());
+      continue;
+    }
+    if (inApproach) numbers.push(...[...line.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1])));
+  }
   return [...new Set(numbers)];
 }
 

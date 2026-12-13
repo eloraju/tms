@@ -547,6 +547,22 @@ Q7: not found on #62
 `);
   });
 
+  test("a fenced block inside the Approach neither ends it nor names questions", async () => {
+    const fenced = {
+      ...RED_RISING,
+      67: issue({
+        number: 67,
+        title: "Signal the howlers",
+        body: "## Approach\n\n```sh\n# light the beacon; see Q1\n## not a heading\n```\n\nRests on Q5.\n\n## Out of scope\n\nQ2.\n",
+        labels: labelled("scene"),
+        parent: ref(62, "OPEN", "Take the House of Mars"),
+      }),
+    };
+    const { gh } = fakeGh({ issues: fenced });
+    const { stdout } = await runMain(gh, ["67"]);
+    expect(stdout).toEndWith("## Questions this scene rests on\n\n### Q5: How long is the siege?\n\nA winter.\n\n");
+  });
+
   test("a scene that names no question prints nothing extra and reads no comments", async () => {
     const { gh, calls } = fakeGh({ issues: RED_RISING });
     const { stdout } = await runMain(gh, ["66"]);
