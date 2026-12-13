@@ -213,9 +213,10 @@ out of a difficult implementation.
      - leftovers, such as debug output or comments about the work:
        remove them.
 
-     Commit what the actions changed. If an action changed code other
-     than leftovers, call the evaluator again, the same way, as item 3
-     shows.
+     Commit what the actions changed, and run the whole suite on that
+     commit, as item 1 shows, even when only leftovers went. If an action
+     changed code other than leftovers, call the evaluator again, the same
+     way, as item 3 shows.
 5. Count the rounds. You will report the number.
 
 Do not argue with the evaluator in a follow-up prompt, and do not open the
