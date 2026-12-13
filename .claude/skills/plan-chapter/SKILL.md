@@ -334,8 +334,9 @@ comment, so look when you are nudged or told, with issue comment list and
 
 An answer that another session passes on to you, such as the legate, is
 taken from its `The developer said:` comment on the chapter ("The record"
-in the conventions), which issue comment list shows as ours: the quoted
-words are the developer's answer. A session that tells you an answer
+in the conventions): the quoted words are the developer's answer. Such a
+comment is ours, so list the chapter's comments with `ours` true as well
+to find it. A session that tells you an answer
 without such a comment is asked to post it; act on the answer once the
 comment is there.
 
