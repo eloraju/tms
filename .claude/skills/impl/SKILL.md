@@ -403,24 +403,28 @@ stack" in the conventions shows, and commit nothing else.
   the conflict may be with the moved base or with a branch restacked
   below yours. `gh stack checkout <your branch>`, run
   `gh stack rebase --downstack`, resolve the conflict in your own branch
-  only, and run `gh stack rebase --continue`. Then carry the restack on
-  yourself: run `gh stack sync` again, from your branch.
+  only, and run `gh stack rebase --continue`.
+
+  Before you hand the turn back with either nudge below, add one line
+  under Deviations in your PR description, naming the conflict you
+  resolved and its files, and leave the Verdict line as it is: the
+  chapter evaluation judges the restacked stack before any new ready
+  report. Call the evaluator again only when the resolution changed what
+  your scene does, not only how its lines fit: that is a fix that changes
+  what the program does, and step 7 item 4 calls the evaluator for it,
+  after which the Verdict line takes its new verdict.
+
+  Then carry the restack on yourself: run `gh stack sync` again, from
+  your branch.
   - If the sync finishes, push with stack push, which verifies the push,
-    run the tests at the top, and once they pass nudge coord: "the stack
-    of #<chapter> is restacked".
-  - If the sync stops on another branch, it puts every branch back as
+    check out the top branch of the stack, run the tests there, and once
+    they pass nudge coord: "the stack of #<chapter> is restacked".
+  - If the sync stops on your own branch again, because the base moved
+    once more, resolve it the same way and sync again.
+  - If the sync stops on any other branch, it puts every branch back as
     your resolution left them. Push what you have with stack push, and
     nudge coord: "<that branch> conflicts in the restack". Its owner
     carries the restack on from there.
-
-  After the resolution, add one line under Deviations in your PR
-  description, naming the conflict you resolved and its files, and leave
-  the Verdict line as it is: the chapter evaluation judges the restacked
-  stack before any new ready report. Call the evaluator again only when
-  the resolution changed what your scene does, not only how its lines
-  fit: that is a fix that changes what the program does, and step 7 item
-  4 calls the evaluator for it, after which the Verdict line takes its
-  new verdict.
 - "your turn in the worktree: move the stack onto <base>", when your
   scene is the top of the stack and the stack's base has merged into
   <base>: call stack move (`mcp__tms-harness__stack_move`) with <base>, as

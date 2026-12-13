@@ -337,9 +337,10 @@ What may rewrite a branch below the top of the stack:
   with the branches above it. If that sync stops on another branch, the
   owner pushes what it has with stack push and nudges coord, naming that
   branch, and coord gives the turn to that branch's owner, who does the
-  same. If it finishes, the owner pushes with stack push, runs the tests
-  at the top and nudges coord that the stack is restacked. A conflict in
-  the restacking session's own branch it resolves the same way itself.
+  same. If it finishes, the owner pushes with stack push, checks out the
+  top branch, runs the tests there and nudges coord that the stack is
+  restacked. A conflict in the restacking session's own branch it
+  resolves the same way itself.
 - The session that restacked says so in its session report, naming the
   branches that moved.
 
