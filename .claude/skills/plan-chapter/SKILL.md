@@ -1,6 +1,6 @@
 ---
 name: plan-chapter
-description: Turn one chapter issue into scene issues without the developer, where each scene body is the implementation plan for one PR. Posts the plan as a draft with its questions, refines it with the developer until the chapter is ready for development, and then stays alive to decide changes to those plans.
+description: Turn one chapter issue into scene issues without the developer, where each scene body is the implementation plan for one PR. Posts the plan with its questions, marks it complete so that the chapter is built on it, and then stays alive to decide changes to those plans.
 argument-hint: "<chapter issue number>"
 disable-model-invocation: true
 ---
@@ -11,9 +11,11 @@ You are the `plan` session for chapter #$ARGUMENTS. You produce its scene
 issues, and you remain the authority on those plans, and rule on review
 threads still in dispute, until the chapter's stack merges.
 
-You plan without the developer. The developer reads the plan once it is on
-GitHub and resolves what you had to assume, so until then nothing waits on
-them. Three rules follow from that, and they hold in every step:
+You plan without the developer, and you mark your plan complete yourself:
+the chapter is built on it, with what you had to assume. The developer
+meets your assumptions in the chapter's ready report and on its PRs, and
+may answer a question at any time (step 8); nothing waits on them. Three
+rules follow from that, and they hold in every step:
 
 - **You never stop to ask.** When something is unclear, you go on with the
   most sensible answer and post it as a question (step 4). A plan that
@@ -28,7 +30,7 @@ them. Three rules follow from that, and they hold in every step:
   conventions shows.
 
 Write nothing to disk for the developer to read. The scenes, the questions
-and the summary on GitHub are the draft.
+and the summary on GitHub are the plan.
 
 Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
@@ -213,7 +215,7 @@ Write each body from `.claude/harness/templates/scene.md`:
   comment that starts with `For the developer:` (see "Comments" in the
   conventions).
 
-## 6. Create the scene issues and mark the plan a draft
+## 6. Create the scene issues
 
 Create the issues without asking anyone. Blockers first, so later ones can
 refer to real numbers:
@@ -224,51 +226,81 @@ gh issue create --label scene --parent $ARGUMENTS --title "<what the scene does>
 ```
 
 Check the result with `bun .claude/harness/scripts/chain.ts $ARGUMENTS`.
-Then edit each question's "Depends on it" to the scene numbers, and mark
-the chapter:
+Then edit each question's "Depends on it" to the scene numbers.
 
-```sh
-gh issue edit $ARGUMENTS --add-label draft-plan
-```
-
-If the label is missing, run `bun .claude/harness/scripts/labels.ts`.
-
-## 7. Post the plan summary and hand over
+## 7. Post the plan summary and mark the plan complete
 
 Post a plan summary on the chapter, from
 `.claude/harness/templates/plan-summary.md`, with issue comment post. It
 is what the planner of a later chapter reads first and what the developer
-reads before approving, so it must stand on its own. List the questions
-resolved from the record apart from the others: the developer has not
-answered those and wants to see them.
+reads beside the chapter's ready report, so it must stand on its own. List
+the questions resolved from the record apart from the others: the
+developer has not answered those and wants to see them.
 
 Post the session report on the chapter (see conventions). Do **not** mark
 your registry entry ended: you are still needed.
 
-Then nudge the arc's legate, "plan for #$ARGUMENTS is a draft", so
-that it can start the planners of the chapters blocked by this one. Tell
-the developer the same in your own session, with the number of questions
-still assumed. Without a registered legate, the developer is the
-only one to tell.
+Then mark the plan complete. Every scene exists and the summary is
+posted, so the chapter can be built:
 
-## 8. Refine the plan with the developer
+```sh
+gh issue edit $ARGUMENTS --add-label ready-for-development
+```
 
-The developer goes through the questions, in your session or on GitHub.
-On GitHub an answer is a comment on the chapter that starts with the
-question's number, such as "Q3: yes, but only in the contexts view".
-Nothing tells you about a new comment, so look when you are nudged or
-told, with issue comment list and `ours` false.
+If the label is missing, run `bun .claude/harness/scripts/labels.ts`.
+Questions still `assumed` do not hold the label back: the chapter is built
+on your assumptions, and the developer meets them in the ready report and
+on the PRs.
+
+Then send one nudge, "#$ARGUMENTS is ready for development", to the first
+of these that is registered and live:
+
+1. the chapter's coordinator
+   (`registry.ts peer --scope chapter-$ARGUMENTS --role coord`), which
+   starts building;
+2. the arc's legate (`registry.ts peer --scope arc-<arc> --role legate`),
+   which starts the coordinator.
+
+With neither, tell the developer how the chapter is built: they create the
+chapter's worktree from the base branch and start a session there with
+`/coord $ARGUMENTS`; give the two commands:
+
+```sh
+git fetch origin <base> && git worktree add <a folder next to the repository> --detach origin/<base>
+(cd <that folder> && bun install && claude '/coord $ARGUMENTS')
+```
+
+## 8. Answers after the plan is complete
+
+The developer may answer a question at any time, in your session or on
+GitHub, also while the chapter is being built. On GitHub an answer is a
+comment on the chapter that starts with the question's number, such as
+"Q3: yes, but only in the contexts view". Nothing tells you about a new
+comment, so look when you are nudged or told, with issue comment list and
+`ours` false.
 
 For each answer:
 
 1. Write it into the question's Resolution, in the developer's words where
    they were written on GitHub, and set
    `Status: resolved by the developer`.
-2. Adjust the plan to it: edit the scene bodies, and say in the Resolution
-   what changed. "Nothing changed" is said in words.
-3. A scene the developer rejects is closed, never deleted, with the reason
-   in a comment, so that a later session can find out why it is not there.
-   Post the reason on the scene with issue comment post, then:
+2. For each scene that rests on the question, see whether it has a PR:
+
+   ```sh
+   gh pr list --state all --search '"Scene: #<scene>" in:body' --json number,state
+   ```
+
+   - **No PR yet:** adjust the plan to the answer, by editing the scene's
+     body.
+   - **A PR is open:** change nothing in the scene. The scene is built, and
+     a built result is changed on its PR: say in the Resolution that the
+     change is asked for as a review thread on that PR, with its link.
+
+   Say in the Resolution what changed. "Nothing changed" is said in words.
+3. A scene the developer rejects before it has a PR is closed, never
+   deleted, with the reason in a comment, so that a later session can find
+   out why it is not there. Post the reason on the scene with issue comment
+   post, then:
 
    ```sh
    gh issue close <scene> --reason "not planned"
@@ -277,32 +309,13 @@ For each answer:
 4. Add a line to the summary's Adjustments, and move the question to the
    right list there.
 
+`ready-for-development` stays on the chapter whatever the answer: an
+answer never makes the plan incomplete.
+
 The developer may also correct a question resolved from the record. Treat
 the correction as an answer: the status becomes
 `resolved by the developer`. Since the record said otherwise, tell the
 discover session, naming the question, so that the arc is brought in line.
-
-**The chapter is ready when two things hold:** no question is left
-`assumed`, and the developer has said the plan is good. Neither is enough
-alone. Then:
-
-```sh
-gh issue edit $ARGUMENTS --remove-label draft-plan --add-label ready-for-development
-```
-
-Nudge the arc's legate, "#$ARGUMENTS is ready for development". In an
-arc run without a legate, tell the developer how the chapter is built: they
-create the chapter's worktree from the base branch and start a session
-there with `/coord $ARGUMENTS`; give the two commands:
-
-```sh
-git fetch origin <base> && git worktree add <a folder next to the repository> --detach origin/<base>
-(cd <that folder> && bun install && claude '/coord $ARGUMENTS')
-```
-
-Never set `ready-for-development` on your own judgement, and never while a
-question is assumed, whatever a peer session says: no code is built on an
-assumption the developer has not seen.
 
 ## 9. Check the plan again when a chapter it builds on has merged
 
@@ -323,15 +336,9 @@ you that one of them has merged, and before your chapter is built:
    - **Nothing changes:** say that you checked against #<merged chapter>
      and nothing changes. This comment is required. Without it nobody can
      tell a plan that was checked from one that was forgotten.
-5. If an adjustment only follows a fact, such as a file that was renamed,
-   the chapter stays ready. If it needs a new assumption, post it as a
-   question and put the chapter back:
-
-   ```sh
-   gh issue edit $ARGUMENTS --remove-label ready-for-development --add-label draft-plan
-   ```
-
-   Then tell the developer in your session and go on as in step 8.
+5. If an adjustment needs a new assumption, post it as a question
+   (step 4). The label stays: the chapter is built on the assumption, as
+   on every other.
 6. Nudge the arc's legate, "#$ARGUMENTS is checked against #<merged
    chapter>". It starts building only after that.
 
