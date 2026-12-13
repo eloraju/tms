@@ -356,11 +356,12 @@ Collect what the report holds. All of it is looked up:
 
 - **The threads:** for each PR of the stack,
   thread list (`mcp__tms-harness__thread_list`) with `all`.
-  - If any thread has a reply starting with `Sent back:`, or is a
-    developer's thread, and is not yet handled (step 8), stop here: post
-    no report and tell the developer nothing. A thread whose last reply
-    is `Sent back:` (its `lastWord`), or the developer's, is never
-    handled.
+  - If any thread has a reply starting with `Sent back:`, or is an
+    unresolved developer's thread, and is not yet handled (step 8), stop
+    here: post no report and tell the developer nothing. A thread whose
+    last reply is `Sent back:` (its `lastWord`) is never handled, and
+    neither is a developer's thread whose last reply is the developer's.
+    A developer's thread the developer has resolved holds nothing up.
   - A developer's thread that is not resolved goes under "Your threads",
     whatever its replies, and under no other heading.
   - A thread that is not resolved and has a reply starting with `Ruling:`
@@ -485,11 +486,11 @@ the report. Three things end it here:
   merged into it has not moved under the stack: it ends nothing, and you
   wait for the developer's word, as above.
 - **A developer's thread with no outcome after the developer's last
-  reply.** At a turn a watch starts, list the threads of the PR it names
-  (thread list, `mcp__tms-harness__thread_list`). A developer's thread,
-  as "Comments" in the conventions defines it, whose last reply is the
-  developer's (`ours: false`) is new work: the developer opened it, or
-  replied on it again.
+  reply.** At a turn a watch starts, list the unresolved threads of the
+  PR it names (thread list, `mcp__tms-harness__thread_list`). A
+  developer's thread, as "Comments" in the conventions defines it, whose
+  last reply is the developer's (`ours: false`) is new work: the
+  developer opened it, or replied on it again.
 
 A restack or a moved base ends the report: go to "The report stops
 holding". It sends you through "The base", which nudges the top scene's
@@ -510,7 +511,9 @@ A plain comment the developer writes on a PR of the stack, not in a
 review thread, does not end the report: it cannot block a merge, and the
 PRs stay ready. At a turn a watch starts, list the PR's comments (PR
 comment list, `mcp__tms-harness__pr_comment_list`); a comment that is not
-ours, with no comment of ours after it, is new. See that the worktree is
+ours, with no comment of ours after it, is new, unless you act on it as
+the developer's word in this step, step 8 or step 9, such as a request
+to restack or a ruling sent back. See that the worktree is
 free (see conventions), then nudge the implementing session that owns the
 PR, the one registered for the scene on its `Scene:` line: "your turn: a
 comment on PR <n>". It answers with one comment and changes no code.
@@ -582,9 +585,9 @@ is right is not yours to weigh.
    instruction. This is the only reply you ever write on a thread.
 3. The ready report stops holding: go to "The report stops holding" (step
    7), which leaves the PRs ready. For as long as any thread's last reply
-   is `Sent back:` or the developer's, or such a thread is otherwise not
-   handled (below), post no ready report and do not tell the developer
-   the stack is ready.
+   is `Sent back:`, an unresolved developer's thread's last reply is the
+   developer's, or such a thread is otherwise not handled (below), post
+   no ready report and do not tell the developer the stack is ready.
 4. See that the worktree is free (see conventions). Then nudge the
    implementing session that owns the PR, the one registered for the scene
    on the PR's `Scene:` line: "your turn in the worktree: threads on PR
