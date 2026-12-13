@@ -45,6 +45,10 @@ bun .claude/harness/scripts/chain.ts adrs
 The adopt line files your session under the chapter's context. Do what
 "Adopting your session" in the conventions says with what it prints.
 
+The brief chain shows the arc as its heading line only. The arc's decisions
+are part of what you plan from, so read its body too, if the chapter has
+one: `bun .claude/harness/scripts/chain.ts <arc> --brief`.
+
 Read the ADRs the chapter links, and any other accepted one that touches
 this area.
 
