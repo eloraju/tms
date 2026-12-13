@@ -258,7 +258,8 @@ Write each body from `.claude/harness/templates/scene.md`:
   the issues exist.
 - Where a scene rests on a question that is still assumed, its Approach
   names the question: "Rests on Q<n>." The implementing session then knows
-  which part of its plan may still move.
+  which part of its plan may still move, and carries the question on into
+  its PR description's `Rests on:` line, where the ready report finds it.
 - Out of scope is required.
 - Do not restate the chapter.
 - A scene never asks for a review thread: only the reviewer opens one.
