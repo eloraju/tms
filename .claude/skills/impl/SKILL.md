@@ -93,8 +93,14 @@ guess, and do not ask the developer.
 ## 3. Build
 
 - Work one acceptance scenario at a time: write the test for it, make it
-  pass. One scenario means at least one test.
-- For each chapter scenario this scene completes, write its end-to-end test.
+  pass. One scenario means at least one test, except a scenario about a
+  session following a skill, which gets none (decision 32 of #170): the
+  evaluator judges it by reading the skill's step against every clause of
+  its Then.
+- For each chapter scenario this scene completes, write its end-to-end test
+  in the file the scene names, from the scenario's own text in the
+  chapter, every clause of its Then: the scene's line on it only says
+  where the test goes.
 - Follow the scene's Approach. Follow the project's own instructions for
   code style, tests and commits.
 - Commit in small steps.
