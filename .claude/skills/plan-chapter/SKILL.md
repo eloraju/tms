@@ -377,11 +377,16 @@ one you planned on (a fix landed), or when it merges. When the arc's
 legate nudges you, "#<changed chapter> has changed; check #$ARGUMENTS
 against it", your chapter's coordinator has not started yet:
 
-1. When your base is a branch, bring your folder to it again, as step 1
-   does: a new ready report may name a new top branch, and a merge makes
-   the base the default branch (step 3). You may move the folder, because
-   no coordinator has started.
-2. Call the scout again. It posts a new map of the code as it is now
+1. Find your base again, as step 3 says: a new ready report may name a
+   new top branch, and a merge makes the base the default branch. When it
+   differs from the first scene's `Base branch:` line, edit that line now,
+   whatever the rest of the check finds: the scout, the coordinator and
+   the developer's commands in step 7 all read the base from it. When
+   your scenes do not exist yet, the line is written with them (step 5).
+   Then bring your folder to the base, as step 1 does. You may move the
+   folder, because no coordinator has started.
+2. Call the scout again, after item 1, so that it compares the folder
+   with the new base. It posts a new map of the code as it is now
    built.
 3. Read what changed on that chapter since your plan: its newest ready
    report, the Adjustments in its plan summary, and the comments on its
@@ -390,8 +395,8 @@ against it", your chapter's coordinator has not started yet:
 5. Post one comment on your chapter, whatever the outcome, and add the
    same line to your summary's Adjustments:
    - **Something changes:** edit the scenes, and say in the comment what
-     changed and which fact caused it. When the base changed, edit the
-     first scene's `Base branch:` line too.
+     changed and which fact caused it. A changed base is one: say that
+     item 1 edited the `Base branch:` line.
    - **Nothing changes:** say that you checked against #<changed chapter>
      and nothing changes. This comment is required. Without it nobody can
      tell a plan that was checked from one that was forgotten.

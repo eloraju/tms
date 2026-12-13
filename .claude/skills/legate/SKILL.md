@@ -73,9 +73,15 @@ gh api graphql -F owner='{owner}' -F repo='{repo}' -F arc=$ARGUMENTS -f query='
   --jq '.data.repository.issue.subIssues.nodes[]
         | "#\(.number) \(.state) [\([.labels.nodes[].name]|join(","))] blocked by: \([.blockedBy.nodes[]|"#\(.number) \(.state)"]|join(", ")) | \(.title)"'
 bun .claude/harness/scripts/registry.ts list --scope chapter-<n>   # per chapter: who is registered
+gh issue view <n> --json comments \
+  --jq '.comments[] | select(.body | startswith("### Ready to merge")) | .createdAt'   # per open chapter: its ready reports
 ```
 
 and the live session list, for which of the registered sessions exist.
+The last command prints the time of each ready report on the chapter,
+oldest first, and nothing for a chapter with none. A report posted after
+the planner of the chapter above it started, its `startedAt` in the
+registry, is a change (step 6).
 
 From these, each chapter is in exactly one stage:
 
