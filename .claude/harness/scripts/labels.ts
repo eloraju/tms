@@ -4,7 +4,8 @@
 //
 // The levels were once called epic, feature and task. Where a label still
 // has its old name it is renamed, so the issues carrying it keep it.
-// Otherwise the label is created, or updated if it already exists.
+// Otherwise the label is created, or updated if it already exists. A retired
+// label that still exists is deleted, which also takes it off every issue.
 
 type Label = { name: string; color: string; description: string; was?: string };
 
@@ -39,16 +40,14 @@ const labels: Label[] = [
     description: "A proposed edit to a plan, spec or ADR; blocks the waiting scene",
   },
   {
-    name: "draft-plan",
-    color: "c5def5",
-    description: "A chapter whose scenes exist and whose plan waits for the developer",
-  },
-  {
     name: "ready-for-development",
     color: "0e8a16",
-    description: "A chapter whose plan the developer has approved; it can be built",
+    description: "A chapter whose plan is complete; it can be built",
   },
 ];
+
+/** Labels the harness no longer uses. */
+const retired = ["draft-plan"];
 
 function fail(message: string): never {
   console.error(`labels: ${message}`);
@@ -75,4 +74,11 @@ for (const { name, color, description, was } of labels) {
         .nothrow();
   if (out.exitCode !== 0) fail(`${name}: ${out.stderr.toString().trim()}`);
   console.log(rename ? `renamed ${was} to ${name}` : `ok ${name}`);
+}
+
+for (const name of retired) {
+  if (!existing.has(name)) continue;
+  const out = await Bun.$`gh label delete ${name} --yes`.quiet().nothrow();
+  if (out.exitCode !== 0) fail(`${name}: ${out.stderr.toString().trim()}`);
+  console.log(`deleted ${name}`);
 }
