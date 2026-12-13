@@ -537,9 +537,8 @@ review thread, does not end the report: it cannot block a merge, and the
 PRs stay ready. At a turn a watch starts, list the PR's comments (PR
 comment list, `mcp__tms-harness__pr_comment_list`); a comment that is not
 ours, with no comment of ours after it, is new, unless you act on it as
-the developer's word in this step, step 8, "A merge is asked for" or
-step 9, such as a request to restack, a ruling sent back or a request to
-merge. See that the worktree is
+the developer's word in this step, step 8 or step 9, such as a request
+to restack or a ruling sent back. See that the worktree is
 free (see conventions), then nudge the implementing session that owns the
 PR, the one registered for the scene on its `Scene:` line: "your turn: a
 comment on PR <n>". It answers with one comment and changes no code.
@@ -663,11 +662,10 @@ a thread of the developer's; each time is this step again.
 The developer may ask you to merge the stack, at any time. You merge
 nothing yourself, whatever the answer below.
 
-1. **The request.** It is the developer's word, as step 7 "After the
-   report" defines it: what the developer tells you in this session, or a
-   comment carrying the developer's word, one the developer wrote or one
-   by another session that starts `The developer said:` ("The record" in
-   the conventions), on the chapter or on a PR of the stack.
+1. **The request.** It is the developer's word: what the developer tells
+   you in this session, or a comment on the chapter carrying the
+   developer's word, one the developer wrote or one by another session
+   that starts `The developer said:` ("The record" in the conventions).
    The arc's legate passes a request on that way and nudges you "merge
    asked for on #$ARGUMENTS": look for the comment on the chapter, with
    issue comment list (`mcp__tms-harness__issue_comment_list`), and act
