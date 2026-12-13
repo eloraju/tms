@@ -172,16 +172,10 @@ With no live discover session, the question stays with your assumption.
 discovery. Post it with your choice as the Assumption.
 
 **Editing a question.** A question's comment is edited as it moves on, so
-that one comment tells its whole story. The comment tools only post, so
-edit with the comment's id, which issue comment list
-(`mcp__tms-harness__issue_comment_list`) gives:
-
-```sh
-gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>
-```
-
-The file holds the whole comment, and its last line must be the hidden
-mark `<!-- tms-harness -->`, or the comment stops counting as a session's.
+that one comment tells its whole story. Edit it with comment edit
+(`mcp__tms-harness__comment_edit`), with the comment's id, which issue
+comment list (`mcp__tms-harness__issue_comment_list`) gives, and the whole
+new comment as the body. The tool keeps the mark.
 
 ## 5. Cut the scenes
 

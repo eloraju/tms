@@ -355,6 +355,10 @@ ends with the hidden line `<!-- tms-harness -->`.
   `thread_list` says it for each reply. GitHub numbers issues and PRs
   alike; each comment tool refuses a number of the other kind and names
   the tool for it.
+- A session edits a comment of its own, on an issue or a PR, with comment
+  edit (`mcp__tms-harness__comment_edit`), with the comment's id from a
+  list tool and the whole new body. It keeps the mark, and refuses a
+  comment without it: a session never edits the developer's words.
 - `gh issue comment`, `gh pr comment` and `gh issue close --comment` are
   not used: they post without the mark. To close an issue with a comment,
   post it with the tool, then run `gh issue close` without `--comment`.

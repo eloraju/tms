@@ -250,13 +250,9 @@ and only those. Edit only files under `.claude/`.
 Commit only if asked. Then add to each finding you applied that it was
 applied, where step 6 wrote the findings: in the body, by replacing it
 again with `gh issue edit <arc> --body-file <file>`; in your comment, by
-editing that comment with its id. The file's last line must be the mark,
-`<!-- tms-harness -->`, so that the comment stays marked as ours; a body
-taken from `issue_comment_list` comes without it, so add it back:
-
-```sh
-gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>
-```
+editing that comment with comment edit (`mcp__tms-harness__comment_edit`),
+with its id, which `issue_comment_list` gives, and the whole new comment
+as the body. The tool keeps the mark.
 
 If nobody approves edits, as when a coordinator started you and nobody is
 at the session, you are done at the arc: change no file and ask nobody.
