@@ -131,9 +131,36 @@ out of a difficult implementation.
 
 ## 4. Review and evaluate
 
-1. Run the tests and the project's checks. Fix what fails.
+1. Run the whole suite on the commit the evaluator will judge, and go by
+   its exit codes:
+   - Commit first. The run is on your branch's last commit with nothing
+     uncommitted: that commit is what the evaluator judges.
+   - Run the type check and `bun test`, each into its own log file in your
+     scratchpad, and read the exit code each prints:
+
+     ```sh
+     bun run typecheck > <scratchpad>/typecheck.log 2>&1; echo "exit $?"
+     bun test > <scratchpad>/test.log 2>&1; echo "exit $?"
+     ```
+
+     When the diff touches `.claude/skills/tms-harness/`, also run
+     `claude plugin test .claude/skills/tms-harness` the same way, into a
+     log file of its own. Give each command a time limit longer than the
+     suite: it takes over two minutes.
+   - Go by the exit codes: `exit 0` is a pass, anything else a failure.
+     Never pipe a full run into `tail`, `grep` or `head`: the pipe's exit
+     code is theirs, not the run's. Never run chosen files for this check:
+     a runner given a path may take it as a filter and run nothing.
+   - Read a failure in the log, its failing assertion first. A test that
+     failed once has not passed, even when it passes the next run. Fix
+     what fails in your scene.
+   - For a test that fails outside your scene, search for it with
+     `gh issue list --search "<the test's name>"`. If no issue has it,
+     open a plain issue with no label, holding the test's name and the
+     error from the log. Name the issue in your session report under
+     Problems. Then go on.
 2. Run the `code-review` skill on this scene's diff and fix the real
-   findings.
+   findings. Then commit and run the whole suite again, as item 1 shows.
 3. Call the `evaluator` agent. Give it exactly this and nothing else:
    `scene $ARGUMENTS, base <the ref your branch sits on>`.
    Do not describe what you did, what was difficult, or what you think of
