@@ -140,12 +140,14 @@ under the scope it registered, trying the chapter's, its arc's and its
 saga's in that order, and stop at the first that answers:
 
 ```sh
-bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role discover
-bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role discover
-bun .claude/harness/scripts/registry.ts peer --scope saga-<saga> --role discover
+bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role discover --issue $ARGUMENTS
+bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role discover --issue <arc>
+bun .claude/harness/scripts/registry.ts peer --scope saga-<saga> --role discover --issue <saga>
 ```
 
-Then check that it is live.
+These carry `--issue` because a discover session ends its entry when its
+discovery is done and still answers while it is alive: a lookup without
+`--issue` passes over an ended entry. Then check that it is live.
 
 1. Post the question first, with your assumption and `Status: assumed`.
 2. Nudge discovery: "Q<n> on #$ARGUMENTS". Then go on with your
