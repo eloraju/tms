@@ -47,6 +47,40 @@ bun .claude/harness/scripts/chain.ts adrs
 The adopt line files your session under the chapter's context. Do what
 "Adopting your session" in the conventions says with what it prints.
 
+### Bring the checkout up to date
+
+You plan on the code the chapter will be built on: its base, as step 3
+says where it comes from. Bring the folder you run in to it before
+anything reads the code:
+
+```sh
+git fetch origin <base>
+git rev-list --count HEAD..origin/<base>   # commits of the base that HEAD lacks
+git status --porcelain                     # changes in the folder
+```
+
+- **Not behind** (the count is 0): go on.
+- **Behind, and no changes:** move the folder to the base:
+
+  ```sh
+  git checkout --detach origin/<base>
+  ```
+
+  Detached, because the base branch may be checked out in the worktree of
+  the chapter below, and git refuses a second checkout of a branch.
+- **Behind, with changes:** leave the folder where it is and plan from
+  there. Say so in a comment on the chapter, with issue comment post:
+  the commit you plan from and how many commits it is behind
+  `origin/<base>`.
+
+The folder is the chapter's worktree when the legate started you, or the
+developer's checkout otherwise. Move it only while no coordinator is
+registered for the chapter
+(`registry.ts peer --scope chapter-$ARGUMENTS --role coord`): once building
+has begun, the worktree is the implementing sessions', and you change
+nothing in it. Fetch, and plan from where it is; when it is behind, say so
+on the chapter as for a folder with changes.
+
 The brief chain shows the arc as its heading line only. The arc's decisions
 are part of what you plan from, so read its body too, if the chapter has
 one: `bun .claude/harness/scripts/chain.ts <arc> --brief`.
@@ -97,8 +131,9 @@ is the first scene.
 
 Before you write as fact how code, a command or GitHub behaves, check it
 yourself: read the code and the tests that import it, or run the command
-where that changes nothing. What you could not check, mark in the scene as
-unchecked, for the implementing session to try first.
+where that changes nothing. What can be read, or run without starting
+tms, is checked. Only what needs tms itself running may be marked in the
+scene as unchecked, for the implementing session to try first.
 
 ## 3. Decide the approach
 
@@ -107,8 +142,14 @@ plans leave a choice open, choose, and post the choice as a question
 (step 4) so the developer sees it. A young project leaves many choices
 open, so expect many questions at first and fewer as the ADRs grow.
 
-The stack targets the default branch, unless the chapter or the arc names
-another base.
+The base is where the chapter's stack sits, and the code you plan on:
+
+- **The chapter this one is blocked by is open:** its top branch, the
+  `Top branch:` line of the newest ready report on it (a comment that
+  starts with "### Ready to merge").
+- **It is closed, or there is none:** the default branch.
+
+The first scene's `Base branch:` line names it (step 5).
 
 A decision that someone working on another chapter will need later is an
 ADR. Draft it from `.claude/harness/templates/adr.md` and create it:
@@ -194,8 +235,8 @@ new comment as the body. The tool keeps the mark.
   no blocker between them can be built in parallel, so do not chain them
   out of habit.
 - **One scene starts the stack.** Its Approach begins with the line
-  `Base branch: <name>`, and every other scene of the chapter is blocked by
-  it, directly or through another scene.
+  `Base branch: <name>`, with the base of step 3, and every other scene of
+  the chapter is blocked by it, directly or through another scene.
 
 Write each body from `.claude/harness/templates/scene.md`:
 

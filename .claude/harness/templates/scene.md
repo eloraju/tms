@@ -15,7 +15,8 @@
      Code only where a type or shape states a decision more exactly than
      prose can.
      The scene that starts the chapter's stack begins with the line
-     "Base branch: <name>". -->
+     "Base branch: <name>": the Top branch line of the newest ready report
+     on the open chapter this one is blocked by, else the default branch. -->
 
 ## Files likely touched
 

@@ -324,6 +324,13 @@ Collect what the report holds. All of it is looked up:
 - **Each PR with its scene:** the stack, and the `Scene:` line of each PR
   description.
 - **The passing verdict:** the link to your verdict comment.
+- **The top branch:** the head branch of the top PR of the stack. The
+  planner of the next chapter reads its base from this line:
+
+  ```sh
+  gh stack view --json | jq -r '[.branches[] | select(.pr)] | last | .name'
+  ```
+
 - **The threads:** for each PR of the stack,
   thread list (`mcp__tms-harness__thread_list`) with `all`.
   - If any thread has a reply starting with `Sent back:` and is not yet
@@ -353,6 +360,7 @@ Post the report as a comment on the chapter:
 ### Ready to merge: chapter #<chapter>
 
 Verdict: <link to the passing verdict>
+Top branch: <branch>
 
 #### PRs
 
