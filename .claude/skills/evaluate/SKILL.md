@@ -94,7 +94,7 @@ Start with one line: **PASS** or **FAIL**. It passes only when every
 scenario is met.
 
 ```markdown
-**FAIL** — scene #131, 2 of 3 scenarios met
+**FAIL** — scene #<n>, 2 of 3 scenarios met
 
 | Scenario | Verdict | Evidence |
 |---|---|---|
@@ -104,7 +104,7 @@ scenario is met.
 **Files outside the list:** `src/tree.ts`
 **Out of scope:** nothing
 **Removed or weakened:** nothing
-**Change requests:** #140 accepted, a real discovery: the plan assumed ...
+**Change requests:** #<n> accepted, a real discovery: the plan assumed ...
 ```
 
 Name tests and files so the reader can find them. Do not soften a failing
