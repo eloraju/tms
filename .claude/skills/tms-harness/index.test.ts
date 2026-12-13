@@ -85,7 +85,7 @@ function stackOf({ pushed }: { pushed: boolean }) {
 const TOOLS = [
   'thread_list', 'thread_open', 'thread_reply', 'thread_resolve',
   'stack_status', 'stack_push', 'stack_branch_create', 'stack_move',
-  'issue_comment_post', 'issue_comment_list', 'pr_comment_post', 'pr_comment_list',
+  'issue_comment_post', 'issue_comment_list', 'pr_comment_post', 'pr_comment_list', 'comment_edit',
   'pr_watch', 'pr_unwatch',
 ]
 
@@ -231,6 +231,43 @@ test('pr_comment_list marks the comment posted with pr_comment_post as ours and 
     [false, 'Run note: no spice on Sundays'],
     [true, 'Answer: the second worm'],
   ])
+})
+
+// The chapter scenario "Editing my own comment keeps the mark", through the
+// mod: a question posted with the mark is edited with comment_edit, and the
+// body GitHub is sent holds the new text and ends with the mark.
+test('comment_edit sends GitHub the new text of a marked comment, ending with the mark', async ($, on) => {
+  const path = 'repos/{owner}/{repo}/issues/comments/601'
+  const onGitHub = { id: 601, html_url: 'https://github.test/c601', user: { login: 'jessica' }, created_at: '2026-12-04T08:00:00Z', body: `Q2: Which worm?\n${MARK}` }
+  const { runs } = standIn(on, argv => {
+    if (argv.includes('PATCH')) {
+      onGitHub.body = argv[argv.indexOf('-f') + 1]!.slice('body='.length)
+      return ok(JSON.stringify(onGitHub))
+    }
+    return argv[2] === path ? ok(JSON.stringify(onGitHub)) : ok('[[]]')
+  })
+  await $.session.start(START)
+
+  const edited = await $.tool.call({ tool: 'mcp__tms-harness__comment_edit', comment: 601, body: 'Q2: Which worm, and when does it rise?' })
+
+  expect(JSON.parse(String(edited.result))).toEqual({ id: 601, url: 'https://github.test/c601' })
+  expect(runs.filter(r => r.argv.includes('PATCH')).map(r => r.argv)).toEqual([
+    ['gh', 'api', '-X', 'PATCH', path, '-f', `body=Q2: Which worm, and when does it rise?\n${MARK}`],
+  ])
+  expect(onGitHub.body).toEndWith(`\n${MARK}`)
+  expect(onGitHub.body.split(MARK)).toHaveLength(2)
+})
+
+test('comment_edit refuses the developer\'s comment, without the mark, and sends no edit', async ($, on) => {
+  const { runs } = standIn(on, () => ok(JSON.stringify({ id: 602, html_url: 'https://github.test/c602', body: 'Run note: no spice on Sundays' })))
+  await $.session.start(START)
+
+  const out = await $.tool.call({ tool: 'mcp__tms-harness__comment_edit', comment: 602, body: 'x' })
+
+  expect(String(out.deny ?? out.text).replace(/^Error: /, '')).toBe(
+    "comment_edit: comment 602 is not a session's: it does not end with the mark, and a session edits only its own. Nothing was changed.",
+  )
+  expect(runs.some(r => r.argv.includes('PATCH'))).toBe(false)
 })
 
 const WRITERS = [
