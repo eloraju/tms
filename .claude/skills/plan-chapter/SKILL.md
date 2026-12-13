@@ -119,7 +119,8 @@ gh issue create --label adr --title "<decision as a short statement>" --body-fil
 
 It stays open, which means proposed, until the developer closes it, which
 means accepted. Post a question that names it, with the decision as its
-Assumption, so that the developer meets it while going through the plan.
+Assumption, so that the developer meets it with your other assumptions,
+in the chapter's ready report and on its PRs.
 Adding its number to the chapter's "Decisions that apply" is an edit to
 the spec: say in that question that the chapter should link it, and make
 the edit only when the developer says so.
