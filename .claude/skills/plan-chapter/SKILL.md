@@ -60,12 +60,16 @@ See which chapters this one is blocked by:
 gh issue view $ARGUMENTS --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number) \(.state) \(.title)"'
 ```
 
+A chapter you are blocked by must be built or closed. Built means it has
+a ready report: a comment that starts with
+`### Ready to merge: chapter #<n>`. A blocker that is neither built nor
+closed means you were started too early. Say so to the arc's legate
+(`registry.ts peer --scope arc-<arc> --role legate`), or to the developer
+when none is registered, and wait for its ready report.
+
 Read the plan summary of each: it is a comment on that chapter that starts
 with "Plan summary". Follow a summary into a scene or a question only where
-it touches your chapter. A chapter you are blocked by that has no plan
-summary yet has not been planned: you were started too early. Say so to
-the arc's legate (`registry.ts peer --scope arc-<arc> --role legate`),
-or to the developer when none is registered, and wait for its plan.
+it touches your chapter.
 
 If the chapter has no Behaviour scenarios, or they cannot be tested end to
 end, it cannot be planned, and no assumption of yours can stand in for
@@ -150,9 +154,8 @@ The base is where the chapter's stack sits, and the code you plan on:
   starts with "### Ready to merge").
 - **It is closed, or no chapter blocks this one:** the default branch.
 
-An open chapter you are blocked by that has no ready report yet is not
-built: you were started too early. Say so as step 1 says for a chapter
-with no plan summary, and wait for its ready report.
+An open chapter you are blocked by always has a ready report here: one
+without was step 1's case of being started too early.
 
 The first scene's `Base branch:` line names it (step 5).
 
@@ -364,29 +367,36 @@ the correction as an answer: the status becomes
 `resolved by the developer`. Since the record said otherwise, tell the
 discover session, naming the question, so that the arc is brought in line.
 
-## 9. Check the plan again when a chapter it builds on has merged
+## 9. Check the plan again when a chapter it builds on has changed
 
-Your plan was written before the chapters it is blocked by were built.
-What was built may differ from what was planned: their plans changed, or
-an implementing session had to deviate. When the arc's legate nudges
-you that one of them has merged, and before your chapter is built:
+You plan on the code of the chapter you are blocked by, as it was built
+when you started. It changes when it posts a new ready report after the
+one you planned on (a fix landed), or when it merges. When the arc's
+legate nudges you, "#<changed chapter> has changed; check #$ARGUMENTS
+against it", your chapter's coordinator has not started yet:
 
-1. Call the scout again. It posts a new map of the code as it now is.
-2. Read what changed on the merged chapter since your plan: the
-   Adjustments in its plan summary, the comments on its scenes, and the
-   Deviations in its session reports.
-3. Compare both with your scenes.
-4. Post one comment on your chapter, whatever the outcome, and add the
+1. When your base is a branch, bring your folder to it again, as step 1
+   does: a new ready report may name a new top branch, and a merge makes
+   the base the default branch (step 3). You may move the folder, because
+   no coordinator has started.
+2. Call the scout again. It posts a new map of the code as it is now
+   built.
+3. Read what changed on that chapter since your plan: its newest ready
+   report, the Adjustments in its plan summary, and the comments on its
+   scenes.
+4. Compare all of it with your scenes.
+5. Post one comment on your chapter, whatever the outcome, and add the
    same line to your summary's Adjustments:
    - **Something changes:** edit the scenes, and say in the comment what
-     changed and which fact caused it.
-   - **Nothing changes:** say that you checked against #<merged chapter>
+     changed and which fact caused it. When the base changed, edit the
+     first scene's `Base branch:` line too.
+   - **Nothing changes:** say that you checked against #<changed chapter>
      and nothing changes. This comment is required. Without it nobody can
      tell a plan that was checked from one that was forgotten.
-5. If an adjustment needs a new assumption, post it as a question
-   (step 4). The label stays: the chapter is built on the assumption, as
-   on every other.
-6. Nudge the arc's legate, "#$ARGUMENTS is checked against #<merged
+6. If an adjustment needs a new assumption, post it as a question
+   (step 4). `ready-for-development` stays: a check never removes it, and
+   the chapter is built on the assumption, as on every other.
+7. Nudge the arc's legate, "#$ARGUMENTS is checked against #<changed
    chapter>". It starts building only after that.
 
 ## 10. Stay alive: decide plan changes
