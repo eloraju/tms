@@ -47,40 +47,6 @@ bun .claude/harness/scripts/chain.ts adrs
 The adopt line files your session under the chapter's context. Do what
 "Adopting your session" in the conventions says with what it prints.
 
-### Bring the checkout up to date
-
-You plan on the code the chapter will be built on: its base, as step 3
-says where it comes from. Bring the folder you run in to it before
-anything reads the code:
-
-```sh
-git fetch origin <base>
-git rev-list --count HEAD..origin/<base>   # commits of the base that HEAD lacks
-git status --porcelain                     # changes in the folder
-```
-
-- **Not behind** (the count is 0): go on.
-- **Behind, and no changes:** move the folder to the base:
-
-  ```sh
-  git checkout --detach origin/<base>
-  ```
-
-  Detached, because the base branch may be checked out in the worktree of
-  the chapter below, and git refuses a second checkout of a branch.
-- **Behind, with changes:** leave the folder where it is and plan from
-  there. Say so in a comment on the chapter, with issue comment post:
-  the commit you plan from and how many commits it is behind
-  `origin/<base>`.
-
-The folder is the chapter's worktree when the legate started you, or the
-developer's checkout otherwise. Move it only while no coordinator is
-registered for the chapter
-(`registry.ts peer --scope chapter-$ARGUMENTS --role coord`): once building
-has begun, the worktree is the implementing sessions', and you change
-nothing in it. Fetch, and plan from where it is; when it is behind, say so
-on the chapter as for a folder with changes.
-
 The brief chain shows the arc as its heading line only. The arc's decisions
 are part of what you plan from, so read its body too, if the chapter has
 one: `bun .claude/harness/scripts/chain.ts <arc> --brief`.
@@ -106,6 +72,41 @@ end, it cannot be planned, and no assumption of yours can stand in for
 them. Say what is missing in a comment on the chapter, nudge the discover
 session (step 4 shows how to find it), and tell the developer in your own
 session. This is the one case in which you wait.
+
+### Bring the checkout up to date
+
+You plan on the code the chapter will be built on: its base, found from
+the chapters above as step 3 says. Bring the folder you run in to it
+before anything reads the code:
+
+```sh
+git fetch origin <base>
+git rev-parse HEAD origin/<base>           # the folder's commit, and the base's
+git rev-list --count HEAD..origin/<base>   # commits of the base that HEAD lacks
+git status --porcelain                     # changes in the folder
+```
+
+- **At the base** (the two commits are the same): go on.
+- **Not at the base, and no changes:** move the folder to the base:
+
+  ```sh
+  git checkout --detach origin/<base>
+  ```
+
+  Detached, because the base branch may be checked out in the worktree of
+  the chapter below, and git refuses a second checkout of a branch.
+- **Not at the base, with changes:** leave the folder where it is and plan
+  from there. Say so in a comment on the chapter, with issue comment post:
+  the commit you plan from and how many commits it is behind
+  `origin/<base>`.
+
+The folder is the chapter's worktree when the legate started you, or the
+developer's checkout otherwise. Move it only while no coordinator is
+registered for the chapter
+(`registry.ts peer --scope chapter-$ARGUMENTS --role coord`): once building
+has begun, the worktree is the implementing sessions', and you change
+nothing in it. Fetch, and plan from where it is; when it is not at the
+base, say so on the chapter as for a folder with changes.
 
 ## 2. Explore the code
 
@@ -147,7 +148,11 @@ The base is where the chapter's stack sits, and the code you plan on:
 - **The chapter this one is blocked by is open:** its top branch, the
   `Top branch:` line of the newest ready report on it (a comment that
   starts with "### Ready to merge").
-- **It is closed, or there is none:** the default branch.
+- **It is closed, or no chapter blocks this one:** the default branch.
+
+An open chapter you are blocked by that has no ready report yet is not
+built: you were started too early. Say so as step 1 says for a chapter
+with no plan summary, and wait for its ready report.
 
 The first scene's `Base branch:` line names it (step 5).
 
