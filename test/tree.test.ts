@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, leavesScope, renamedPath, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/tree";
+import { ancestorsOf, buildTree, compareNames, filterInScope, filterTree, firstSession, groupId, groupIds, leavesScope, renamedPath, resolveScope, scopeNode, sessionAt, visibleRows, type GroupedSession, type GroupNode, type Row } from "../src/ui/tree";
 import { session } from "./fixtures";
 
 const DEV = ["atreides", "atreides-development-environment"];

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adoptSession, createContextFor, type Deps, Refused, releaseSession, usingStore } from "../src/context-session";
+import { adoptSession, createContextFor, type Deps, Refused, releaseSession, usingStore } from "../src/domain/context-ops";
 import { contextTree, renderTree } from "../src/contexts";
 import type { SessionRow } from "../src/session-id";
 import { openStore } from "../src/store";

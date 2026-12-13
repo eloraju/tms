@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/tree";
-import { afterContextEdit, afterContextMove, afterMove, initialTree, renameContextInTree, renameInTree } from "../src/tree-state";
+import { buildTree, groupId, scopeNode, sessionId, type GroupedSession } from "../src/ui/tree";
+import { afterContextEdit, afterContextMove, afterMove, initialTree, renameContextInTree, renameInTree } from "../src/ui/tree-state";
 import { session } from "./fixtures";
 
 const grouped = (name: string, group: string[], lastAttached: number): GroupedSession => ({

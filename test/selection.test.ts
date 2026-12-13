@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { selectedOf, toggleSelection, type Selection } from "../src/selection";
+import { selectedOf, toggleSelection, type Selection } from "../src/ui/tree-state";
 
 const toggled = (ids: string[], from: Selection = []) => ids.reduce(toggleSelection, from);
 

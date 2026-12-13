@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { statusToWrite } from "../src/commands/agent/summary";
+import { statusToWrite } from "../src/commands/agent";
 import { parseConfig } from "../src/config";
 import type { PaneAgent } from "../src/tmux";
 import { session } from "./fixtures";

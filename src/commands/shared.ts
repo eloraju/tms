@@ -1,21 +1,17 @@
 import * as tmux from "../tmux";
 
-/**
- * Parses `--name value`, `--name=value` (value flags) and `--name` (boolean flags) anywhere in the
- * arguments; everything else is positional. An empty value counts as not given.
- *
- * Every caller chooses what happens to an unknown `--flag`:
- * - `"ignore"` drops it, so hooks written for a newer tms still work with an older one (as long as
- *   the state comes before any unknown flag's value).
- * - `"keep"` leaves it a positional argument, so a typed value such as `--wip` reaches the
- *   command. A value that is itself a declared flag is still read as that flag.
- */
-export function parseArgs<V extends string, B extends string>(
+type Parsed<V extends string, B extends string> = {
+  values: Partial<Record<V, string>>;
+  flags: Record<B, boolean>;
+  positional: string[];
+};
+
+function parseFlags<V extends string, B extends string>(
   args: string[],
   valueFlags: readonly V[],
   booleanFlags: readonly B[],
-  { unknown }: { unknown: "ignore" | "keep" },
-): { values: Partial<Record<V, string>>; flags: Record<B, boolean>; positional: string[] } {
+  opts: { unknown: "ignore" | "keep"; strict?: boolean; allowInlineDash?: boolean },
+): Parsed<V, B> | null {
   const values: Partial<Record<V, string>> = {};
   const flags = Object.fromEntries(booleanFlags.map((f) => [f, false])) as Record<B, boolean>;
   const positional: string[] = [];
@@ -24,28 +20,54 @@ export function parseArgs<V extends string, B extends string>(
     const match = /^--([a-z-]+)(?:=(.*))?$/.exec(arg);
     const name = match?.[1];
     if (name && (valueFlags as readonly string[]).includes(name)) {
-      const value = match[2] ?? args[++i];
+      if (opts.strict && name in values) return null;
+      const inline = match[2];
+      const value = inline !== undefined ? inline : args[++i];
+      if (opts.strict && (!value || (value.startsWith("--") && !(inline !== undefined && opts.allowInlineDash)))) return null;
       if (value) values[name as V] = value;
     } else if (name && match[2] === undefined && (booleanFlags as readonly string[]).includes(name)) {
       flags[name as B] = true;
-    } else if (!name || unknown === "keep") {
+    } else if (!name || opts.unknown === "keep") {
       positional.push(arg);
     }
   }
   return { values, flags, positional };
 }
 
-/** Prints `tms: <message>` to stderr and exits 1. */
+export const parseArgs = <V extends string, B extends string>(
+  args: string[],
+  valueFlags: readonly V[],
+  booleanFlags: readonly B[],
+  { unknown }: { unknown: "ignore" | "keep" },
+): Parsed<V, B> => parseFlags(args, valueFlags, booleanFlags, { unknown })!;
+
+export const parseStrict = <V extends string, B extends string>(
+  args: string[],
+  valueFlags: readonly V[],
+  booleanFlags: readonly B[],
+  opts?: { allowInlineDash?: boolean },
+): Parsed<V, B> | null => parseFlags(args, valueFlags, booleanFlags, { unknown: "keep", strict: true, ...opts });
+
 export function fail(message: string): never {
   console.error(`tms: ${message}`);
   process.exit(1);
 }
 
-/** The session named by `--session`, else the caller's session; a missing one is an error. */
-export async function targetSession(
-  sessionFlag: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<tmux.SessionRef> {
+export function mustParse<T extends object>(parsed: T | { problem: string }): T {
+  if ("problem" in parsed) fail(parsed.problem);
+  return parsed;
+}
+
+/** Prints JSON or rendered text via `console.log` (synchronous so piped output isn't cut off on exit). */
+export function printOutput(json: boolean, data: unknown, render: () => string): void {
+  if (json) console.log(JSON.stringify(data, null, 2));
+  else {
+    const text = render();
+    if (text) console.log(text.endsWith("\n") ? text.slice(0, -1) : text);
+  }
+}
+
+export async function targetSession(sessionFlag: string | undefined, env = process.env): Promise<tmux.SessionRef> {
   if (sessionFlag !== undefined) return (await tmux.sessionByName(sessionFlag)) ?? fail(`no session "${sessionFlag}"`);
   return (await tmux.currentSession(env)) ?? fail("not in tmux (pass --session <name>)");
 }

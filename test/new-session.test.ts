@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createFailure, nameProblem, startDirectory } from "../src/new-session";
+import { createFailure, nameProblem, startDirectory } from "../src/ui/actions";
 
 describe("nameProblem", () => {
   const existing = ["arrakis", "giedi"];

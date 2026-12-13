@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextsInside, placeLabel } from "../src/new-context";
-import { buildTree, type GroupedSession } from "../src/tree";
+import { buildTree, contextsInside, placeLabel, type GroupedSession } from "../src/ui/tree";
 import { session } from "./fixtures";
 
 const member = (name: string, group: string[]): GroupedSession => ({ ...session(name, 1), group });

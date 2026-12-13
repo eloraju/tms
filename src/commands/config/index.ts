@@ -5,7 +5,6 @@ export const usage = `  tms config path             print where the config file 
   tms config check            validate the config file; exits 1 if it can't be used
   tms config show             print the config in effect, defaults filled in`;
 
-/** Takes `-C <path>`, `--configuration-path <path>` or `--configuration-path=<path>` off the front of argv. */
 export function takeConfigFlag(argv: string[]): { path?: string; rest: string[] } {
   const [first, second] = argv;
   if (first === "-C" || first === "--configuration-path") {
@@ -20,25 +19,16 @@ export function takeConfigFlag(argv: string[]): { path?: string; rest: string[] 
   return { rest: argv };
 }
 
-/** `tms config <command>`. Returns false for an unknown command. */
 export async function config(args: string[]): Promise<boolean> {
   const loaded = getConfig();
-  switch (args[0]) {
-    case "path":
-      console.log(loaded.path);
-      return true;
-    case "check":
-      if (loaded.warning) {
-        console.error(loaded.warning);
-        process.exit(1);
-      }
-      console.log(existsSync(loaded.path) ? `${loaded.path}: ok` : `no config at ${loaded.path}; using defaults`);
-      return true;
-    case "show":
-      if (loaded.warning) console.error(`warning: ${loaded.warning}`);
-      console.log(JSON.stringify(loaded.config, null, 2));
-      return true;
-    default:
-      return false;
+  if (args[0] === "path") return console.log(loaded.path), true;
+  if (args[0] === "check") {
+    if (loaded.warning) { console.error(loaded.warning); process.exit(1); }
+    return console.log(existsSync(loaded.path) ? `${loaded.path}: ok` : `no config at ${loaded.path}; using defaults`), true;
   }
+  if (args[0] === "show") {
+    if (loaded.warning) console.error(`warning: ${loaded.warning}`);
+    return console.log(JSON.stringify(loaded.config, null, 2)), true;
+  }
+  return false;
 }

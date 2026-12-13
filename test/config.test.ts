@@ -12,7 +12,7 @@ import {
   stateDir,
   viewForAction,
 } from "../src/config";
-import { helpSections, keyLabel } from "../src/help";
+import { helpSections, keyLabel } from "../src/ui/help";
 import { generateValidator, OUTPUT_PATH } from "../scripts/generate-validator";
 
 const parse = (config: unknown) => parseConfig(JSON.stringify(config), "/cfg.json");

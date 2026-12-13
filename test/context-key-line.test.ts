@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { keyLine } from "../src/context-key-line";
+import { keyLine } from "../src/ui/tree";
 import { parseContextKey } from "../src/contexts";
 
 const parent = ["Atreides"];

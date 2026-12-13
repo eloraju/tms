@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseConfig } from "../src/config";
-import { createKeymap, editLine, keyName } from "../src/keys";
+import { createKeymap, editLine, keyName } from "../src/ui/keys";
 
 describe("createKeymap", () => {
   const resolve = createKeymap({ top: ["gg"], bottom: ["G"], down: ["j"], tree: ["ctrl+t"] });

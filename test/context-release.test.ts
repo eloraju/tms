@@ -154,7 +154,7 @@ describe.skipIf(!hasTmux)("tmsIdOf", () => {
 
   /** tmsIdOf for a session found by name, after `between` ran: in a process of its own, on the test's server. */
   async function idAfter(name: string, between: string[][]): Promise<unknown> {
-    const tmuxModule = join(ENTRY, "..", "tmux.ts");
+    const tmuxModule = join(ENTRY, "..", "tmux", "index.ts");
     const code = `
       const { sessionByName, tmsIdOf } = await import(${JSON.stringify(tmuxModule)});
       const ref = await sessionByName(${JSON.stringify(name)});

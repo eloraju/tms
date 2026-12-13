@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fitHeading, fitScopeTitle, type FittedHeading } from "../src/heading";
+import { fitHeading, fitScopeTitle, type FittedHeading } from "../src/ui/heading";
 
 /** The columns a fitted heading takes on its row, as the picker draws it. */
 function width(f: FittedHeading): number {
