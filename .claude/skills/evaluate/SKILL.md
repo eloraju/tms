@@ -40,7 +40,11 @@ reason. Never pass what you could not check.
 For **each scenario** under the scene's Acceptance criteria:
 
 1. Find the test or tests that exercise it. A scenario with no test is
-   **not met**, even if the code looks right.
+   **not met**, even if the code looks right, except a scenario about a
+   session following a skill (decision 32 of #170). That one has no
+   test: judge it by reading the skill at the step the scene names. It is
+   **met** when the text says every clause of the Then, and **not met**,
+   naming the clause, when it does not. Steps 2 to 4 do not apply to it.
 2. Check that the test really tests the scenario: the Given is set up, the
    When is the action, the Then is asserted. A test that asserts nothing,
    or asserts something weaker than the Then, does not count.
@@ -80,8 +84,12 @@ Behaviour:
 1. Which scene claims it under "Chapter scenarios this scene completes"?
    None means **not met**: nobody owns it.
 2. Is there an end-to-end test that goes through the app's interface, as
-   the scenario does? A unit test of the parts does not count.
-3. Run it.
+   the scenario does? A unit test of the parts does not count. A scenario
+   about a session following a skill has no test (decision 32 of #170):
+   read the skill at the step the claiming scene names. It is **met** when
+   the text says every clause of the Then, and **not met**, naming the
+   clause, when it does not.
+3. Run it, unless it is judged by reading the skill.
 
 Then judge the whole against the chapter's Goal and Boundaries, and the
 arc's intention above it: taken together, does the stack do what was
