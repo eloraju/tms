@@ -462,6 +462,12 @@ through "The base", which nudges the top scene's session to restack, as
 before any evaluation. A ruling sent back (step 8) and a new entry in a
 fixes scene (step 6) end the report as well, as those steps say.
 
+So does a change request against a scene of the chapter that was accepted
+after the report. At each look, list the requests against each scene of
+the chapter (`bun .claude/harness/scripts/chain.ts requests <scene>`); one
+closed as accepted since the report ends it: go to "The report stops
+holding".
+
 ### The report stops holding
 
 A posted ready report stops holding when the stack it reported on changes
@@ -488,9 +494,12 @@ yet, a further cause only adds work, and you go on with item 3.
    done as the opening of step 7 says (no scene, entry or sent-back ruling
    still open), go through step 7 again from "The base". For a restack or
    a move, that work is "The base" itself. For a thread, a ruling sent
-   back, an entry, a fix or a change request, it is done when its own
-   step says so. "The base" leads to a new chapter
-   evaluation: post no ready report, and do not tell the developer the
+   back, an entry or a fix, it is done when its own step says so. For an
+   accepted change request, it is done when the scene's implementing
+   session has built the changed body: its PR description holds a passing
+   verdict and names the request under "Change requests" as accepted, and
+   stack status says `"pushed": true` for its branch. "The base" leads to
+   a new chapter evaluation: post no ready report, and do not tell the developer the
    stack is ready, until that evaluation has passed ("A passed
    evaluation"). Then "The ready report" posts a new report and tells the
    developer the stack is ready again. Once it is posted, stop the timer,
