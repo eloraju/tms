@@ -60,10 +60,11 @@ See which chapters this one is blocked by:
 gh issue view $ARGUMENTS --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number) \(.state) \(.title)"'
 ```
 
-A chapter you are blocked by must be built or closed. Built means it has
-a ready report: a comment that starts with
+A chapter you are blocked by must be built or closed as completed. Built
+means it has a ready report: a comment that starts with
 `### Ready to merge: chapter #<n>`. A blocker that is neither built nor
-closed means you were started too early. Say so to the arc's legate
+closed means you were started too early. One closed as not planned
+cannot be built on: say so to the same session. Say so to the arc's legate
 (`registry.ts peer --scope arc-<arc> --role legate`), or to the developer
 when none is registered, and wait for its ready report.
 
@@ -398,6 +399,11 @@ against it", your chapter's coordinator has not started yet:
    the chapter is built on the assumption, as on every other.
 7. Nudge the arc's legate, "#$ARGUMENTS is checked against #<changed
    chapter>". It starts building only after that.
+
+The nudge may come while you are still planning. Check all the same,
+from item 1, and post the comment of item 5 then: the legate waits for
+it. The Adjustments line goes into your summary when you post it, and
+you set the label in step 7 as usual.
 
 ## 10. Stay alive: decide plan changes
 

@@ -83,7 +83,7 @@ From these, each chapter is in exactly one stage:
 |---|---|
 | waiting to be planned | open, no `ready-for-development`, no live `plan` session registered |
 | being planned | open, no `ready-for-development`, a live `plan` session registered |
-| ready | carries `ready-for-development`, no live `coord` session registered |
+| ready | carries `ready-for-development`, no live `coord` session registered, no ready report posted |
 | being built | carries `ready-for-development`, a live `coord` session registered, no ready report posted |
 | built | carries `ready-for-development`, a ready report posted, open |
 | done | closed |
@@ -100,8 +100,8 @@ planned.
 ## 3. Start a plan session
 
 A chapter waiting to be planned may be planned when the chapter it is
-blocked by is built (it has a ready report) or closed, or when it is
-blocked by nothing. A planner plans on the code of the chapter before it,
+blocked by is built (it has a ready report) or closed as completed, or
+when it is blocked by nothing. A planner plans on the code of the chapter before it,
 so that chapter must be built; it need not be merged.
 
 The chapters form one line, so at most one chapter may be planned at a
@@ -111,7 +111,11 @@ time. Start its planner in the chapter's own worktree:
    `Top branch:` line of that chapter's newest ready report, when that
    chapter is open; the default branch when it is closed or when nothing
    blocks the chapter. This is the base the planner reads (plan step 3).
-2. Create the chapter's worktree, next to the repository, at the base:
+2. Create the chapter's worktree, next to the repository, at the base.
+   A chapter whose planner is started again, after one stopped, already
+   has one: the folder of its `plan` entry in the registry, also listed
+   by `git worktree list`. Start the planner there and create none; the
+   planner brings it to the base itself (plan step 1).
 
    ```sh
    git fetch origin <base>
