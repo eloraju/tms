@@ -1,7 +1,7 @@
 <!-- Plan summary. One comment on the chapter, posted when the scenes
      exist, and edited when the plan changes. It is what the plan session
-     of a later chapter reads first, and what the developer reads before
-     marking the chapter ready, so it must stand on its own.
+     of a later chapter reads first, and what the developer reads beside
+     the chapter's ready report, so it must stand on its own.
      No code. Name a file only where another chapter will lean on it. -->
 
 ### Plan summary: #[chapter]
@@ -25,7 +25,7 @@
 #### Questions
 
 <!-- Three lists of question numbers with their titles:
-     - still assumed: these wait for the developer;
+     - still assumed: the chapter is built on these as they are;
      - resolved from the record: the developer has not answered these, and
        reads them here;
      - resolved by the developer. -->
