@@ -63,10 +63,11 @@ gh issue view $ARGUMENTS --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number
 A chapter you are blocked by must be built or closed as completed. Built
 means it has a ready report: a comment that starts with
 `### Ready to merge: chapter #<n>`. A blocker that is neither built nor
-closed means you were started too early. One closed as not planned
-cannot be built on: say so to the same session. Say so to the arc's legate
+closed means you were started too early: say so to the arc's legate
 (`registry.ts peer --scope arc-<arc> --role legate`), or to the developer
-when none is registered, and wait for its ready report.
+when none is registered, and wait for its ready report. A blocker closed
+as not planned cannot be built on: your chapter cannot be planned as it
+stands. Say so to the same session, and wait for its answer.
 
 Read the plan summary of each: it is a comment on that chapter that starts
 with "Plan summary". Follow a summary into a scene or a question only where
