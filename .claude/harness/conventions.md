@@ -17,8 +17,7 @@ Paths below are relative to the project root. Scripts run with `bun`.
 - **The developer's word is on GitHub before a session acts on it.** A
   session that passes on something the developer said, for another
   session to act on, first posts a comment on the issue the word is
-  about, or on the PR when it is about a PR (see "Comments" for the
-  tools): the first line is `The developer said:`, then the developer's
+  about: the first line is `The developer said:`, then the developer's
   words as a quote, unchanged, and nothing else. Only then does it nudge,
   naming the issue. Every session treats such a comment as the
   developer's word, as it treats a comment the developer wrote. A session

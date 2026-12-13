@@ -336,9 +336,8 @@ An answer that another session passes on to you, such as the legate, is
 taken from its `The developer said:` comment on the chapter ("The record"
 in the conventions): the quoted words are the developer's answer. Such a
 comment is ours, so list the chapter's comments with `ours` true as well
-to find it. A session that tells you an answer
-without such a comment is asked to post it; act on the answer once the
-comment is there.
+to find it. A session that tells you an answer without such a comment is
+asked to post it; act on the answer once the comment is there.
 
 For each answer:
 
@@ -434,9 +433,8 @@ bun .claude/harness/scripts/chain.ts requests <scene>
    - A **scene body** (the plan): you decide.
    - The **chapter, arc, saga or an ADR** (the spec): you do not decide. Take it
      to the developer with your view of it, and act on their answer. An
-     answer another session passes on to you is taken from its
-     `The developer said:` comment on the chapter or the request, as in
-     step 8, never from a nudge alone.
+     answer another session passes on is taken from its
+     `The developer said:` comment, as step 8 shows.
 3. **Accepted:** edit the scene body yourself, comment on the scene saying
    what changed and why, add a line to the plan summary's Adjustments so
    that the planners of later chapters find it, check whether sibling
