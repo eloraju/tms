@@ -131,7 +131,10 @@ answered, and nothing about the finding itself.
    reply (`lastWord`). Any thread that carries a `Ruling:`, a
    `For the developer:` or a `Still disagree:` reply, anywhere in it, is
    left alone whatever its last word is: it is with the plan session or
-   the developer now.
+   the developer now. So is a developer's thread, one whose first reply
+   is not a session's (`ours: false` in the thread list, see "Comments"
+   in the conventions), whatever its last reply: you neither judge nor
+   resolve it.
 
 | Last reply starts with | What you do |
 |---|---|

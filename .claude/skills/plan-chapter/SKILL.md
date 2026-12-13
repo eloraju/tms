@@ -490,8 +490,9 @@ A problem in an earlier scene that shows only later is fixed at the top of
 the stack, in one scene: "Fixes from the chapter review". Two nudges lead
 here:
 
-- one names a thread: an implementing session has answered a review finding,
-  or a ruling sent back, as a fix forward;
+- one names a thread: an implementing session has answered a review
+  finding, a ruling sent back, or a developer's thread (see "Comments" in
+  the conventions), as a fix forward;
 - one names the chapter: a chapter evaluation failed, and its verdict is a
   comment on the chapter.
 

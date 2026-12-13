@@ -301,9 +301,19 @@ the worktree: threads on PR <n>". Then:
    and so does one with a `Sent back:` reply that no outcome of yours
    follows. The developer has read the ruling on it and sent it back, in
    the words of that reply: answer it once more with one of the five
-   outcomes. If your PR is no longer the top of the stack, what would be
-   a fix is a fix forward, and you commit nothing to your branch: no
-   branch below the top is rewritten.
+   outcomes.
+
+   A developer's thread, one whose first reply is not a session's
+   (`ours: false`, see "Comments" in the conventions), counts as not yet
+   replied on until an outcome of yours follows the developer's last
+   reply on it. The developer opened it on your PR: answer it once with
+   one of the five outcomes, and again each time the developer replies
+   after your outcome.
+
+   For a `Sent back:` and a developer's thread alike: if your PR is no
+   longer the top of the stack, what would be a fix is a fix forward, and
+   you commit nothing to your branch: no branch below the top is
+   rewritten. On the top PR a fix is a `Fix:`.
 
    | Outcome | When | The reply |
    |---|---|---|
@@ -344,6 +354,9 @@ the worktree: threads on PR <n>". Then:
      makes the thread yours once more: give it one more outcome. So does a
      `Sent back:`; after your answer to it, no reviewer judges the thread
      again.
+   - A developer's thread is never the reviewer's: no reviewer judges it
+     after your reply, and you never resolve it. It stays unresolved
+     until the developer resolves it.
 4. If the fix changes what the program does, call the evaluator again as
    in step 4, once the fix is committed and no change request against the
    scene is open. A fix that changes only text calls for no new
@@ -363,6 +376,21 @@ the worktree: threads on PR <n>". Then:
 
    Only then nudge coord: "replies are in on PR <n>". Coord checks the
    four on GitHub before the reviewer is called again.
+
+### A comment from the developer
+
+Coord may nudge you about a plain comment the developer wrote on your PR,
+not in a review thread: "your turn: a comment on PR <n>". It is not a
+turn in the worktree: touch nothing there, and change no code.
+
+1. Read the comment with PR comment list
+   (`mcp__tms-harness__pr_comment_list`): the newest one that is not ours.
+2. Answer it with one comment on the PR, with PR comment post
+   (`mcp__tms-harness__pr_comment_post`). A plain comment cannot block a
+   merge, so when it asks for a change, say so in your answer and ask the
+   developer to open it as a review thread on the line it is about.
+
+Nudge coord nothing for it: the answer on the PR is the whole of it.
 
 ### A new entry in the fixes scene
 
