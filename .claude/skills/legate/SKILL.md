@@ -1,6 +1,6 @@
 ---
 name: legate
-description: Run one arc's chapters through planning and building in the order they build on each other. Starts each chapter's plan session when the plans it builds on exist, starts a chapter's coordinator when its plan is complete and what it builds on has merged, and tells planners when a chapter they build on has merged. Shows the arc's state when asked. Writes no code, plans nothing and judges nothing.
+description: Run one arc's chapters through planning and building in one line, in the order they build on each other. Starts a chapter's plan session, in the chapter's own worktree, once the chapter before it is built, starts its coordinator once its plan is complete, and tells a planner when the chapter before it has changed before its building starts. Shows the arc's state when asked. Writes no code, plans nothing and judges nothing.
 argument-hint: "<arc issue number>"
 disable-model-invocation: true
 ---
@@ -11,6 +11,11 @@ You are the `legate` session for arc #$ARGUMENTS. The developer attended
 the arc's discovery and checks each chapter's work on its PRs. Everything
 between those two is yours to keep moving: the right session started at
 the right moment, and told what it needs to look at.
+
+The arc's chapters form one line. A chapter's planner starts once the
+chapter before it is built, its ready report posted, and plans on that
+chapter's code; its coordinator starts once its plan is complete. Nothing
+waits for a merge, and no two chapters are planned or built side by side.
 
 Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
@@ -35,8 +40,9 @@ that judges cannot also keep order.
 
 ## 1. Start
 
-Run from the main checkout, not from a chapter's worktree: the plan
-sessions you start work there.
+Run from the main checkout, not from a chapter's worktree: you create
+the chapters' worktrees next to the repository, and the sessions you start
+work in them.
 
 ```sh
 bun .claude/harness/scripts/registry.ts register --scope arc-$ARGUMENTS --role legate \
@@ -78,31 +84,54 @@ From these, each chapter is in exactly one stage:
 | waiting to be planned | open, no `ready-for-development`, no live `plan` session registered |
 | being planned | open, no `ready-for-development`, a live `plan` session registered |
 | ready | carries `ready-for-development`, no live `coord` session registered |
-| being built | carries `ready-for-development`, a live `coord` session registered |
+| being built | carries `ready-for-development`, a live `coord` session registered, no ready report posted |
+| built | carries `ready-for-development`, a ready report posted, open |
 | done | closed |
 
-A chapter closed as not planned is done and counts as merged for nobody:
+A ready report is a comment on the chapter that starts with
+`### Ready to merge: chapter #<n>`. It is the fact that the chapter is
+built; the coordinator's nudge, "chapter #<n> is built", is only the
+reason to look.
+
+A chapter closed as not planned is done and counts as built or merged for nobody:
 tell the developer that the chapters blocked by it cannot be built as
 planned.
 
 ## 3. Start a plan session
 
-A chapter waiting to be planned may be planned when every chapter it is
-blocked by has a plan: it carries `ready-for-development`, or it is
-closed. A planner needs the earlier plans to exist so that it can read
-them. It does not need them built.
+A chapter waiting to be planned may be planned when the chapter it is
+blocked by is built (it has a ready report) or closed, or when it is
+blocked by nothing. A planner plans on the code of the chapter before it,
+so that chapter must be built; it need not be merged.
 
-Start every chapter that may be planned, several at once when the arc
-allows it. Start each with one command, from the main checkout:
+The chapters form one line, so at most one chapter may be planned at a
+time. Start its planner in the chapter's own worktree:
 
-```sh
-bun .claude/harness/scripts/start.ts plan-chapter <chapter> --model fable
-```
+1. Read the base: the top branch of the chapter it is blocked by, the
+   `Top branch:` line of that chapter's newest ready report, when that
+   chapter is open; the default branch when it is closed or when nothing
+   blocks the chapter. This is the base the planner reads (plan step 3).
+2. Create the chapter's worktree, next to the repository, at the base:
+
+   ```sh
+   git fetch origin <base>
+   git worktree add <a folder next to the repository> --detach origin/<base>
+   (cd <that folder> && bun install)
+   ```
+
+   Detached, because the base branch is checked out in the worktree of the
+   chapter below; git allows a detached worktree at that commit and refuses
+   a second checkout of the branch.
+3. Start the planner there, with one command:
+
+   ```sh
+   bun .claude/harness/scripts/start.ts plan-chapter <chapter> --model fable --cwd <that folder>
+   ```
 
 It chooses a new id and the name `plan-<chapter>-<words>`, writes the
-session's registry entry under the chapter, and starts
-`/plan-chapter <chapter>` in a tmux session of that name, in the main
-checkout. It prints the entry.
+session's registry entry under the chapter with that folder, and starts
+`/plan-chapter <chapter>` in a tmux session of that name, in the folder.
+It prints the entry.
 
 - The prompt is `/plan-chapter <chapter>` and nothing after the number.
   Notes for a run go in a comment on the chapter, posted before you
@@ -124,11 +153,7 @@ When a planner's nudge comes, look at GitHub: the chapter carries
 `ready-for-development` and has a comment that starts with "Plan summary".
 If it does not, the nudge came early; wait for the label.
 
-Then:
-
-1. Start the plan sessions of the chapters that may now be planned
-   (step 3).
-2. See whether the chapter may be built (step 5).
+Then start the chapter's coordinator (step 5).
 
 Tell the developer nothing: a complete plan waits for nobody. The
 developer meets its assumptions in the chapter's ready report and on its
@@ -136,63 +161,49 @@ PRs.
 
 ## 5. Start building a chapter
 
-A chapter may be built when all of these hold:
+A chapter's coordinator starts when both hold:
 
-- it carries `ready-for-development`;
-- every chapter it is blocked by is closed, with its stack merged;
-- for each of those that merged after this chapter's plan summary was
-  posted, the plan session has told you "#<chapter> is checked against
-  #<merged chapter>", and the chapter has a comment from after that merge
-  that says so (step 6).
+- the chapter carries `ready-for-development`;
+- for each change to the chapter it builds on since this chapter's
+  planner started (step 6), the plan session has told you "#<chapter> is
+  checked against #<changed chapter>", and the chapter has a comment from
+  after that change that says so.
 
-A ready chapter that is blocked by an open chapter waits. That is the
-normal case for most of an arc, and nobody needs telling.
+Start it in the worktree the chapter was planned in (step 3), the way
+step 3 starts a plan session:
 
-Chapters that do not block each other may be built at the same time, each
-in its own worktree.
+```sh
+bun .claude/harness/scripts/start.ts coord <chapter> --model opus --cwd <the chapter's worktree>
+```
 
-For a chapter that may be built:
-
-1. Read the base branch: the `Base branch:` line in the Approach of the
-   chapter's first scene (`bun .claude/harness/scripts/chain.ts <the
-   first scene>` shows it). If the line is missing, nudge the chapter's
-   plan session and wait.
-2. Create the chapter's worktree, next to the repository:
-
-   ```sh
-   git fetch origin <base>
-   git worktree add <a folder next to the repository> --detach origin/<base>
-   (cd <that folder> && bun install)
-   ```
-
-3. Start the chapter's coordinator there, the way step 3 starts a plan
-   session:
-
-   ```sh
-   bun .claude/harness/scripts/start.ts coord <chapter> --model opus --cwd <that folder>
-   ```
-
-   Its prompt is `/coord <chapter>` with nothing after the number.
+Its prompt is `/coord <chapter>` with nothing after the number.
 
 From then on the chapter is its coordinator's. It reports the stack ready
-to merge to the developer itself, and nudges you when the chapter has
-landed: "chapter #<chapter> has landed".
+to merge to the developer itself, nudges you when the chapter is built,
+"chapter #<chapter> is built", and when it has landed: "chapter
+#<chapter> has landed". When the report is its first, see
+whether the next chapter may be planned (step 3). A later ready report,
+and the landing, are changes for the chapter above (step 6).
 
-## 6. A chapter has merged
+## 6. A chapter it builds on has changed
 
-When a coordinator's nudge comes, or a look shows a chapter closed that
-was being built, check that it is closed as completed. Then, for every
-open chapter that is blocked by it:
+A built chapter changes when it posts a new ready report after the one the
+plan above it was made on (a fix landed), or when it merges. When a
+coordinator's nudge comes, or a look shows a new ready report or a chapter
+closed, check it on GitHub, and that a closed chapter is closed as
+completed. Then, for the open chapter blocked by it:
 
-- **It has a plan summary:** its plan was written before this code
-  existed. Nudge its plan session: "#<merged chapter> has merged; check
-  #<chapter> against it". The planner posts a comment on its chapter
-  either way, what it adjusted or that nothing changes, and nudges you:
-  "#<chapter> is checked against #<merged chapter>".
-- **It is being planned, or waiting to be planned:** nudge nobody. A plan
-  written from here on is written against the merged code.
-
-Then see which chapters may now be built (step 5).
+- **Its planner has started and no coordinator has:** its plan is made on
+  the code before the change. Nudge its plan session:
+  "#<changed chapter> has changed; check #<chapter> against it". The
+  planner reads the built code again, with the scout, posts a comment on
+  its chapter, what it adjusted or that nothing changes, and nudges you:
+  "#<chapter> is checked against #<changed chapter>". Then see whether it
+  may be built (step 5).
+- **Its coordinator has started:** nudge nobody. The change reaches its
+  stack as a base that has moved, and its coordinator handles that.
+- **It is waiting to be planned:** nudge nobody. Its planner reads the
+  base as it is when it starts.
 
 ## 7. The arc is done
 
@@ -220,9 +231,9 @@ Say only what GitHub and the session list show.
 
 ## Waiting
 
-Most of your time is waiting: for a plan, for the developer, for a merge.
-You wait without the developer, and without reading another session's
-screen.
+Most of your time is waiting: for a plan, for a ready report, for the
+developer. You wait without the developer, and without reading another
+session's screen.
 
 - **A nudge is what you act on,** and only after you have looked at
   GitHub, as the steps above say.
@@ -235,7 +246,8 @@ screen.
 ### A stopped session
 
 A session owes you something when you wait for it: a plan session its
-complete plan, or its check after a merge. A coordinator owes you
+complete plan, until its chapter carries `ready-for-development`, or its
+check after a change to the chapter it builds on. A coordinator owes you
 nothing; its own skill says when it tells the developer.
 
 A session that owes something is **stopped** when two looks at least
