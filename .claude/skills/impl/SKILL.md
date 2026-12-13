@@ -336,9 +336,13 @@ the worktree: threads on PR <n>". Then:
      makes the thread yours once more: give it one more outcome. So does a
      `Sent back:`; after your answer to it, no reviewer judges the thread
      again.
-4. If the fix changed behaviour, call the evaluator again as in step 4,
-   once the fix is committed and no change request against the scene is
-   open.
+4. If the fix changes what the program does, call the evaluator again as
+   in step 4, once the fix is committed and no change request against the
+   scene is open. A fix that changes only text calls for no new
+   evaluation: help text, the key overview, messages, comments, the
+   README, the glossary, schema descriptions and a skill's or template's
+   text are all text. The evaluator judges what the program does and
+   whether the changes match what the chapter is trying to achieve.
    After any fix, bring the Verdict, Deviations and Change requests lines
    of the PR description up to date.
 5. Replies are in when all four hold:
