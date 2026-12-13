@@ -41,20 +41,24 @@ something they would not know either.
 - Every user story in the arc is covered by at least one chapter.
 - Chapters have clear edges against each other. Where two would both touch
   the same behaviour, say which one owns it.
-- Order them by dependency. Prefer a split where the first chapter is
-  useful alone.
+- Put the chapters in one line, in the order they are built: each chapter
+  builds on the one before it and on no other. Each is blocked by the
+  chapter before it, and the first by nothing. Two chapters that could be
+  built side by side are still put one after the other, so that no
+  chapter builds on two unbuilt stacks. Prefer a split where the first
+  chapter is useful alone.
 - Stay inside the arc's Out of scope and its Decisions.
 - Two to six chapters is usual. One means the arc is a chapter. More than
   six, look for a coarser cut.
 
 ## What to return
 
-For each chapter, in dependency order:
+For each chapter, in the line's order, first to last:
 
 ```markdown
 ### <Title: what this part does, no numbering>
 
-**Blocked by:** <titles of chapters that must come first, or "nothing">
+**Blocked by:** <the title of the chapter just before it, or "nothing" for the first>
 **Covers stories:** <which of the arc's user stories>
 
 ## Goal
