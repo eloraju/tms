@@ -25,7 +25,7 @@ Paths below are relative to the project root. Scripts run with `bun`.
   yet: it asks the session that sent it to post the comment, and acts
   once the comment is there. A `Sent back:` reply on a review thread is
   the developer's word on GitHub in its own form: the coordinator writes
-  it as its skill's step 8 "A ruling is sent back" shows, with no
+  it as its skill's step 8 "The developer's word on a thread" shows, with no
   `The developer said:` comment, and the implementing session acts on
   it.
 - **State is looked up, not remembered.** Whether a peer is busy comes from
@@ -385,6 +385,10 @@ ends with the hidden line `<!-- tms-harness -->`.
   `thread_list` says it for each reply. GitHub numbers issues and PRs
   alike; each comment tool refuses a number of the other kind and names
   the tool for it.
+- A **developer's thread** is a review thread whose first reply is not a
+  session's: `thread_list` reports `ours: false` on that reply. The
+  developer opened it. No reviewer judges it, and no session resolves it:
+  it stays unresolved until the developer resolves it.
 - A session edits a comment of its own, on an issue or a PR, with comment
   edit (`mcp__tms-harness__comment_edit`), with the comment's id from a
   list tool and the whole new body. It keeps the mark, and refuses a
