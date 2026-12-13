@@ -76,8 +76,8 @@ Each heading line names every label of the issue, its kind first:
 `# #<n> [scene, ready-for-development; open] Title`. For a scene, the
 chain also prints the chapter's questions that the scene's Approach names
 ("Rests on Q2"), from the plan session's comments on the chapter, and
-names a question it cannot find. Read this file in a call of its own, not together with the
-chain: the two together are more than one result holds.
+names a question it cannot find. Read this file in a call of its own, not
+together with the chain: the two together are more than one result holds.
 
 ### ADRs
 
