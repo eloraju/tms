@@ -294,7 +294,11 @@ For each answer:
      body.
    - **A PR is open:** change nothing in the scene. The scene is built, and
      a built result is changed on its PR: say in the Resolution that the
-     change is asked for as a review thread on that PR, with its link.
+     developer asks for the change as a review thread on that PR, with its
+     link. You open no thread yourself.
+   - **A PR has merged:** change nothing in the scene. Say in the
+     Resolution that the scene merged before the answer, so the change is
+     new work, and tell the developer in your session.
 
    Say in the Resolution what changed. "Nothing changed" is said in words.
 3. A scene the developer rejects before it has a PR is closed, never
