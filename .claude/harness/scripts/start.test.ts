@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { main, type Place, type Ran, type Runners } from "./start.ts";
 
 const ok = (stdout = ""): Ran => ({ exitCode: 0, stdout, stderr: "" });
@@ -202,5 +205,69 @@ describe("a name already taken is refused", () => {
     const { runners, calls } = fakes();
     await start(runners, ["impl", "12", "--model", "opus"]);
     expect(calls.tmux[0]).toEqual(["has-session", "-t", "=impl-12-count-the-harvesters"]);
+  });
+});
+
+// ---- end to end: the script itself, a private tmux server, stand-ins for claude and gh ----
+
+const hasTmux = Bun.which("tmux") !== null;
+
+describe.skipIf(!hasTmux)("one command starts a session", () => {
+  test("a new tmux session exists with the environment passed on, and the registry holds it with a new id", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "start-e2e-")));
+    const bin = join(root, "bin");
+    const swarm = join(root, "swarm");
+    const sockets = join(root, "tmux");
+    const work = join(root, "sietch-tabr");
+    for (const dir of [bin, swarm, sockets, work]) await mkdir(dir);
+    // TMUX_TMPDIR without TMUX: tmux talks to a server of its own in `sockets`,
+    // never to the developer's.
+    const env: Record<string, string> = {
+      PATH: `${bin}:${process.env.PATH}`,
+      HOME: process.env.HOME ?? root,
+      TMUX_TMPDIR: sockets,
+      CLAUDE_SWARM_DIR: swarm,
+      CLAUDE_CONFIG_DIR: join(root, "config-of-the-caller"),
+    };
+    const tmux = (...args: string[]) =>
+      Bun.spawnSync(["tmux", ...args], { env, stdout: "pipe", stderr: "pipe" });
+
+    await writeFile(join(bin, "claude"), "#!/bin/sh\nexec sleep 30\n");
+    await writeFile(
+      join(bin, "gh"),
+      `#!/bin/sh\necho '${JSON.stringify({ title: "Count the harvesters on Arrakis", parent: { number: 7 } })}'\n`,
+    );
+    await chmod(join(bin, "claude"), 0o755);
+    await chmod(join(bin, "gh"), 0o755);
+
+    try {
+      const proc = Bun.spawn(["bun", join(import.meta.dir, "start.ts"), "impl", "12", "--model", "opus"], {
+        cwd: work,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      expect(stderr).toBe("");
+      expect(exitCode).toBe(0);
+      expect(stdout).not.toContain(env.CLAUDE_CONFIG_DIR);
+
+      const name = "impl-12-count-the-harvesters";
+      expect(tmux("has-session", "-t", `=${name}`).exitCode).toBe(0);
+      const passed = tmux("show-environment", "-t", name, "CLAUDE_CONFIG_DIR");
+      expect(passed.stdout.toString().trim()).toBe(`CLAUDE_CONFIG_DIR=${env.CLAUDE_CONFIG_DIR}`);
+
+      const entry = JSON.parse(await readFile(join(swarm, "chapter-7", "impl-12.json"), "utf8"));
+      expect(entry).toMatchObject({ role: "impl", issue: 12, scope: "chapter-7", name, worktree: work });
+      expect(entry.sessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(JSON.parse(stdout).sessionId).toBe(entry.sessionId);
+    } finally {
+      tmux("kill-server");
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
