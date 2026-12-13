@@ -296,14 +296,10 @@ For each answer:
      a built result is changed on its PR: say in the Resolution that the
      developer asks for the change as a review thread on that PR, with its
      link. You open no thread yourself.
-   - **A PR has merged:** change nothing in the scene. Say in the
-     Resolution that the scene merged before the answer, so the change is
-     new work, and tell the developer in your session.
 
    Say in the Resolution what changed. "Nothing changed" is said in words.
-3. A scene the developer rejects before it has a PR is closed, never
-   deleted, with the reason in a comment, so that a later session can find
-   out why it is not there. Post the reason on the scene with issue comment
+3. A scene the developer rejects is closed, never deleted, with the reason
+   in a comment, so that a later session can find out why it is not there. Post the reason on the scene with issue comment
    post, then:
 
    ```sh
