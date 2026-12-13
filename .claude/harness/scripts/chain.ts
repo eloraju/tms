@@ -4,8 +4,12 @@
 // and the plan in one read.
 //
 // Usage:
-//   chain.ts <issue> [--comments]   the chain; --comments adds the target
-//                                   issue's comments
+//   chain.ts <issue> [--comments] [--brief]
+//                                   the chain; --comments adds the target
+//                                   issue's comments; --brief prints the
+//                                   saga and the arc as their heading line
+//                                   only. For a scene, the chapter's
+//                                   questions its Approach rests on follow.
 //   chain.ts adrs                   one line per ADR issue (open = proposed,
 //                                   closed = accepted)
 //   chain.ts requests <issue>       change requests that block or blocked
@@ -37,7 +41,7 @@ export type Issue = {
 /** Where the main part writes: one call per line, as console.log does. */
 export type Output = { out: (line: string) => void; err: (line: string) => void };
 
-const USAGE = "usage: chain.ts <issue> [--comments] | adrs | requests <issue>";
+const USAGE = "usage: chain.ts <issue> [--comments] [--brief] | adrs | requests <issue>";
 
 async function view(gh: Gh, number: number, withComments = false): Promise<Issue> {
   const fields =
@@ -73,6 +77,21 @@ export async function chainOf(
   }
   return chain;
 }
+
+/**
+ * The heading line of an issue in the chain: its kind first, then its other
+ * labels in the order GitHub gives them, then its state.
+ * `# #12 [scene, draft-plan; open] Title`
+ */
+export function heading(issue: Issue): string {
+  const level = kind(issue);
+  const others = issue.labels.map((l) => l.name).filter((name) => name !== level);
+  const labels = level === "unlabelled" && others.length > 0 ? others : [level, ...others];
+  return `# #${issue.number} [${labels.join(", ")}; ${issue.state.toLowerCase()}] ${issue.title}`;
+}
+
+/** The levels above a chapter, which a brief chain prints as a heading only. */
+const ABOVE_CHAPTER = ["saga", "arc"];
 
 function refLine(ref: Ref): string {
   return `- #${ref.number} [${ref.state.toLowerCase()}] ${ref.title}`;
@@ -118,16 +137,17 @@ async function printRequests(gh: Gh, number: number, print: (line: string) => vo
 async function printChain(
   gh: Gh,
   target: number,
-  withComments: boolean,
+  options: { comments: boolean; brief: boolean },
   print: (line: string) => void,
 ): Promise<void> {
-  const chain = await chainOf(gh, target, { comments: withComments });
+  const chain = await chainOf(gh, target, { comments: options.comments });
+  const last = chain[chain.length - 1]!;
   for (const issue of chain) {
-    print(`# #${issue.number} [${kind(issue)}, ${issue.state.toLowerCase()}] ${issue.title}\n`);
+    print(heading(issue) + "\n");
+    if (options.brief && issue !== last && ABOVE_CHAPTER.includes(kind(issue))) continue;
     print((issue.body || "(empty body)").trim() + "\n");
   }
 
-  const last = chain[chain.length - 1]!;
   if (last.blockedBy.nodes.length > 0) {
     print(`## Blocked by\n\n${last.blockedBy.nodes.map(refLine).join("\n")}\n`);
   }
@@ -137,7 +157,7 @@ async function printChain(
   if (last.subIssues.nodes.length > 0) {
     print(`## Sub-issues\n\n${last.subIssues.nodes.map(refLine).join("\n")}\n`);
   }
-  if (withComments && last.comments && last.comments.length > 0) {
+  if (options.comments && last.comments && last.comments.length > 0) {
     print(`## Comments on #${last.number}\n`);
     for (const c of last.comments) {
       print(`> ${c.author.login}, ${c.createdAt}:\n${c.body.trim()}\n`);
@@ -146,7 +166,8 @@ async function printChain(
 }
 
 async function run(gh: Gh, args: string[], print: (line: string) => void): Promise<void> {
-  const [first] = args;
+  const flags = args.filter((a) => a.startsWith("--"));
+  const [first] = args.filter((a) => !a.startsWith("--"));
   if (!first) throw new Error(USAGE);
 
   if (first === "adrs") return printAdrs(gh, print);
@@ -159,7 +180,12 @@ async function run(gh: Gh, args: string[], print: (line: string) => void): Promi
 
   const target = Number(first);
   if (!Number.isInteger(target)) throw new Error(`"${first}" is not an issue number`);
-  return printChain(gh, target, args.includes("--comments"), print);
+  return printChain(
+    gh,
+    target,
+    { comments: flags.includes("--comments"), brief: flags.includes("--brief") },
+    print,
+  );
 }
 
 /** The script's main part: runs the command in `args` and returns the exit code. */
