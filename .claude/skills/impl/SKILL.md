@@ -165,9 +165,11 @@ out of a difficult implementation.
    findings. If they changed anything, commit and run the whole suite
    again, as item 1 shows.
 3. Call the `evaluator` agent. Every call, here and wherever this skill
-   calls it again, judges a commit that the whole suite passed on, as
-   item 1 shows. One run serves: if nothing is committed or changed since
-   your last passing run, call it now; otherwise commit and run first.
+   calls it again, judges a commit the whole suite ran on, as item 1
+   shows, with every failure in your scene fixed and every failure outside
+   it recorded as an issue. One run serves: if nothing is committed or
+   changed since your last such run, call it now; otherwise commit and
+   run first.
    Give it exactly this and nothing else:
    `scene $ARGUMENTS, base <the ref your branch sits on>`.
    Do not describe what you did, what was difficult, or what you think of
