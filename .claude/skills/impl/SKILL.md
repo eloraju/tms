@@ -162,9 +162,12 @@ out of a difficult implementation.
      local paths. Name the issue in your session report under
      Problems. Then go on.
 2. Run the `code-review` skill on this scene's diff and fix the real
-   findings. Then commit and run the whole suite again, as item 1 shows.
-3. Call the `evaluator` agent. Before every call, here and wherever this
-   skill calls it again, commit and run the whole suite as item 1 shows.
+   findings. If they changed anything, commit and run the whole suite
+   again, as item 1 shows.
+3. Call the `evaluator` agent. Every call, here and wherever this skill
+   calls it again, judges a commit that the whole suite passed on, as
+   item 1 shows. One run serves: if nothing is committed or changed since
+   your last passing run, call it now; otherwise commit and run first.
    Give it exactly this and nothing else:
    `scene $ARGUMENTS, base <the ref your branch sits on>`.
    Do not describe what you did, what was difficult, or what you think of
