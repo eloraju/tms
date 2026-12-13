@@ -166,11 +166,13 @@ out of a difficult implementation.
    give it the scene's Approach and Out of scope:
 
    ```text
-   /code-review medium <base>...HEAD <the scene's Approach and Out of scope>
+   /code-review medium <base>...HEAD "<the scene's Approach and Out of scope>"
    ```
 
-   If the review covers more than the scene's commits, drop every finding
-   that lies outside them. Hold each finding against the Approach and Out
+   This form worked when #185 was built: the review covered that scene's
+   commits only and read the quoted text as context. Should a review ever
+   cover more, drop every finding on lines that only commits below your
+   branch touched: they are not this review's target. Hold each finding against the Approach and Out
    of scope, and give it exactly one outcome:
    - right, and the scene's own: fix it;
    - settled by the Approach: leave it out, written nowhere;
