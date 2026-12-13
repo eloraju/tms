@@ -384,8 +384,9 @@ Verdict: <link to the passing verdict>
 - Every ruled thread is in the list, each with its PR. Leave none out
   because the ruling looks plainly right or the matter small. The same
   holds for every thread that was sent back and answered.
-- A thread or a note is a link and its PR, nothing more. Give no view on a ruling,
-  on a thread or on the diff, and do not say which side a ruling took.
+- A thread or a note is a link and its PR, nothing more. Give no view on
+  a ruling, on a thread, on a note or on the diff, and do not say which
+  side a ruling took.
 - Under a heading with nothing to list, write "None". Leave the "Base"
   heading out when the base has not moved.
 
