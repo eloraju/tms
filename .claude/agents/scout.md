@@ -59,7 +59,8 @@ be at, so find the chapter's base yourself:
   the newest ready report on it (a comment that starts with
   "### Ready to merge"); when it is closed, or no chapter blocks this
   one, the default branch. An open chapter with no ready report gives no
-  base: say so under "What looked unclear" and map the folder as it is.
+  base: say so under "What looked unclear", skip the comparison below,
+  and map the folder as it is.
 
 Then compare your folder with it, changing nothing:
 
@@ -119,8 +120,9 @@ numbers. Never a path from outside the repository.
 
 The first line names the commit you read and whether it is
 `origin/<base>`. In place of `<against the base>` write `origin/<base>`,
-with the base's name, when the two commits are the same, and
-`not origin/<base>, <n> commits behind` when they are not.
+with the base's name, when the two commits are the same,
+`not origin/<base>, <n> commits behind` when they are not, and `no base`
+when the chapter above gives none.
 
 Leave out a heading that has nothing under it, except "Since the last
 map" on a second call.
@@ -142,6 +144,6 @@ map" on a second call.
 ## What to return
 
 At most six lines: the link of the comment, the commit id and whether it
-is `origin/<base>`, the number of places in the map, and the lines
-under "What looked unclear" in short. On a second call, also whether
-anything changed since the last map.
+is `origin/<base>` (or that there is no base), the number of places in
+the map, and the lines under "What looked unclear" in short. On a second
+call, also whether anything changed since the last map.
