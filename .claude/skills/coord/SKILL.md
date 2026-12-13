@@ -118,12 +118,13 @@ prints the entry.
 - `--model opus` is the model an implementing session starts on. Add no
   flag that skips permission checks.
 
-Then wait, as "Waiting" below shows, for the session's nudge, "PR for
-#<scene> is open".
+Then wait, as "Waiting" below shows, for the session's nudge, "PR #<pr>
+for #<scene> is open".
 
 ## 3. Check that the PR opened properly
 
-It did when GitHub and the worktree show all of:
+The PR is the one the nudge names. It opened properly when GitHub and the
+worktree show all of:
 
 - the draft PR is in the stack (`gh stack view --json`);
 - its description names the scene on a `Scene:` line and holds a passing
