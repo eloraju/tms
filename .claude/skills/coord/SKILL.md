@@ -35,7 +35,9 @@ fact.
 
 Your own folder is the chapter's worktree. The evaluator you call at the
 end of the chapter judges the folder you run in, so you cannot coordinate
-from anywhere else. Before anything else, compare the two:
+from anywhere else. In a run by the arc's legate the worktree already
+exists: the legate made it when it started the chapter's planner. Before
+anything else, compare the two:
 
 ```sh
 git rev-parse --show-toplevel   # your own folder
@@ -404,6 +406,12 @@ Top branch: <branch>
 Then tell the developer: the stack of chapter #$ARGUMENTS is ready to
 merge, and the report is on the chapter. The report is the record; your
 message carries none of it.
+
+Then, if the arc has a legate registered
+(`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
+"chapter #$ARGUMENTS is built". The report is the fact that the chapter
+is built; the legate starts the planner of the next chapter on it. Nudge
+it each time you post a report.
 
 ### After the report
 
