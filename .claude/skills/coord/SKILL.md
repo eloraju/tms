@@ -347,14 +347,15 @@ Collect what the report holds. All of it is looked up:
 - **Each PR with its scene:** the stack, and the `Scene:` line of each PR
   description.
 - **Each PR's review:** whether you called the `reviewer` agent on the PR
-  in step 4, and how many threads it opened there. The count is every
-  thread on the PR whose first reply is a session's `Finding:`, resolved
-  or not, from thread list (`mcp__tms-harness__thread_list`) with `all`:
-  the first reply starts with `Finding:` and is ours. A PR you called the
-  reviewer on is `reviewed, <n> threads`, also when the count is 0, so a
-  clean review reads as reviewed and not as skipped. A PR you did not call
-  it on reads `#<pr>: scene #<scene>, not reviewed`. That should never
-  happen; the line shows it when it does.
+  in step 4 and it answered with its counts, and how many threads it
+  opened there. A call that failed or answered nothing is no review. The
+  count is every thread on the PR whose first reply is a session's
+  `Finding:`, resolved or not, from thread list
+  (`mcp__tms-harness__thread_list`) with `all`: the first reply starts
+  with `Finding:` and is ours. A PR the reviewer answered on is `reviewed,
+  <n> threads`, also when the count is 0, so a clean review reads as
+  reviewed and not as skipped. Any other PR reads `#<pr>: scene #<scene>,
+  not reviewed`. That should never happen; the line shows it when it does.
 - **The passing verdict:** the link to your verdict comment.
 - **The top branch:** the head branch of the top PR of the stack. The
   planner of the next chapter reads its base from this line:
