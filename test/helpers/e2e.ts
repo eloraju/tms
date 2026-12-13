@@ -147,9 +147,9 @@ export function isolatedEnv(dir: string): Record<string, string | undefined> {
   return out;
 }
 
-/** Polls `check` every 50 ms until it holds or `ms` have passed; the last answer is returned. */
+/** Polls `check` every 10 ms until it holds or `ms` have passed; the last answer is returned. */
 export async function until(check: () => boolean, ms = 3000): Promise<boolean> {
-  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (check()) return true;
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) if (check()) return true;
   return check();
 }
 
@@ -216,7 +216,7 @@ export function picker(
     screen: read,
     styled: () => screen.run("capture-pane", "-p", "-e", "-t", "=picker:").stdout,
     press: (...keys) => {
-      for (const key of keys) screen.tmux("send-keys", "-t", "=picker:", key);
+      if (keys.length > 0) screen.tmux("send-keys", "-t", "=picker:", "--", ...keys);
     },
     paste: (text) => {
       screen.tmux("set-buffer", "-b", "pasted", text);
