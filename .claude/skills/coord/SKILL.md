@@ -353,9 +353,8 @@ Collect what the report holds. All of it is looked up:
   (`mcp__tms-harness__issue_comment_list`) on the chapter, with `ours`
   true. A comment that starts with `### Q` is a question; keep each whose
   status line is `Status: assumed`. For each, its link, and the PRs of the
-  stack whose `Rests on:` line in the description names it, or "on no
-  PR" when none does. A question resolved from the record or by the
-  developer is not listed.
+  stack whose `Rests on:` line in the description names it. A question
+  resolved from the record or by the developer is not listed.
 - **The notes for the developer:** for each PR of the stack, PR comment
   list (`mcp__tms-harness__pr_comment_list`); each comment that starts
   with `For the developer:` is a note.
