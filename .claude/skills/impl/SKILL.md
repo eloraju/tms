@@ -294,9 +294,14 @@ happened since the first. Do not end your registry entry yet: the retro
 will ask you what hindered your work.
 
 When the retro nudges you, answer its question in one comment on the arc
-the nudge names. Then nudge the retro session, "answer is on #<arc>"
-(look it up with `registry.ts peer --role retro` and the chapter as its
-issue), and only then end your entry:
+the nudge names. Then nudge the retro session, "answer is on #<arc>",
+which you look up with:
+
+```sh
+bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role retro
+```
+
+and only then end your entry:
 
 ```sh
 bun .claude/harness/scripts/registry.ts end --scope chapter-<chapter> --role impl --issue $ARGUMENTS

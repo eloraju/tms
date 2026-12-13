@@ -136,8 +136,16 @@ reused. Write each one for a reader who is 18 and has not seen the code.
 **A question about behaviour goes to discovery as well.** What the user
 sees, what a key does, what happens in a case the scenarios do not cover:
 the discover session answers these in the developer's place. Look for it
-under the scope it registered, the chapter's, its arc's or its saga's
-(`registry.ts peer --role discover`), and check that it is live.
+under the scope it registered, trying the chapter's, its arc's and its
+saga's in that order, and stop at the first that answers:
+
+```sh
+bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role discover
+bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role discover
+bun .claude/harness/scripts/registry.ts peer --scope saga-<saga> --role discover
+```
+
+Then check that it is live.
 
 1. Post the question first, with your assumption and `Status: assumed`.
 2. Nudge discovery: "Q<n> on #$ARGUMENTS". Then go on with your
@@ -443,9 +451,14 @@ anything happened since the first. Do not end your registry entry yet: the
 retro will ask you what hindered your work.
 
 When the retro nudges you, answer its question in one comment on the arc
-the nudge names. Then nudge the retro session, "answer is on #<arc>"
-(look it up with `registry.ts peer --role retro` and the chapter as its
-issue), and only then end your entry:
+the nudge names. Then nudge the retro session, "answer is on #<arc>",
+which you look up with:
+
+```sh
+bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role retro
+```
+
+and only then end your entry:
 
 ```sh
 bun .claude/harness/scripts/registry.ts end --scope chapter-$ARGUMENTS --role plan --issue $ARGUMENTS
