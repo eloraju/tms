@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
 import { cli, foregroundAt, goToRow, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
@@ -65,9 +65,12 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -260,9 +263,12 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
 
   beforeAll(reset);
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -579,9 +585,12 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -727,9 +736,12 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the context", () 
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -1008,9 +1020,12 @@ describe.skipIf(!hasTmux)("the destination step says when a context is in the wa
     for (const name of sessions) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { openStore, storePath } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
@@ -89,9 +89,12 @@ describe.skipIf(!hasTmux)("c opens the prompts for a new context", () => {
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -266,7 +269,7 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
    * no context: a context created by a test before would be archived, not gone, and its context key taken.
    */
   const reset = async () => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     for (const suffix of ["", "-wal", "-shm"]) rmSync(storePath(env) + suffix, { force: true });
     for (const name of [...members.map(([name]) => name), "scratch"]) {
       if (server.run("has-session", "-t", `=${name}`).exitCode !== 0) server.tmux("new-session", "-d", "-s", name, "cat");
@@ -302,9 +305,12 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
     expect(await until(() => footer(p).startsWith(` title for ${path} → `))).toBe(true);
   };
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -508,9 +514,12 @@ describe.skipIf(!hasTmux)("the create prompt says when the context key is taken"
     for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 

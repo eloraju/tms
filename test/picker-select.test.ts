@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { remember } from "../src/store/picker";
 import { cli, goToRow, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
@@ -79,9 +79,12 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
@@ -406,9 +409,12 @@ describe.skipIf(!hasTmux)("m moves the selected sessions", () => {
 
   beforeAll(reset);
 
+  afterEach(() => {
+    for (const p of pickers.splice(0)) p.close();
+  });
 
   afterAll(() => {
-    for (const p of pickers) p.close();
+    for (const p of pickers.splice(0)) p.close();
     server.kill();
   });
 
