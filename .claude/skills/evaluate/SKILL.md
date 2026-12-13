@@ -77,6 +77,12 @@ Also check:
 - **Change requests.** For each accepted one, read its New information and
   judge: was this a real discovery, or was the bar lowered to fit what was
   built? Say which, and why. You are the check on this, so be direct.
+- **Remarks.** What you noticed that fails no scenario: a departure from
+  the Approach, a test that no scenario relies on and that cannot fail,
+  and leftovers such as debug output or comments about the work. A test
+  that a scenario relies on and that cannot fail is not a remark: that
+  scenario is **not met**, as above. List each remark on the Remarks line
+  of the report, or write "nothing".
 
 ## Chapter mode: `chapter <number>, base <ref>`
 
@@ -115,7 +121,10 @@ scenario is met.
 **Out of scope:** nothing
 **Removed or weakened:** nothing
 **Change requests:** #<n> accepted, a real discovery: the plan assumed ...
+**Remarks:** nothing
 ```
 
-Name tests and files so the reader can find them. Do not soften a failing
+Name each file by its path inside the repository, as `git diff` prints
+it, and each test by that file and its name. Never name a path on the
+machine. Do not soften a failing
 verdict and do not suggest how to fix it beyond saying what is missing.
