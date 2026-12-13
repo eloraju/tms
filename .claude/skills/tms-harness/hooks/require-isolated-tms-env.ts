@@ -30,7 +30,8 @@ function substitutionEnd(text: string, start: number): number {
     }
     return text.length;
   }
-  let depth = 0;
+  // `start` is the opening parenthesis, which the loop steps past.
+  let depth = 1;
   let quote: '"' | "'" | null = null;
   for (let i = start + 1; i < text.length; i++) {
     const c = text[i]!;

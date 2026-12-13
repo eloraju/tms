@@ -119,6 +119,22 @@ describe("what the review found hidden", () => {
   });
 });
 
+describe("a command substitution is read to its end", () => {
+  test("tms in a heredoc's prose after a substitution is not refused", () => {
+    expect(refusal('echo "$(echo a)"\ncat <<\'EOF\' > /tmp/notes.md\nRun `tms help` to see the commands.\nEOF')).toBeUndefined();
+  });
+
+  test("a real run after a substitution is refused, naming it", () => {
+    expect(refusal('echo "$(echo a)"\ntms help')).toContain("`tms help`");
+  });
+
+  test("runs inside substitutions, nested parentheses included, are still seen", () => {
+    expect(refusal('echo "$(tms list)"')).toContain("`tms list`");
+    expect(refusal('echo "$( (cd /tmp && tms list) )"')).toContain("`tms list`");
+    expect(refusal("echo $( (tms list) ) && echo done")).toContain("`tms list`");
+  });
+});
+
 describe("an export earlier", () => {
   test("does not count", () => {
     expect(refusal("export TMS_STATE_PATH=/tmp/s.db TMUX=/tmp/sock,0,0; tms list")).toBeDefined();
