@@ -100,7 +100,10 @@ guess, and do not ask the developer.
 - For each chapter scenario this scene completes, write its end-to-end test
   in the file the scene names, from the scenario's own text in the
   chapter, every clause of its Then: the scene's line on it only says
-  where the test goes.
+  where the test goes. A chapter scenario about a session following a
+  skill gets no end-to-end test either (decision 32 of #170): the scene
+  names the skill and the step instead, and the evaluator judges it by
+  reading that step against every clause of its Then.
 - Follow the scene's Approach. Follow the project's own instructions for
   code style, tests and commits.
 - Commit in small steps.
