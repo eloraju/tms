@@ -29,16 +29,30 @@ const navKeys = ({ confirm, ...keys }: Config["keys"]): Record<Exclude<Action, "
 const clampIndex = (index: number, length: number) => Math.max(0, Math.min(Math.max(length - 1, 0), index));
 const openPrompt = (spec: PromptSpec, value = ""): PromptMode => ({ kind: "prompt", spec, value, error: null, busy: false });
 
+export interface TmuxOps {
+  kill: typeof tmux.kill;
+  rename: typeof tmux.rename;
+  create: typeof tmux.create;
+}
+
+const DEFAULT_TMUX_OPS: TmuxOps = {
+  kill: tmux.kill,
+  rename: tmux.rename,
+  create: tmux.create,
+};
+
 export interface ActionContext {
   props: Props;
   uiRef: React.RefObject<Ui>;
   previewRef: React.RefObject<ScrollBoxRenderable | null>;
   helpRef: React.RefObject<ScrollBoxRenderable | null>;
   update: (patch: Partial<Ui>) => void;
+  tmuxOps?: Partial<TmuxOps>;
 }
 
-export function createActions({ props, uiRef, previewRef, helpRef, update }: ActionContext) {
+export function createActions({ props, uiRef, previewRef, helpRef, update, tmuxOps }: ActionContext) {
   const { config, reload, remember, move: moveSession, moveContext, createContext: createInStore, edit, onExit } = props;
+  const ops: TmuxOps = { ...DEFAULT_TMUX_OPS, ...tmuxOps };
   const { views } = config;
   const keymap = createKeymap(navKeys(config.keys));
   const searchKeymap = createKeymap(SEARCH_KEYS);
@@ -339,7 +353,7 @@ export function createActions({ props, uiRef, previewRef, helpRef, update }: Act
       update({ mode: { kind: "nav" } });
       if (!config.keys.confirm.includes(key)) return;
       if (then) updateTree({ cursorId: then });
-      return void run(() => tmux.kill(target));
+      return void run(() => ops.kill(target));
     }
     if (uiRef.current.message) update({ message: null });
     if (key === "escape" || key === "ctrl+c") return update({ mode: { kind: "nav" } });
@@ -367,7 +381,7 @@ export function createActions({ props, uiRef, previewRef, helpRef, update }: Act
         update({ mode: { kind: "nav" } });
         if (!to || to === spec.target) return;
         update({ tree: renameInTree(uiRef.current.tree, spec.target, to) });
-        return void run(() => tmux.rename(spec.target, to));
+        return void run(() => ops.rename(spec.target, to));
       }
       case "newSession": {
         const name = mode.value.trim();
@@ -375,7 +389,7 @@ export function createActions({ props, uiRef, previewRef, helpRef, update }: Act
         const problem = nameProblem(name, uiRef.current.data.sessions.map((s) => s.name));
         if (problem) return update({ mode: { ...mode, error: problem } });
         update({ mode: { ...mode, busy: true } });
-        try { await tmux.create(name, spec.directory); }
+        try { await ops.create(name, spec.directory); }
         catch (e) { return update({ mode: { ...mode, busy: false, error: createFailure(e, name) } }); }
         if (config.newSession.switch) return onExit({ type: "switch", name });
         update({ mode: { kind: "nav" }, message: null });
