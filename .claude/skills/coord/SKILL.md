@@ -30,7 +30,8 @@ session that judges cannot also coordinate.
 
 Everything you act on is looked up: on GitHub, in the stack, in the live
 session list, with `git status`. A nudge is a reason to look, never a
-fact.
+fact. The one exception is whether a reviewer call of yours answered,
+which the ready report needs (step 7, "The ready report").
 
 ## 1. Start
 
@@ -342,15 +343,19 @@ from a report that stopped holding, stays as it is.
 
 ### The ready report
 
-Collect what the report holds. All of it is looked up:
+Collect what the report holds. All of it is looked up, except whether
+the reviewer answered on each PR, which you know from your own step 4:
 
 - **Each PR with its scene:** the stack, and the `Scene:` line of each PR
   description.
 - **Each PR's review:** whether you called the `reviewer` agent on the PR
   in step 4 and it answered with its counts, and how many threads it
-  opened there. A call that failed or answered nothing is no review. The
-  count is every thread on the PR whose first reply is a session's
-  `Finding:`, resolved or not, from thread list
+  opened there. A call that failed or answered nothing is no review. This
+  one fact is not looked up: a review that opened no thread leaves nothing
+  on GitHub, and you know it only from your own calls in step 4. When you
+  cannot tell whether the reviewer answered on a PR, the PR reads `not
+  reviewed`. The count is every thread on the PR whose first reply is a
+  session's `Finding:`, resolved or not, from thread list
   (`mcp__tms-harness__thread_list`) with `all`: the first reply starts
   with `Finding:` and is ours. A PR the reviewer answered on is `reviewed,
   <n> threads`, also when the count is 0, so a clean review reads as
