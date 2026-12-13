@@ -301,7 +301,8 @@ shows, in this order:
    unchanged, and nothing else. Add no summary, reason or instruction of
    your own.
 2. Once GitHub shows the comment, nudge the chapter's coordinator, or its
-   planner when the word is the planner's to act on, naming the chapter.
+   planner when the word is the planner's to act on, naming the chapter,
+   as "Reaching a peer" in the conventions shows.
 
 Never pass the word on in the nudge alone.
 
