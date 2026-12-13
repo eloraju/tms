@@ -157,7 +157,15 @@ When a planner's nudge comes, look at GitHub: the chapter carries
 `ready-for-development` and has a comment that starts with "Plan summary".
 If it does not, the nudge came early; wait for the label.
 
-Then start the chapter's coordinator (step 5).
+Then start the chapter's coordinator, once step 5 says the chapter may
+be built. Start it in the worktree the chapter was planned in (step 3),
+the way step 3 starts a plan session:
+
+```sh
+bun .claude/harness/scripts/start.ts coord <chapter> --model opus --cwd <the chapter's worktree>
+```
+
+Its prompt is `/coord <chapter>` with nothing after the number.
 
 Tell the developer nothing: a complete plan waits for nobody. The
 developer meets its assumptions in the chapter's ready report and on its
@@ -173,14 +181,7 @@ A chapter's coordinator starts when both hold:
   checked against #<changed chapter>", and the chapter has a comment from
   after that change that says so.
 
-Start it in the worktree the chapter was planned in (step 3), the way
-step 3 starts a plan session:
-
-```sh
-bun .claude/harness/scripts/start.ts coord <chapter> --model opus --cwd <the chapter's worktree>
-```
-
-Its prompt is `/coord <chapter>` with nothing after the number.
+When both hold, start it as step 4 shows.
 
 From then on the chapter is its coordinator's. It reports the stack ready
 to merge to the developer itself, nudges you when the chapter is built,
