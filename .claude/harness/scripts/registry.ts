@@ -12,9 +12,13 @@
 //                        --session-id <id> --name <claude session name> \
 //                        [--worktree <path>]
 //   registry.ts end      --scope chapter-123 --role impl --issue 131
-//   registry.ts peer     --scope chapter-123 --role impl --issue 131
+//   registry.ts peer     --scope chapter-123 --role impl [--issue 131]
 //   registry.ts list     --scope chapter-123 [--all]
 //   registry.ts clear    --scope chapter-123
+//
+// peer without --issue answers with the one entry of the role in the scope
+// that is not ended. It refuses when there is none, and when there are
+// several it lists each one's issue and name and asks for --issue.
 //
 // register records the folder the session works in: the caller's own, or
 // the one given with --worktree when it registers another session.
@@ -103,10 +107,15 @@ if (!command) fail("a command is required: register, end, peer, list, clear");
 const scope = checkScope(need(flags, "scope"));
 const dir = join(await rootDir(), scope);
 
-function entryPath(): string {
+function needRole(): string {
   const role = need(flags, "role");
-  const issue = need(flags, "issue");
   if (!/^[a-z]+$/.test(role)) fail(`--role must be lowercase letters, got "${role}"`);
+  return role;
+}
+
+function entryPath(): string {
+  const role = needRole();
+  const issue = need(flags, "issue");
   if (!/^\d+$/.test(issue)) fail(`--issue must be a number, got "${issue}"`);
   return join(dir, `${role}-${issue}.json`);
 }
@@ -142,9 +151,24 @@ switch (command) {
     break;
   }
   case "peer": {
-    const file = Bun.file(entryPath());
-    if (!(await file.exists())) fail("no such session is registered");
-    console.log(JSON.stringify(await file.json(), null, 2));
+    if (flags.issue !== undefined) {
+      const file = Bun.file(entryPath());
+      if (!(await file.exists())) fail("no such session is registered");
+      console.log(JSON.stringify(await file.json(), null, 2));
+      break;
+    }
+    const role = needRole();
+    const live = (await readEntries(dir)).filter(
+      (e) => e.role === role && e.endedAt === null,
+    );
+    if (live.length === 0) fail("no such session is registered");
+    if (live.length > 1) {
+      const lines = live.map((e) => `  #${e.issue} ${e.name}`).join("\n");
+      fail(
+        `${live.length} ${role} sessions are registered in ${scope}; give --issue for one of them:\n${lines}`,
+      );
+    }
+    console.log(JSON.stringify(live[0], null, 2));
     break;
   }
   case "list": {
