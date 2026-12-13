@@ -309,15 +309,15 @@ the worktree: threads on PR <n>". Then:
      the outcome, and the tool writes it as the reply's first word. If the
      tools are not offered to you, say so and stop: the developer restarts
      you.
-   - **Fix:** commit to your own branch, with no restack, and only while
-     it is the top of the stack, and push with stack push
-     (`mcp__tms-harness__stack_push`). No fix ever rewrites a branch below
-     yours. The push is verified when stack push answers without a
-     refusal. A thread names one place. Before you commit, search your
+   - **Fix:** a thread names one place. Before you commit, search your
      diff and the places step 4 item 2 lists for the same claim
-     elsewhere, and fix every place in the one commit. Before you reply,
-     read the fix commit's whole diff, its comments and test names
-     included: the reply and the commit must say the same.
+     elsewhere, and fix every place in the one commit. Commit to your own
+     branch, with no restack, and only while it is the top of the stack,
+     and push with stack push (`mcp__tms-harness__stack_push`). No fix
+     ever rewrites a branch below yours. The push is verified when stack
+     push answers without a refusal. Before you reply, read the fix
+     commit's whole diff, its comments and test names included: the reply
+     and the commit must say the same.
    - **Change request:** raise it as "When the plan or spec looks wrong"
      shows, before you write any code. The build of the scene was the real
      attempt, and the thread is the new fact; no second attempt in code
