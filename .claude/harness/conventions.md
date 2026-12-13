@@ -363,6 +363,12 @@ ends with the hidden line `<!-- tms-harness -->`.
   not used: they post without the mark. To close an issue with a comment,
   post it with the tool, then run `gh issue close` without `--comment`.
 - A PR or issue body is not a comment, and is still written with `gh`.
+- Among the sessions only the reviewer opens review threads. A note for
+  the developer that answers no finding, such as "this was built on a
+  proposed ADR", is a comment on the PR that starts with
+  `For the developer:`, posted with PR comment post. The reviewer reads
+  only threads, so it never takes the note for a finding. A ruling's
+  `For the developer:` reply on a thread stays a reply on that thread.
 - A session that waits on a PR, and on nothing else, watches it with pr
   watch (`mcp__tms-harness__pr_watch`) and ends its turn, instead of
   waiting on a timer. The watch starts a turn only for what no harness

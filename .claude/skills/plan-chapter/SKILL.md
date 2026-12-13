@@ -207,6 +207,11 @@ Write each body from `.claude/harness/templates/scene.md`:
   which part of its plan may still move.
 - Out of scope is required.
 - Do not restate the chapter.
+- A scene never asks for a review thread: only the reviewer opens one.
+  Something the developer should know about the PR, such as that it is
+  built on a proposed ADR, is asked for as a note for the developer: a PR
+  comment that starts with `For the developer:` (see "Comments" in the
+  conventions).
 
 ## 6. Create the scene issues and mark the plan a draft
 

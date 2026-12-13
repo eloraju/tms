@@ -337,6 +337,9 @@ Collect what the report holds. All of it is looked up:
     `For the developer:`.
   - A reply starting with `Follow-up:`, on any thread, names a follow-up
     issue.
+- **The notes for the developer:** for each PR of the stack, PR comment
+  list (`mcp__tms-harness__pr_comment_list`); each comment that starts
+  with `For the developer:` is a note.
 - **The base,** if it has moved again since the evaluation.
 - **Manual checks:** what each scene of the chapter lists under "Manual
   checks".
@@ -363,6 +366,7 @@ Verdict: <link to the passing verdict>
 #### For the developer
 
 - <link to the thread>, on PR #<pr>
+- <link to the note>, on PR #<pr>
 
 #### Follow-up issues
 
@@ -380,7 +384,7 @@ Verdict: <link to the passing verdict>
 - Every ruled thread is in the list, each with its PR. Leave none out
   because the ruling looks plainly right or the matter small. The same
   holds for every thread that was sent back and answered.
-- A thread is a link and its PR, nothing more. Give no view on a ruling,
+- A thread or a note is a link and its PR, nothing more. Give no view on a ruling,
   on a thread or on the diff, and do not say which side a ruling took.
 - Under a heading with nothing to list, write "None". Leave the "Base"
   heading out when the base has not moved.
