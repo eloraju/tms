@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, type Cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+import { cli, type Cli, goToRow, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -15,6 +15,8 @@ const shown = (p: Picker) =>
 /** The row the cursor is on, trimmed, without its marker; empty when no row has it. */
 const cursorRow = (p: Picker) => shown(p).find((row) => row.startsWith("▌"))?.slice(1).trim() ?? "";
 const cursorOn = (p: Picker, label: string, ms?: number) => until(() => cursorRow(p) === label, ms);
+/** Moves the cursor to the row `label`. */
+const goTo = (p: Picker, label: string) => goToRow(p, (row) => row === label);
 /** A heading's text as drawn, found by how it starts; empty when no heading starts so. */
 const heading = (p: Picker, starts: string) =>
   shown(p)
@@ -52,12 +54,6 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     p.press("?");
     expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
   };
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   const setTitle = async (title: string) => expect((await tms("context", "title", ARRAKIS, title)).exitCode).toBe(0);
   const list = async () => (await tms("context", "list")).stdout;
   /** The store's recorded time of the context "Arrakis". */
@@ -74,6 +70,7 @@ describe.skipIf(!hasTmux)("r on a heading edits its context", () => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -278,19 +275,15 @@ describe.skipIf(!hasTmux)("k at the choice edits the context key of the heading"
     expect(await until(() => title(p) === scope.join(" / "), 5000)).toBe(true);
     return p;
   };
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   const type = (p: Picker, text: string) => {
-    for (const key of text) p.press(key === " " ? "Space" : key);
+    p.press(...[...text].map((key) => (key === " " ? "Space" : key)));
   };
 
   beforeAll(async () => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -420,12 +413,7 @@ describe.skipIf(!hasTmux)("the context key prompt says when the context key is t
   const payload = (agentId: string) =>
     JSON.stringify({ v: 1, mod: "0.1.0", session_id: agentId, config_dir: "/home/paul/.claude", cwd: "/home/paul/giedi" });
   const type = (p: Picker, text: string) => {
-    for (const key of text) p.press(key === " " ? "Space" : key);
-  };
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
+    p.press(...[...text].map((key) => (key === " " ? "Space" : key)));
   };
 
   /**
@@ -457,6 +445,7 @@ describe.skipIf(!hasTmux)("the context key prompt says when the context key is t
   beforeAll(() => {
     for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -561,12 +550,7 @@ describe.skipIf(!hasTmux)("an edited heading is on screen after the edit", () =>
   const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
   const list = async () => (await tms("context", "list")).stdout;
   const type = (p: Picker, text: string) => {
-    for (const key of text) p.press(key === " " ? "Space" : key);
-  };
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
+    p.press(...[...text].map((key) => (key === " " ? "Space" : key)));
   };
   /** Types `text` as the query and leaves the input, so the query stays in place. */
   const query = async (p: Picker, text: string) => {
@@ -599,6 +583,7 @@ describe.skipIf(!hasTmux)("an edited heading is on screen after the edit", () =>
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
