@@ -253,7 +253,10 @@ evaluated is what will merge. You restack nothing yourself.
    restack". That session resolves the conflict, runs the sync again
    itself and pushes. Wait for either "the stack of #$ARGUMENTS is
    restacked" or a new "<branch> conflicts in the restack", from
-   whichever session sends it. On a new conflict, do 2 again for the
+   whichever session sends it. On a new conflict, first call stack
+   status and see that every branch below the one it names is pushed
+   (`"pushed": true`); while one is not, nudge the sender, which owes
+   that push, as "A stopped session" shows. Then do 2 again for the
    branch it names; on "restacked", go on to 3. You do not send the top
    scene's session back to sync after a resolution.
 3. Call stack status: every branch of the stack is pushed (`"pushed": true`)
