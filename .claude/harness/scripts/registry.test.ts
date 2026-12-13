@@ -102,3 +102,109 @@ describe("register --worktree", () => {
     }
   });
 });
+
+describe("peer without --issue", () => {
+  async function register(scopeName: string, role: string, issue: string, name: string) {
+    const out = await registry(
+      "register",
+      "--scope",
+      scopeName,
+      "--role",
+      role,
+      "--issue",
+      issue,
+      "--session-id",
+      `id-${role}-${issue}`,
+      "--name",
+      name,
+    );
+    expect(out.exitCode).toBe(0);
+    return JSON.parse(out.stdout);
+  }
+
+  test("one entry of the role not ended answers, and an ended one is passed over", async () => {
+    await register(scope, "legate", "21", "legate-21-house-atreides");
+    const endOut = await registry("end", "--scope", scope, "--role", "legate", "--issue", "21");
+    expect(endOut.exitCode).toBe(0);
+    const live = await register(scope, "legate", "30", "legate-30-house-harkonnen");
+
+    const out = await registry("peer", "--scope", scope, "--role", "legate");
+    expect(out.exitCode).toBe(0);
+    expect(JSON.parse(out.stdout)).toEqual(live);
+  });
+
+  test("no entry of the role is refused as before", async () => {
+    await register(scope, "impl", "12", "impl-12-spice-harvest");
+
+    const out = await registry("peer", "--scope", scope, "--role", "legate");
+    expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain("no such session is registered");
+    expect(out.stdout).toBe("");
+  });
+
+  test("an empty scope is refused as before", async () => {
+    const out = await registry("peer", "--scope", scope, "--role", "legate");
+    expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain("no such session is registered");
+  });
+
+  test("only ended entries of the role are refused as before", async () => {
+    await register(scope, "legate", "21", "legate-21-house-atreides");
+    await registry("end", "--scope", scope, "--role", "legate", "--issue", "21");
+
+    const out = await registry("peer", "--scope", scope, "--role", "legate");
+    expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain("no such session is registered");
+    expect(out.stdout).toBe("");
+  });
+
+  test("several entries of the role are refused, naming each, and --issue is asked for", async () => {
+    await register(scope, "impl", "12", "impl-12-spice-harvest");
+    await register(scope, "impl", "13", "impl-13-stillsuit-seals");
+
+    const out = await registry("peer", "--scope", scope, "--role", "impl");
+    expect(out.exitCode).toBe(1);
+    expect(out.stdout).toBe("");
+    expect(out.stderr).toContain("#12");
+    expect(out.stderr).toContain("impl-12-spice-harvest");
+    expect(out.stderr).toContain("#13");
+    expect(out.stderr).toContain("impl-13-stillsuit-seals");
+    expect(out.stderr).toContain("--issue");
+  });
+
+  test("with --issue the one entry is answered even when the role has several", async () => {
+    await register(scope, "impl", "12", "impl-12-spice-harvest");
+    const second = await register(scope, "impl", "13", "impl-13-stillsuit-seals");
+
+    const out = await registry("peer", "--scope", scope, "--role", "impl", "--issue", "13");
+    expect(out.exitCode).toBe(0);
+    expect(JSON.parse(out.stdout)).toEqual(second);
+  });
+
+  test("a role that is not lowercase letters is refused", async () => {
+    const out = await registry("peer", "--scope", scope, "--role", "Legate");
+    expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain("--role must be lowercase letters");
+  });
+});
+
+// Chapter scenario "A peer lookup without an issue answers": the arguments
+// are the ones the skills print for the legate, written here and not read
+// from a skill file.
+describe("chapter: a peer lookup without an issue answers", () => {
+  test("a live legate in the arc's scope is found with the scope and the role alone", async () => {
+    const reg = await registry(
+      "register",
+      ...["--scope", "arc-170", "--role", "legate", "--issue", "170"],
+      ...["--session-id", "id-legate-170", "--name", "legate-170-sun-eater"],
+    );
+    expect(reg.exitCode).toBe(0);
+    const legate = JSON.parse(reg.stdout);
+
+    const out = await registry("peer", "--scope", "arc-170", "--role", "legate");
+    expect(out.exitCode).toBe(0);
+    expect(JSON.parse(out.stdout)).toEqual(legate);
+    expect(out.stderr).not.toContain("--issue");
+    expect(out.stderr).not.toContain("issue");
+  });
+});
