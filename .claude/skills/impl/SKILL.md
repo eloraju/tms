@@ -47,17 +47,27 @@ Read the ADRs the chapter links.
 
 ## 2. Check that you may begin
 
-If any of these fails, do not begin: nudge coord, naming the scene, and
-wait for its nudge, "you may begin #$ARGUMENTS". No other nudge lets you
-begin. Then check both again.
+Check both of these. If both hold, begin: you need no nudge. If either
+fails, do not begin: nudge coord, naming the scene, and wait for its
+nudge, "you may begin #$ARGUMENTS". No other nudge lets you begin. Then
+check both again.
+
+1. **Blockers.** List the scene's blockers with
+
+   ```sh
+   gh issue view $ARGUMENTS --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number) \(.state)"'
+   ```
+
+   It prints one line for each blocker, and nothing for a scene with
+   none. Each blocker is `CLOSED`, or its branch, `<type>/<blocker>-…`,
+   is in the stack below yours: stack status
+   (`mcp__tms-harness__stack_status`) lists the stack's branches, and
+   answers `no stack yet` for the scene that starts one.
+2. **The worktree is free** (see conventions).
 
 Either nudge may be lost. If coord nudges you about the scene in any other
 words while you wait, it does not know that you wait: nudge it again, the
 same way.
-
-1. **Blockers.** Every scene under "Blocked by" is closed, or its PR is in
-   this stack below you (`gh stack view --json`).
-2. **The worktree is free** (see conventions).
 
 Then create your branch with one call of stack branch create
 (`mcp__tms-harness__stack_branch_create`), as "The stack" in the conventions
