@@ -481,8 +481,7 @@ now: when a report has already stopped holding and no new one is posted
 yet, a further cause only adds work, and you go on with item 3.
 
 1. Tell the developer that the stack of chapter #$ARGUMENTS is not ready
-   any more, and what ended the report. The report on the chapter stays
-   as it was: you edit no comment of it.
+   any more, and what ended the report.
 2. Set the timer again, as "Waiting" shows: sessions owe you work again.
    The PR watches stay.
 3. Once the work that ended the report is done, and the last scene is
