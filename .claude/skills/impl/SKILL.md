@@ -247,9 +247,11 @@ The description has, in this order:
 - `Rests on: Q2, Q5`: every question number the scene's Approach names
   after "Rests on", in whatever wording ("Rests on Q2." and "Rests on Q3
   and Q6" alike), whatever the question's status; or `Rests on: none`.
-  Your chain prints these questions under "Questions this scene rests
-  on". The coordinator's ready report lists the PRs that rest on each
-  question still assumed from this line.
+  Your chain prints them under "Questions this scene rests on", but that
+  list holds every question the Approach names anywhere, so take from it
+  only those the Approach names after "Rests on". The coordinator's
+  ready report lists the PRs that rest on each question still assumed
+  from this line.
 - What the PR does, in a few sentences.
 - **Verdict:** the evaluator's passing verdict, one line per scenario.
 - **Deviations:** files touched outside the list and why, or "None".
