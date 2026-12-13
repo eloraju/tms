@@ -285,6 +285,8 @@ You tell the developer in exactly these cases, and in no other:
    by it.
 4. **The arc is done** (step 7).
 5. **They asked for the state.**
+6. **They asked for a merge of a chapter no coordinator runs**
+   ("Passing on the developer's word").
 
 Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your timer.
@@ -305,6 +307,15 @@ shows, in this order:
    as "Reaching a peer" in the conventions shows.
 
 Never pass the word on in the nudge alone.
+
+A request to merge a chapter's stack is passed on the same way: post the
+developer's words on the chapter, then nudge the chapter's coordinator
+"merge asked for on #<chapter>". You merge nothing, and you check
+nothing yourself, not the ready report and not the threads: the
+coordinator does. If no coordinator is registered for the chapter
+(`registry.ts peer --scope chapter-<chapter> --role coord`) or it is not
+in the live session list, post nothing and tell the developer that no
+coordinator runs the chapter.
 
 ### What you decide yourself
 
