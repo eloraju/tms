@@ -114,7 +114,7 @@ scenario is met.
 
 | Scenario | Verdict | Evidence |
 |---|---|---|
-| An archived session's windows are written to the archive | Met | test "writes windows in order", passes |
+| An archived session's windows are written to the archive | Met | `src/store/archive.test.ts`, test "writes windows in order", passes |
 | Archiving a name that is already archived is refused | Not met | no test; the function overwrites the entry |
 
 **Files outside the list:** `src/tree.ts`
