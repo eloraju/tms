@@ -7,6 +7,7 @@ import { readRemembered, remember } from "../src/store/picker";
 import {
   cli,
   foregroundAt,
+  goToRow,
   hasTmux,
   picker,
   showsContextsView,
@@ -20,6 +21,7 @@ import {
 
 const server = startServer("tms-picker-contexts");
 const opened: Picker[] = [];
+
 
 afterAll(() => {
   for (const p of opened) p.close();
@@ -323,6 +325,7 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
       .trim();
   };
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     rollup.kill();
@@ -425,13 +428,8 @@ describe.skipIf(!hasTmux)("the rolled-up state on context headings", () => {
     expect(colourOf("impl-quotas")).toBe(NORMAL);
     // A waiting session under "Spice quotas": the waiting colour, unfolded and folded.
     expect(colourOf("Spice quotas")).toBe(WAITING);
-    // The cursor is back on "giedi"; walk it up to the heading, past the indent between it and its marker.
-    const onSpice = () => /▌\s*▾ Spice quotas/.test(p.screen());
-    for (let i = 0; i < 10 && !onSpice(); i++) {
-      p.press("Up");
-      await until(onSpice, 300);
-    }
-    expect(onSpice()).toBe(true);
+    // The cursor is back on "giedi"; move it up to the heading.
+    await goToRow(p, (row) => row.startsWith("▾ Spice quotas"));
     p.press("h");
     expect(await p.shows("▸ Spice quotas (2)")).toBe(true);
     expect(colourOf("Spice quotas")).toBe(WAITING);
@@ -471,6 +469,7 @@ describe.skipIf(!hasTmux)("the picker has no auto-groups view", () => {
   };
   /** The footer line with the config warning. */
   const footer = (p: Picker) => p.screen().split("\n").find((line) => line.includes("using defaults")) ?? "";
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -576,6 +575,7 @@ describe.skipIf(!hasTmux)("the picker has no jump keys", () => {
   /** Rows that start with a mark such as "(3)" after the cursor marker. */
   const marked = (screen: string) => paneRows(screen).filter((row) => /^.\(\S\) /.test(row));
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     keyless.kill();
@@ -673,6 +673,7 @@ describe.skipIf(!hasTmux)("a heading leads with its title", () => {
     paneRows(screen)
       .map((row) => (status === undefined ? row.replace(/\s{2,}[!·✓⋯].*$/, "") : row.slice(0, -status)).slice(1).trim())
       .find((row) => row.startsWith(`▾ ${starts}`) || row.startsWith(`▸ ${starts}`)) ?? "";
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -806,6 +807,7 @@ describe.skipIf(!hasTmux)("the contexts view goes by name", () => {
   const shown = (p: Picker) => rows(p.screen()).map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").replace(/^▌/, ""));
   const pane = (name: string) => named.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     named.kill();
@@ -917,6 +919,7 @@ describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to t
   const headings = (p: Picker) => shown(p).map((row) => row.trim()).filter((row) => /^[▾▸] /.test(row));
   const pane = (name: string) => folded.tmux("display-message", "-p", "-t", `=${name}:`, "#{pane_id}");
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     folded.kill();
@@ -950,12 +953,7 @@ describe.skipIf(!hasTmux)("the contexts view opens folded except on the way to t
 
   test("Scenario: Folds are not remembered", async () => {
     const first = await open("impl-quotas");
-    const onHarkonnen = () => /▌▸ Harkonnen/.test(first.screen());
-    for (let i = 0; i < 10 && !onHarkonnen(); i++) {
-      first.press("Down");
-      await until(onHarkonnen, 300);
-    }
-    expect(onHarkonnen()).toBe(true);
+    await goToRow(first, (row) => row.startsWith("▸ Harkonnen"));
     first.press("l");
     expect(await first.shows("rabban")).toBe(true);
     expect(headings(first)).toContain("▾ Harkonnen");
@@ -1022,12 +1020,8 @@ const shown = (p: Picker) =>
 const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
 const cursorOn = (p: Picker, label: string, ms?: number) =>
   until(() => shown(p).some((row) => row.startsWith("▌") && row.slice(1).trim() === label), ms);
-/** Moves the cursor down to the row `label`, from the first row. */
-const goTo = async (p: Picker, label: string) => {
-  p.press("Home");
-  for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-  expect(await cursorOn(p, label)).toBe(true);
-};
+/** Moves the cursor to the row `label`. */
+const goTo = (p: Picker, label: string) => goToRow(p, (row) => row === label);
 /**
  * Forgets the remembered scope in the store of `tms`, so that the picker opens at everything. The tests
  * of one server share its store, and the picker remembers the scope it was left in.
@@ -1061,6 +1055,7 @@ describe.skipIf(!hasTmux)("narrow, widen and reset the contexts view", () => {
     p.press("?");
     expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
   };
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -1225,6 +1220,7 @@ describe.skipIf(!hasTmux)("the title of a narrowed contexts view", () => {
   const pickers: Picker[] = [];
   const PATH = "Atreides / Arrakis / Spice quotas";
   const TITLE = "Quota rules for the harvesters of the deep desert";
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -1445,6 +1441,7 @@ describe.skipIf(!hasTmux)("the picker remembers the scope", () => {
     expect(members.every(([name]) => ids.has(name))).toBe(true);
   });
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     for (const s of servers) s.kill();
@@ -1559,6 +1556,7 @@ describe.skipIf(!hasTmux)("the remembered scope follows a renamed context", () =
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
 
+
   afterAll(() => {
     for (const p of pickers) p.close();
     server.kill();
@@ -1641,6 +1639,7 @@ describe.skipIf(!hasTmux)("a query in a narrowed contexts view", () => {
     // A dim colour no other part of the theme uses, so the line's colour is told by it alone.
     await Bun.write(tms.configPath, JSON.stringify({ theme: { dim: "#123456" } }));
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();

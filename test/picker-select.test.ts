@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { remember } from "../src/store/picker";
-import { cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+import { cli, goToRow, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The mark a selected session's row has before its name. */
 const MARK = "● ";
@@ -24,6 +24,8 @@ const marked = (p: Picker) => labels(p).filter((label) => label.startsWith(MARK)
 /** Whether the cursor is on the row `label`, given without the mark: a selected row is found with or without one. */
 const cursorOn = (p: Picker, label: string, ms?: number) =>
   until(() => shown(p).some((row) => row.startsWith("▌") && unmarked(row.slice(1).trim()) === label), ms);
+/** Moves the cursor to the row `label`, given without the mark. */
+const goTo = (p: Picker, label: string) => goToRow(p, (row) => unmarked(row) === label);
 /** The title of the session pane, from its top border; empty when it has none. */
 const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
 /** The picker's last line. */
@@ -65,12 +67,6 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     p.press("?");
     expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
   };
-  /** Moves the cursor down to the row `label`, given without the mark, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Presses space on the row `label`, and waits for the title to say `count`. */
   const space = async (p: Picker, label: string, count: string) => {
     await goTo(p, label);
@@ -82,6 +78,7 @@ describe.skipIf(!hasTmux)("space selects a session in the contexts view", () => 
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -400,12 +397,6 @@ describe.skipIf(!hasTmux)("m moves the selected sessions", () => {
     expect(labels(p)).toEqual(ALL);
     return p;
   };
-  /** Moves the cursor down to the row `label`, given without the mark, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Presses space on the row `label`, and waits for the title to say `count`. */
   const space = async (p: Picker, label: string, count: string) => {
     await goTo(p, label);
@@ -414,6 +405,7 @@ describe.skipIf(!hasTmux)("m moves the selected sessions", () => {
   };
 
   beforeAll(reset);
+
 
   afterAll(() => {
     for (const p of pickers) p.close();

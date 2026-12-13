@@ -251,6 +251,43 @@ function paneRows(screen: string): string[] {
 }
 
 /**
+ * Moves the picker's cursor to the visible row whose trimmed label (without cursor marker or status
+ * column) satisfies `match`, by computing the row delta directly and sending one batch of keys.
+ */
+export async function goToRow(
+  p: Picker,
+  match: (rowLabel: string) => boolean,
+  options: { up?: string; down?: string } = {},
+): Promise<void> {
+  const rows = () => paneRows(p.screen()).map((row) => row.replace(/\s{2,}[!·✓⋯].*$/, "").trimEnd());
+  const cursor = (list: string[]) => list.findIndex((row) => row.startsWith("▌"));
+  const targetOf = (list: string[]) => list.findIndex((row) => match(row.slice(1).trim()));
+  const up = options.up ?? "Up";
+  const down = options.down ?? "Down";
+
+  if (
+    !(await until(() => {
+      const list = rows();
+      return cursor(list) >= 0 && targetOf(list) >= 0;
+    }))
+  ) {
+    throw new Error(`target row not visible:\n${p.screen()}`);
+  }
+  const list = rows();
+  const delta = targetOf(list) - cursor(list);
+  if (delta !== 0) p.press(...Array<string>(Math.abs(delta)).fill(delta > 0 ? down : up));
+  if (
+    !(await until(() => {
+      const current = rows();
+      const at = cursor(current);
+      return at >= 0 && match(current[at]!.slice(1).trim());
+    }))
+  ) {
+    throw new Error(`cursor did not reach target row:\n${p.screen()}`);
+  }
+}
+
+/**
  * Unfolds every heading of the contexts view by key, the way the developer would, and puts the cursor
  * back on the row it started on. The picker opens with headings folded, except those above the current
  * session, so a test that reads rows under other headings unfolds them first.

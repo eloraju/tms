@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openStore } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, foregroundAt, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
+import { cli, foregroundAt, goToRow, hasTmux, picker, showsContextsView, startServer, until, type Cli, type Picker } from "./helpers/e2e";
 
 /** The rows on screen, the cursor marker kept: no status column, no trailing space. */
 const shown = (p: Picker) =>
@@ -16,6 +16,8 @@ const shown = (p: Picker) =>
 const labels = (p: Picker) => shown(p).map((row) => row.slice(1).trim());
 const cursorOn = (p: Picker, label: string, ms?: number) =>
   until(() => shown(p).some((row) => row.startsWith("▌") && row.slice(1).trim() === label), ms);
+/** Moves the cursor to the row `label`. */
+const goTo = (p: Picker, label: string) => goToRow(p, (row) => row === label);
 /** The title of the session pane, from its top border; empty when it has none. */
 const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
 /** The picker's last line. */
@@ -58,17 +60,11 @@ describe.skipIf(!hasTmux)("m on a session opens the destination step", () => {
     p.press("?");
     expect(await until(() => !p.screen().includes("┌─ keys "))).toBe(true);
   };
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
-
   beforeAll(async () => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -249,12 +245,6 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
     expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
     return p;
   };
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Unfolds the heading `folded`, which then reads `unfolded`. */
   const unfold = async (p: Picker, folded: string, unfolded: string) => {
     await goTo(p, folded);
@@ -269,6 +259,7 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the session", () 
   };
 
   beforeAll(reset);
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -583,17 +574,11 @@ describe.skipIf(!hasTmux)("m on a heading opens the destination step for a conte
     expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
     return p;
   };
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
-
   beforeAll(async () => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -735,28 +720,13 @@ describe.skipIf(!hasTmux)("enter in the destination step moves the context", () 
     expect(await until(() => labels(p)[0] === first, 5000)).toBe(true);
     return p;
   };
-  /** Moves the cursor down to the row `label`, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Moves the cursor of the destination step to the row `row`, as `shown` gives it without the cursor. */
-  const stepTo = async (p: Picker, row: string) => {
-    const at = () => shown(p).findIndex((line) => line.startsWith("▌"));
-    p.press("g", "g");
-    expect(await until(() => at() === 0)).toBe(true);
-    for (let i = 0; i < 12 && shown(p)[at()] !== `▌${row.slice(1)}`; i++) {
-      const from = at();
-      p.press("j");
-      expect(await until(() => at() === from + 1)).toBe(true);
-    }
-    expect(shown(p)[at()]).toBe(`▌${row.slice(1)}`);
-  };
+  const stepTo = (p: Picker, row: string) => goToRow(p, (label) => label === row.trim(), { up: "k", down: "j" });
 
   beforeAll(() => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -1031,17 +1001,13 @@ describe.skipIf(!hasTmux)("the destination step says when a context is in the wa
     expect(await until(() => title(p) === "move Arrakis to")).toBe(true);
     expect(await cursorOn(p, "▾ Atreides")).toBe(true);
   };
-  /** Moves the step's cursor, one row at a time, until it is on `label`. */
-  const stepTo = async (p: Picker, label: string) => {
-    p.press("g", "g");
-    expect(await cursorOn(p, "top level")).toBe(true);
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("j");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
+  /** Moves the step's cursor until it is on `label`. */
+  const stepTo = (p: Picker, label: string) => goToRow(p, (row) => row === label, { up: "k", down: "j" });
 
   beforeAll(() => {
     for (const name of sessions) server.tmux("new-session", "-d", "-s", name, "cat");
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();

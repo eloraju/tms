@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { openStore, storePath } from "../src/store";
 import { readRemembered, remember } from "../src/store/picker";
-import { cli, type Cli, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
+import { cli, type Cli, goToRow, hasTmux, picker, showsContextsView, startServer, unfoldAll, until, type Picker } from "./helpers/e2e";
 
 /** The mark a selected session's row has before its name. */
 const MARK = "● ";
@@ -25,6 +25,8 @@ const marked = (p: Picker) => labels(p).filter((label) => label.startsWith(MARK)
 /** Whether the cursor is on the row `label`, given without the mark. */
 const cursorOn = (p: Picker, label: string, ms?: number) =>
   until(() => shown(p).some((row) => row.startsWith("▌") && unmarked(row.slice(1).trim()) === label), ms);
+/** Moves the cursor to the row `label`, given without the mark. */
+const goTo = (p: Picker, label: string) => goToRow(p, (row) => unmarked(row) === label);
 /** The title of the session pane, from its top border; empty when it has none. */
 const title = (p: Picker) => p.screen().split("\n")[0]!.match(/^┌─ (.*?) ─+┐$/)?.[1] ?? "";
 /** The picker's last line. */
@@ -75,12 +77,6 @@ describe.skipIf(!hasTmux)("c opens the prompts for a new context", () => {
     p.press("BSpace");
     expect(await until(() => !footer(p).includes(`→ ${value}x`))).toBe(true);
   };
-  /** Moves the cursor down to the row `label`, given without the mark, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Presses space on the row `label`, and waits for the title to say `count`. */
   const space = async (p: Picker, label: string, count: string) => {
     await goTo(p, label);
@@ -92,6 +88,7 @@ describe.skipIf(!hasTmux)("c opens the prompts for a new context", () => {
     for (const name of [...members.map(([name]) => name), "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
     for (const [name, path] of members) expect((await tms("context", "adopt", path, "--session", name)).exitCode).toBe(0);
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -269,7 +266,7 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
    * no context: a context created by a test before would be archived, not gone, and its context key taken.
    */
   const reset = async () => {
-    for (const p of pickers.splice(0)) p.close();
+    for (const p of pickers) p.close();
     for (const suffix of ["", "-wal", "-shm"]) rmSync(storePath(env) + suffix, { force: true });
     for (const name of [...members.map(([name]) => name), "scratch"]) {
       if (server.run("has-session", "-t", `=${name}`).exitCode !== 0) server.tmux("new-session", "-d", "-s", name, "cat");
@@ -289,12 +286,6 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
     expect(labels(p)).toEqual(ALL);
     return p;
   };
-  /** Moves the cursor down to the row `label`, given without the mark, from the first row. */
-  const goTo = async (p: Picker, label: string) => {
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, label, 300)); i++) p.press("Down");
-    expect(await cursorOn(p, label)).toBe(true);
-  };
   /** Presses space on the row `label`, and waits for the title to say `count`. */
   const space = async (p: Picker, label: string, count: string) => {
     await goTo(p, label);
@@ -310,6 +301,7 @@ describe.skipIf(!hasTmux)("enter at the title creates the context", () => {
     p.press("Enter");
     expect(await until(() => footer(p).startsWith(` title for ${path} → `))).toBe(true);
   };
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
@@ -506,9 +498,7 @@ describe.skipIf(!hasTmux)("the create prompt says when the context key is taken"
     expect(await showsContextsView(p, 5000)).toBe(true);
     expect(await p.shows("scratch (current)", 5000)).toBe(true);
     await unfoldAll(p);
-    p.press("Home");
-    for (let i = 0; i < 12 && !(await cursorOn(p, "leto", 300)); i++) p.press("Down");
-    expect(await cursorOn(p, "leto")).toBe(true);
+    await goTo(p, "leto");
     p.press("c");
     expect(await until(() => footer(p) === " new context in Atreides →     enter next · esc cancel")).toBe(true);
     return p;
@@ -517,6 +507,7 @@ describe.skipIf(!hasTmux)("the create prompt says when the context key is taken"
   beforeAll(() => {
     for (const name of [...members.map(([name]) => name), "giedi-ops", "scratch"]) server.tmux("new-session", "-d", "-s", name, "cat");
   });
+
 
   afterAll(() => {
     for (const p of pickers) p.close();
