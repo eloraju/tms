@@ -20,6 +20,7 @@
 // data and the tests pass a fake one.
 
 import type { Gh } from "../../skills/tms-harness/shared.ts";
+import { isOurs, unmark } from "../../skills/tms-harness/comments/mark.ts";
 
 export type { Gh };
 
@@ -93,6 +94,40 @@ export function heading(issue: Issue): string {
 /** The levels above a chapter, which a brief chain prints as a heading only. */
 const ABOVE_CHAPTER = ["saga", "arc"];
 
+/**
+ * The numbers of the questions a scene's Approach names: every "Q" followed
+ * by a number ("Rests on Q2.", "Q3 and Q6"), each once, in the order named.
+ */
+export function questionsNamed(body: string): number[] {
+  const lines = body.split("\n");
+  const start = lines.findIndex((line) => /^##\s+Approach\s*$/.test(line.trim()));
+  if (start < 0) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
+  const approach = (end < 0 ? rest : rest.slice(0, end)).join("\n");
+  const numbers = [...approach.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1]));
+  return [...new Set(numbers)];
+}
+
+/**
+ * The chapter's question comments a scene rests on: for each number, the
+ * comment a harness session posted whose first line is `### Q<n>:`, without
+ * its mark, or null when there is none.
+ */
+export async function questionsOf(
+  gh: Gh,
+  chapter: number,
+  numbers: number[],
+): Promise<{ number: number; body: string | null }[]> {
+  const comments = (await view(gh, chapter, true)).comments ?? [];
+  return numbers.map((number) => {
+    const found = comments.find(
+      (c) => isOurs(c.body) && c.body.trimStart().split("\n")[0]!.startsWith(`### Q${number}:`),
+    );
+    return { number, body: found ? unmark(found.body).trim() : null };
+  });
+}
+
 function refLine(ref: Ref): string {
   return `- #${ref.number} [${ref.state.toLowerCase()}] ${ref.title}`;
 }
@@ -146,6 +181,14 @@ async function printChain(
     print(heading(issue) + "\n");
     if (options.brief && issue !== last && ABOVE_CHAPTER.includes(kind(issue))) continue;
     print((issue.body || "(empty body)").trim() + "\n");
+  }
+
+  const numbers = kind(last) === "scene" && last.parent ? questionsNamed(last.body ?? "") : [];
+  if (numbers.length > 0) {
+    print("## Questions this scene rests on\n");
+    for (const question of await questionsOf(gh, last.parent!.number, numbers)) {
+      print((question.body ?? `Q${question.number}: not found on #${last.parent!.number}`) + "\n");
+    }
   }
 
   if (last.blockedBy.nodes.length > 0) {
