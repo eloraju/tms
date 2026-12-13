@@ -675,13 +675,17 @@ nothing yourself, whatever the answer below.
    once it is there. A comment on the chapter starts no turn of yours:
    no watch reads the chapter. You see one that comes without a nudge
    only at your next look, so at each look list the chapter's comments
-   too. A request on the chapter is new when no comment of ours follows
-   it. Once you have answered it, through item 2, 3 or 4, post a comment
-   of your own on the chapter, `Merge request answered: <link to the
-   request>`, unless the `Merge request stands:` comment of item 2
-   already follows it. A request you have answered is not read again: a
-   request stopped by open threads in item 3 needs the developer to ask
-   again, unless it stands.
+   too. A comment on the chapter that asks for a merge, or confirms one,
+   is new while no comment of ours that starts `Merge request answered:`
+   or `Merge request stands:` links to it. Any other comment of ours,
+   such as a verdict, a ready report or a session report, says nothing
+   about it, wherever it sits. Once you have answered a request, through
+   item 2, 3 or 4, post a comment of your own on the chapter,
+   `Merge request answered: <link to the request>`. A confirmation is
+   answered by the `Merge request stands:` comment of item 2, which links
+   to it. A request you have answered is not read again: a request
+   stopped by open threads in item 3 needs the developer to ask again,
+   unless it stands.
 2. **The ready report must hold.** If it does not, merge nothing. It
    holds when it is the latest ready report on the chapter
    (`### Ready to merge: chapter #$ARGUMENTS`) and nothing on GitHub is
