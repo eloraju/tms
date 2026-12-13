@@ -227,6 +227,10 @@ free when both hold:
 An idle session with uncommitted changes has stopped halfway. The worktree
 is not free.
 
+The chapter's plan session may sit in the worktree too, from the start of
+planning, but it changes no file there once the coordinator has started,
+so only the `impl` sessions count.
+
 ## The stack
 
 One scene is one PR. A chapter's PRs form one stack, managed with `gh stack`
