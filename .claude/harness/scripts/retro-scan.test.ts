@@ -460,3 +460,13 @@ test("a substitution inside [[ ]] counts the commands it runs", () => {
   expect(commandsIn(`[[ "$(git status)" ]]`)).toEqual(["[["]);
   expect(commandsIn("[[ -n `git status --porcelain` ]] && echo dirty")).toEqual(["git status", "[[", "echo"]);
 });
+
+test("among the harness's scripts only the scan reads transcripts", async () => {
+  // A script that reads transcripts names their files, which end in .jsonl.
+  const readers: string[] = [];
+  for await (const file of new Bun.Glob("*.ts").scan(import.meta.dir)) {
+    if (file.endsWith(".test.ts")) continue;
+    if ((await Bun.file(join(import.meta.dir, file)).text()).includes(".jsonl")) readers.push(file);
+  }
+  expect(readers.sort()).toEqual(["retro-scan.ts"]);
+});
