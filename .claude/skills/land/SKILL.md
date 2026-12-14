@@ -47,7 +47,16 @@ A scene is **merged** only when both hold:
   ```
 
 The base is the `Base branch:` line in the Approach of the chapter's first
-scene. A PR in the middle of a stack shows as merged into the branch below
+scene, unless the stack was moved onto another branch after the stack
+below it merged (coord's "The base has merged"). Then the base is the
+branch it was moved onto, which the first scene's PR, the bottom of the
+stack, names as its own base:
+
+```sh
+gh pr view <the first scene's pr> --json baseRefName --jq .baseRefName
+```
+
+A PR in the middle of a stack shows as merged into the branch below
 it, so its base alone says nothing about whether its change arrived.
 
 A scene that fails either half is not merged, and so is one you cannot

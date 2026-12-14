@@ -107,7 +107,9 @@ say "the chapter's worktree", that is your own folder.
 
 Take the chapter's open scenes in an order that respects their blocking. A
 fixes scene is one more scene. Start a scene only when the one before it
-is done (step 6). Start each with one command, from the worktree:
+is done (step 6), and, once the stack has a branch, only when its base has
+not merged: a move that is owed comes first (step 7, "The base has
+merged", item 2). Start each with one command, from the worktree:
 
 ```sh
 bun .claude/harness/scripts/start.ts impl <scene> --model opus
@@ -247,7 +249,10 @@ until each is handled (step 8).
 
 ### The base
 
-Before the evaluation, call stack status (`mcp__tms-harness__stack_status`)
+Before the evaluation, see that the stack's base has not merged: while
+it has a merged PR, the stack is moved first ("The base has merged",
+item 2), and you come back here once the move is made. Then call stack
+status (`mcp__tms-harness__stack_status`)
 from a branch of the stack, and look whether any branch needs a restack
 (see "The stack" in the conventions): the base branch may have moved since
 the stack was last put on it. If none does, go on to the
@@ -632,11 +637,15 @@ report" defines it, starts this subsection.
 2. See that the worktree is free (see conventions), and that no scene is
    being built: every scene whose session you told it may begin has its
    PR in the stack. A move rewrites every branch, so it happens between
-   scenes, as a restack does (see "The stack" in the conventions). Then
+   scenes. While a scene is being built, the move is owed, and a restack
+   would not catch it: a base that merged needs no restack. So before you
+   start a scene (step 2) and before "The base" (step 7), check item 1
+   again; while the stack's base has a merged PR, the move comes first,
+   and you start nothing and evaluate nothing until it is made. Then
    nudge the implementing session of the top scene: "your turn in the
-   worktree: move the stack onto <the branch it merged into>". Keep the timer
-   running, as "Waiting" shows, and set it again if it was stopped: the
-   session owes you the move.
+   worktree: move the stack onto <the branch it merged into>". Keep the
+   timer running, as "Waiting" shows, and set it again if it was
+   stopped: the session owes you the move.
 3. On "the stack of #$ARGUMENTS is on <base>", call stack status: its
    `base` is the new branch, and every branch is pushed
    (`"pushed": true`). The stack's base is that branch from then on.
