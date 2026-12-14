@@ -30,7 +30,16 @@ type Entry = {
   endedAt: string | null;
 };
 
-type Block = { type?: string; name?: string; is_error?: boolean | null; content?: unknown; input?: { command?: string } };
+type Block = {
+  type?: string;
+  // A tool_use block's own id, and the id of the call a tool_result answers.
+  id?: string;
+  tool_use_id?: string;
+  name?: string;
+  is_error?: boolean | null;
+  content?: unknown;
+  input?: { command?: string };
+};
 type Rec = {
   type?: string;
   origin?: { kind?: string };
@@ -40,6 +49,10 @@ type Rec = {
   timestamp?: string;
   isSidechain?: boolean;
   message?: { content?: string | Block[] };
+  // Set on the user record that carries a shell call's result when Claude
+  // Code saw the run fail although the call's last command succeeded, as
+  // when the tests fail before a pipe into `tail`. Not always set.
+  toolUseResult?: { hiddenRunFailure?: string };
 };
 
 function textOf(content: unknown): string {
@@ -61,6 +74,7 @@ export type Counts = {
   idleNotices: number;
   interruptions: number;
   toolErrors: number;
+  hiddenFailures: number;
   deniedOrDeclined: number;
   errorsByTool: Record<string, number>;
   repeatedCommands: { count: number; command: string }[];
@@ -80,6 +94,70 @@ function senderOf(rec: Rec, content: string): "developer" | "peer" | "subagent" 
   return text.startsWith("<") ? null : "developer";
 }
 
+function recordsOf(lines: string[], sidechains: boolean): Rec[] {
+  const records: Rec[] = [];
+  for (const line of lines) {
+    if (!line) continue;
+    try {
+      const rec = JSON.parse(line) as Rec;
+      if (sidechains || !rec.isSidechain) records.push(rec);
+    } catch {
+      // A line cut short, as the last one of a running session can be.
+    }
+  }
+  return records;
+}
+
+// How a call ended: an error, a failure Claude Code marked behind a pipe
+// (`hidden`), refused by the developer or a permission (`denied`), or
+// fine. null while its result is not in the transcript.
+export type Outcome = "ok" | "error" | "hidden" | "denied";
+export type Call = { id: string; tool: string; command?: string; outcome: Outcome | null };
+
+const refused = /declined|denied|rejected|doesn't want to proceed/i;
+
+// Every call in the records, in the order made, each with the outcome of
+// the result that answers it, paired by the call's id. A result whose call
+// is not in the records, made before the transcript starts, is a call of
+// the tool `unknown`.
+function callsOf(records: Rec[]): Call[] {
+  const calls: Call[] = [];
+  const byId = new Map<string, Call>();
+  for (const rec of records) {
+    const content = rec.message?.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (rec.type === "assistant" && block.type === "tool_use") {
+        const call: Call = { id: block.id ?? "", tool: block.name ?? "", outcome: null };
+        const command = block.input?.command;
+        if (typeof command === "string") call.command = command;
+        calls.push(call);
+        if (block.id) byId.set(block.id, call);
+      }
+      if (rec.type === "user" && block.type === "tool_result") {
+        let call = byId.get(block.tool_use_id ?? "");
+        if (!call) {
+          call = { id: block.tool_use_id ?? "", tool: "unknown", outcome: null };
+          calls.push(call);
+        }
+        // An error that carries the hidden-failure field too counts once, as
+        // an error.
+        if (block.is_error === true) call.outcome = refused.test(textOf(block.content)) ? "denied" : "error";
+        else if (rec.toolUseResult?.hiddenRunFailure) call.outcome = "hidden";
+        else call.outcome = "ok";
+      }
+    }
+  }
+  return calls;
+}
+
+// Every call one transcript makes, with its outcome. Sidechain records, a
+// subagent's calls inside the session's own transcript, are read only with
+// `sidechains`.
+export function callsIn(lines: string[], options: { sidechains?: boolean } = {}): Call[] {
+  return callsOf(recordsOf(lines, options.sidechains ?? false));
+}
+
 export function scanLines(lines: string[]): Counts {
   let developerMessages = 0;
   let compactions = 0;
@@ -87,24 +165,14 @@ export function scanLines(lines: string[]): Counts {
   let subagentReports = 0;
   let idleNotices = 0;
   let interruptions = 0;
-  let toolErrors = 0;
-  let deniedOrDeclined = 0;
+
   let assistantTurns = 0;
   let first: string | undefined;
   let last: string | undefined;
   const commands = new Map<string, number>();
-  const errorTools = new Map<string, number>();
-  let lastToolName = "";
+  const records = recordsOf(lines, false);
 
-  for (const line of lines) {
-    if (!line) continue;
-    let rec: Rec;
-    try {
-      rec = JSON.parse(line) as Rec;
-    } catch {
-      continue;
-    }
-    if (rec.isSidechain) continue;
+  for (const rec of records) {
     if (rec.timestamp) {
       first ??= rec.timestamp;
       last = rec.timestamp;
@@ -115,7 +183,6 @@ export function scanLines(lines: string[]): Counts {
       assistantTurns++;
       for (const block of content) {
         if (block.type !== "tool_use") continue;
-        lastToolName = block.name ?? "";
         const command = block.input?.command;
         if (block.name === "Bash" && typeof command === "string") {
           commands.set(command, (commands.get(command) ?? 0) + 1);
@@ -146,16 +213,21 @@ export function scanLines(lines: string[]): Counts {
         if (block.type === "text" && textOf([block]).includes("[Request interrupted")) {
           interruptions++;
         }
-        if (block.type !== "tool_result" || block.is_error !== true) continue;
-        // A refused action is counted once, as denied, not also as an error.
-        if (/declined|denied|rejected|doesn't want to proceed/i.test(textOf(block.content))) {
-          deniedOrDeclined++;
-          continue;
-        }
-        toolErrors++;
-        errorTools.set(lastToolName, (errorTools.get(lastToolName) ?? 0) + 1);
       }
     }
+  }
+
+  // A refused action is counted once, as denied, not also as an error.
+  let toolErrors = 0;
+  let hiddenFailures = 0;
+  let deniedOrDeclined = 0;
+  const errorTools = new Map<string, number>();
+  for (const call of callsOf(records)) {
+    if (call.outcome === "hidden") hiddenFailures++;
+    if (call.outcome === "denied") deniedOrDeclined++;
+    if (call.outcome !== "error") continue;
+    toolErrors++;
+    errorTools.set(call.tool, (errorTools.get(call.tool) ?? 0) + 1);
   }
 
   const repeated = [...commands.entries()]
@@ -175,6 +247,7 @@ export function scanLines(lines: string[]): Counts {
     idleNotices,
     interruptions,
     toolErrors,
+    hiddenFailures,
     deniedOrDeclined,
     errorsByTool: Object.fromEntries(errorTools),
     repeatedCommands: repeated,
