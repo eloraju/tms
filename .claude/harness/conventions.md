@@ -323,8 +323,9 @@ What may rewrite a branch below the top of the stack:
   (coord's "The base has merged"). That session calls stack move
   (`mcp__tms-harness__stack_move` with the new base) from a branch of the
   stack, with the worktree clean and every branch pushed. It needs no
-  leave from the developer: it refuses, changing nothing, when the old base has no merged PR into the new one or is no
-  longer on origin (its answer names the push that puts it back), and puts
+  leave from the developer: it refuses, changing nothing, when the old
+  base has no merged PR into the new one or is no longer on origin (its
+  answer names the push that puts it back), and puts
   every branch back, pushing nothing, when a rebase conflicts or would
   change a branch's changes against the branch below. Otherwise it rebases
   every branch bottom up, pushes them all with a lease, moves the stack on
