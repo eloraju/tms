@@ -629,9 +629,12 @@ report" defines it, starts this subsection.
    ```
 
    With no merged PR, nothing has merged under the stack: do nothing.
-2. See that the worktree is free (see conventions). Then nudge the
-   implementing session of the top scene: "your turn in the worktree:
-   move the stack onto <the branch it merged into>". Keep the timer
+2. See that the worktree is free (see conventions), and that no scene is
+   being built: every scene whose session you told it may begin has its
+   PR in the stack. A move rewrites every branch, so it happens between
+   scenes, as a restack does (see "The stack" in the conventions). Then
+   nudge the implementing session of the top scene: "your turn in the
+   worktree: move the stack onto <the branch it merged into>". Keep the timer
    running, as "Waiting" shows, and set it again if it was stopped: the
    session owes you the move.
 3. On "the stack of #$ARGUMENTS is on <base>", call stack status: its
@@ -841,7 +844,9 @@ follows here.
 
 1. Check first, closing nothing yet: follow the land skill's step 1 for
    every scene of the chapter, already closed or not, but skip its adopt
-   line: you adopted in step 1. Look for open change requests against
+   line: you adopted in step 1. Its base is the chapter's base branch
+   above: after a move, the branch the stack was moved onto, not the
+   `Base branch:` line. Look for open change requests against
    each scene
    (`bun .claude/harness/scripts/chain.ts requests <scene>`).
 2. If something is left open (below), go to "Something left open".
