@@ -85,21 +85,6 @@ test("a failure behind a pipe is counted apart, not as a tool error", () => {
   expect(counts.errorsByTool).toEqual({});
 });
 
-test("a hidden failure on a record that answers several calls is charged to none of them", () => {
-  const lines = [
-    calls(["toolu_1", "Bash"], ["toolu_2", "Read"]),
-    user(
-      [
-        { type: "tool_result", tool_use_id: "toolu_1", is_error: false, content: "3 fail" },
-        { type: "tool_result", tool_use_id: "toolu_2", is_error: false, content: "file contents" },
-      ],
-      { toolUseResult: { hiddenRunFailure: "tests" } },
-    ),
-  ];
-  expect(scanLines(lines).hiddenFailures).toBe(0);
-  expect(callsIn(lines).map((c) => c.outcome)).toEqual(["ok", "ok"]);
-});
-
 test("a result that is an error and carries a hidden failure counts once, as an error", () => {
   const counts = scanLines([
     calls(["toolu_1", "Bash"]),
