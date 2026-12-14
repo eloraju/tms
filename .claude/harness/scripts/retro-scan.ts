@@ -35,6 +35,8 @@ type Rec = {
   type?: string;
   origin?: { kind?: string };
   isMeta?: boolean;
+  // Set on the summary Claude Code writes when a session runs out of room.
+  isCompactSummary?: boolean;
   timestamp?: string;
   isSidechain?: boolean;
   message?: { content?: string | Block[] };
@@ -53,6 +55,7 @@ export type Counts = {
   lastRecord: string | null;
   assistantTurns: number;
   developerMessages: number;
+  compactions: number;
   peerMessages: number;
   subagentReports: number;
   idleNotices: number;
@@ -79,6 +82,7 @@ function senderOf(rec: Rec, content: string): "developer" | "peer" | "subagent" 
 
 export function scanLines(lines: string[]): Counts {
   let developerMessages = 0;
+  let compactions = 0;
   let peerMessages = 0;
   let subagentReports = 0;
   let idleNotices = 0;
@@ -117,6 +121,13 @@ export function scanLines(lines: string[]): Counts {
           commands.set(command, (commands.get(command) ?? 0) + 1);
         }
       }
+    }
+
+    // A compaction summary is written as a user record but was not typed by
+    // anyone: it is counted apart, whatever its content's shape.
+    if (rec.type === "user" && rec.isCompactSummary === true) {
+      compactions++;
+      continue;
     }
 
     if (rec.type === "user" && typeof content === "string") {
@@ -158,6 +169,7 @@ export function scanLines(lines: string[]): Counts {
     lastRecord: last ?? null,
     assistantTurns,
     developerMessages,
+    compactions,
     peerMessages,
     subagentReports,
     idleNotices,
