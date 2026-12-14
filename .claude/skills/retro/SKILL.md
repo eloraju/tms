@@ -126,10 +126,11 @@ bun .claude/harness/scripts/retro-scan.ts --scope chapter-$ARGUMENTS
 ```
 
 It prints, per session: messages the developer typed, counted apart from
-nudges by other sessions, subagent reports and idle notices; interruptions,
-tool errors, denied or declined actions, and commands repeated three times
-or more. The
-scan is best effort (the transcript format is undocumented); if a session
+nudges by other sessions, subagent reports and idle notices; compaction
+summaries, counted apart as `compactions`, the times the session ran out of
+room, which are not developer messages; interruptions, tool errors, denied
+or declined actions, and commands repeated three times or more. The scan is
+best effort (the transcript format is undocumented); if a session
 shows all zeros, treat that as "unknown", not "clean".
 
 The developer's interruptions and corrections are the strongest signal
