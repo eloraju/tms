@@ -22,8 +22,27 @@ test("only a message typed by a person counts as a developer message", () => {
   expect(counts.idleNotices).toBe(1);
 });
 
+// A compaction summary as Claude Code writes it: a user record with the
+// flag, no origin and no isMeta, its text not starting with "<".
+const compactSummary = (text = "This session is being continued from a previous conversation.") =>
+  user(text, { isCompactSummary: true, isVisibleInTranscriptOnly: true });
+
 test("a message with no origin, from an older transcript, counts as typed", () => {
-  expect(scanLines([user("please stop")]).developerMessages).toBe(1);
+  const counts = scanLines([user("please stop")]);
+  expect(counts.developerMessages).toBe(1);
+  expect(counts.compactions).toBe(0);
+});
+
+test("a compaction summary is counted apart, not as a developer message", () => {
+  const counts = scanLines([user("close the chapter", { origin: { kind: "human" } }), compactSummary()]);
+  expect(counts.developerMessages).toBe(1);
+  expect(counts.compactions).toBe(1);
+});
+
+test("a compaction summary whose content is text blocks is counted apart too", () => {
+  const counts = scanLines([user([{ type: "text", text: "This session is being continued." }], { isCompactSummary: true })]);
+  expect(counts.developerMessages).toBe(0);
+  expect(counts.compactions).toBe(1);
 });
 
 test("an interruption is not a developer message", () => {
@@ -181,6 +200,15 @@ describe("the script", () => {
     expect(found).toMatchObject({ session: "impl-12", name: "impl-12-spice-harvest", assistantTurns: 3 });
     expect(found.transcript).toEndWith(`${sessionId}.jsonl`);
     expect(missing).toEqual({ session: "impl-13", transcript: null, note: "transcript not found" });
+  });
+
+  test("the per-session report counts a compaction summary apart from the developer's messages", async () => {
+    await Bun.write(
+      join(config, "projects", "-giedi-prime", `${sessionId}.jsonl`),
+      [user("harvest the spice", { origin: { kind: "human" } }), compactSummary()].join("\n"),
+    );
+    const [found] = JSON.parse(await scan());
+    expect(found).toMatchObject({ session: "impl-12", developerMessages: 1, compactions: 1 });
   });
 });
 
