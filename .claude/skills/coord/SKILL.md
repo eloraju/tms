@@ -498,7 +498,8 @@ the comments with `ours` true, or without `ours`.
 
 No session owes you anything now, so you wait without a timer. Stop the
 timer "Waiting" keeps, unless a standing merge request waits on open
-threads ("A merge is asked for", item 3), and watch every open PR of the stack with pr watch
+threads ("A merge is asked for", item 3) or a session owes you the
+answer to a merge ("A merge is asked for", item 4), and watch every open PR of the stack with pr watch
 (`mcp__tms-harness__pr_watch`, the PR's number), one call for each. Then
 end your turn. A watch reads its PR outside the model and starts a turn
 in this session only when someone other than a harness session changed
@@ -513,7 +514,7 @@ the report. Three things end it here:
   check it as "The stack" in the conventions shows. The developer need
   not ask for this restack. A base that moved because the stack's PRs
   merged into it has not moved under the stack: it ends nothing, and you
-  wait for the developer's word, as above.
+  go on from step 9 once GitHub shows every PR of the stack merged.
 - **A developer's thread with no outcome after the developer's last
   reply.** At a turn a watch starts, list the unresolved threads of the
   PR it names (thread list, `mcp__tms-harness__thread_list`). A
@@ -803,7 +804,8 @@ nothing yourself, whatever the answer below.
 
    From then on the request stands. A request stands when the chapter
    has a comment of ours that starts `Merge request stands:` (issue
-   comment list with `ours` true). After each new ready report ("The
+   comment list with `ours` true) and no comment of ours that starts
+   `Merge request answered:` links to that marker (item 4). After each new ready report ("The
    ready report"), and at each turn while the report holds ("After the
    report"), a standing request sends you to item 3 without the
    developer asking again.
@@ -824,6 +826,9 @@ nothing yourself, whatever the answer below.
    this item. Stop it once no thread is open.
 4. **Nothing blocks: the implementing sessions merge.** You merge
    nothing with your own hands, here as everywhere.
+   While a merge of this item is under way, from the first nudge below
+   until its last answer, no turn starts it again: a standing request,
+   or a request that comes meanwhile, waits for that answer.
    1. See that the worktree is free (see conventions). Then nudge the
       session of the top scene: "your turn in the worktree: merge the
       stack of #$ARGUMENTS". It merges the whole stack with one command
@@ -844,9 +849,12 @@ nothing yourself, whatever the answer below.
       above it, so nothing above that PR is merged. Read the answer on
       the chapter, and tell the developer which PR was refused, by its
       number and link, and what GitHub answered, as the session posted
-      it. A PR below it that merged stays merged. Then wait for the
-      developer's word; a new request starts this step again from
-      item 1.
+      it. A PR below it that merged stays merged. If the request
+      stands, it stands no more: post
+      `Merge request answered: <link to its Merge request stands: comment>`
+      on the chapter, with issue comment post. Then wait for the
+      developer's word; a new request starts "A merge is asked for"
+      again from its item 1.
 
 At items 2, 3 and 4, tell the developer only what differs from what you
 last told them about this request: a standing request that comes back to
@@ -989,7 +997,8 @@ screen.
   that a lost nudge costs a delay and nothing more. The one wait without
   it is the wait after the ready report, which watches the PRs instead
   (step 7, "After the report"), unless a standing merge request waits
-  on open threads ("A merge is asked for", item 3). Set a timer as a
+  on open threads ("A merge is asked for", item 3) or a session owes you
+  the answer to a merge (its item 4). Set a timer as a
   background command that sleeps and exits; a sleep in the foreground is
   refused. When it ends, look, and set it again. Never run two.
 
