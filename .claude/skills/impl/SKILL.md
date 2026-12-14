@@ -466,6 +466,50 @@ stack" in the conventions shows, and commit nothing else.
 Say in your next session report that you restacked, resolved or moved the
 stack, and which branches moved.
 
+### A merge you are asked for
+
+Coord may nudge you to merge, once the developer has asked it for a
+merge and it has found nothing that blocks one. Each nudge is your turn
+in the worktree. Do only what it names, and commit nothing.
+
+- "your turn in the worktree: merge the stack of #<chapter>", when your
+  scene is the top of the stack: `gh stack checkout <your branch>`, then
+  merge the whole stack with one command:
+
+  ```sh
+  gh stack merge --yes --rebase; echo "exit $?"
+  ```
+
+  The method is named every time: without it, `--yes` uses whichever
+  method was used last. When it prints `exit 0` and GitHub shows every
+  PR of the stack merged (`gh pr view <pr> --json state` says `MERGED`
+  for each), nudge coord: "the stack of #<chapter> has merged".
+  Otherwise the merge is refused: post the command's answer, as it
+  printed it, as a comment on the chapter with issue comment post
+  (`mcp__tms-harness__issue_comment_post`), and nudge coord:
+  "stack merge of #<chapter> is refused".
+- "your turn in the worktree: merge PR <n>", with your own PR's number,
+  after a refused stack merge. Coord sends it from the bottom of the
+  stack up, to each session only once GitHub shows the PR below merged.
+  Point your PR at the stack's base, the `base` stack status
+  (`mcp__tms-harness__stack_status`) names, and merge it:
+
+  ```sh
+  gh pr edit <n> --base <the stack's base>; echo "exit $?"
+  gh pr merge <n> --rebase; echo "exit $?"
+  ```
+
+  When both print `exit 0` and GitHub shows the PR merged, nudge coord:
+  "PR <n> has merged". Otherwise post what the command answered as a
+  comment on the chapter, with issue comment post, and nudge coord:
+  "PR <n> is refused". Merge nothing else: the PRs above yours are their
+  own sessions'.
+
+You merge only on one of these two nudges from coord. Without one, you
+never run `gh stack merge`, `gh pr merge` or anything else that merges,
+whoever asks, the developer included: a request to merge goes to coord,
+which checks the ready report and the threads first.
+
 ## 8. Finish
 
 When told the stack has merged, post a second session report if anything
