@@ -6,8 +6,8 @@
 // Usage: retro-scan.ts --scope chapter-123 [--commands]
 //
 // With --commands it prints only how many times each shell command was run
-// by the sessions and their subagents, as one count for the scope, and no
-// transcript path or session name.
+// by the sessions and their subagents, and how many of those calls failed,
+// as one count for the scope, and no transcript path or session name.
 //
 // BEST EFFORT. The transcript format is internal to Claude Code and not
 // documented; it can change between versions. If the counts look wrong,
@@ -511,7 +511,14 @@ function nameOf(words: string[]): string | null {
 // variable set in the call is filled in where a later command uses it, as
 // in `R=scripts/registry.ts; bun $R`.
 export function commandsIn(call: string): string[] {
-  const names = new Set<string>();
+  return [...new Set(commandNames(call))];
+}
+
+// The name of each command one shell call runs, as commandsIn names them,
+// in the order the call runs them, once for each command: so the last name
+// is the last command's.
+function commandNames(call: string): string[] {
+  const names: string[] = [];
   const variables = new Map<string, string>();
   // In a case statement, the words up to `)` after `in` or `;;` are a
   // pattern, even across the `|` of its alternatives.
@@ -552,37 +559,48 @@ export function commandsIn(call: string): string[] {
         word.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (whole, name) => variables.get(name) ?? whole),
       );
     const name = nameOf(filled);
-    if (name) names.add(name);
+    if (name) names.push(name);
   }
-  return [...names];
+  return names;
 }
 
-export type CommandCount = { calls: number; byCommand: Map<string, number> };
+export type CommandCount = {
+  calls: number;
+  failed: number;
+  byCommand: Map<string, { calls: number; failed: number }>;
+};
 
 export function newCommandCount(): CommandCount {
-  return { calls: 0, byCommand: new Map() };
+  return { calls: 0, failed: 0, byCommand: new Map() };
 }
 
-// Add the shell calls in one transcript to a running count. Unlike
-// scanLines, it reads sidechain records, so a subagent's transcript counts.
+// The commands of one shell call that its failure is charged to. A call
+// that failed openly charges every command in it. A call that failed behind
+// a pipe charges every command but the last, which succeeded and hid the
+// failure, unless an earlier command of the call has the same name.
+function chargedFor(command: string, outcome: Outcome | null): Set<string> {
+  if (outcome === "error") return new Set(commandsIn(command));
+  if (outcome !== "hidden") return new Set();
+  const names = commandNames(command);
+  return new Set(names.slice(0, -1));
+}
+
+// Add the shell calls in one transcript to a running count, each with
+// whether it failed: openly, or behind a pipe where Claude Code marked it.
+// A refused call is not a failure. Unlike scanLines, it reads sidechain
+// records, so a subagent's transcript counts.
 export function countCommands(lines: string[], count: CommandCount): void {
-  for (const line of lines) {
-    if (!line) continue;
-    let rec: Rec;
-    try {
-      rec = JSON.parse(line) as Rec;
-    } catch {
-      continue;
-    }
-    const content = rec.message?.content;
-    if (rec.type !== "assistant" || !Array.isArray(content)) continue;
-    for (const block of content) {
-      const command = block.input?.command;
-      if (block.type !== "tool_use" || block.name !== "Bash" || typeof command !== "string") continue;
-      count.calls++;
-      for (const name of commandsIn(command)) {
-        count.byCommand.set(name, (count.byCommand.get(name) ?? 0) + 1);
-      }
+  for (const call of callsIn(lines, { sidechains: true })) {
+    if (call.tool !== "Bash" || call.command === undefined) continue;
+    count.calls++;
+    const failed = call.outcome === "error" || call.outcome === "hidden";
+    if (failed) count.failed++;
+    const charged = chargedFor(call.command, call.outcome);
+    for (const name of commandsIn(call.command)) {
+      const entry = count.byCommand.get(name) ?? { calls: 0, failed: 0 };
+      entry.calls++;
+      if (charged.has(name)) entry.failed++;
+      count.byCommand.set(name, entry);
     }
   }
 }
@@ -634,11 +652,10 @@ async function main() {
       }
     }
     const byCommand = [...count.byCommand.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([command, calls]) => ({ command, calls }));
-    console.log(
-      JSON.stringify({ transcripts, subagentTranscripts, missing, calls: count.calls, byCommand }, null, 2),
-    );
+      .sort((a, b) => b[1].calls - a[1].calls || a[0].localeCompare(b[0]))
+      .map(([command, { calls, failed }]) => ({ command, calls, failed }));
+    const { calls, failed } = count;
+    console.log(JSON.stringify({ transcripts, subagentTranscripts, missing, calls, failed, byCommand }, null, 2));
     return;
   }
 

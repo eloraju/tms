@@ -147,7 +147,63 @@ function counted(lines: string[]) {
 test("a chained call counts each distinct command once", () => {
   const count = counted([bash("git status && git status | head -5")]);
   expect(count.calls).toBe(1);
-  expect(Object.fromEntries(count.byCommand)).toEqual({ "git status": 1, head: 1 });
+  expect(Object.fromEntries(count.byCommand)).toEqual({
+    "git status": { calls: 1, failed: 0 },
+    head: { calls: 1, failed: 0 },
+  });
+});
+
+// A shell call with an id, so a result can answer it.
+const shell = (id: string, command: string, extra: object = {}) =>
+  JSON.stringify({
+    type: "assistant",
+    message: { content: [{ type: "tool_use", id, name: "Bash", input: { command } }] },
+    ...extra,
+  });
+const hidden = { toolUseResult: { hiddenRunFailure: "tests" } };
+
+test("an open failure is charged to every command of the call", () => {
+  const count = counted([shell("toolu_1", "git fetch && git rebase main"), result("toolu_1", "conflict", true)]);
+  expect(count.failed).toBe(1);
+  expect(Object.fromEntries(count.byCommand)).toEqual({
+    "git fetch": { calls: 1, failed: 1 },
+    "git rebase": { calls: 1, failed: 1 },
+  });
+});
+
+test("a failure behind a pipe is not charged to the last command", () => {
+  const count = counted([
+    shell("toolu_1", "bun test 2>&1 | tail -5"),
+    result("toolu_1", "3 fail", false, hidden),
+    calls(["toolu_2", "Read"]),
+    result("toolu_2", "the file", false),
+  ]);
+  expect(count.failed).toBe(1);
+  expect(Object.fromEntries(count.byCommand)).toEqual({
+    "bun test": { calls: 1, failed: 1 },
+    tail: { calls: 1, failed: 0 },
+  });
+});
+
+test("a failure behind a pipe is charged to the last command when an earlier one has its name", () => {
+  const count = counted([shell("toolu_1", "grep -c spice a | grep -v 0"), result("toolu_1", "", false, hidden)]);
+  expect(count.byCommand.get("grep")).toEqual({ calls: 1, failed: 1 });
+});
+
+test("a refused call is not a failure, and a subagent's failure counts", () => {
+  const count = counted([
+    shell("toolu_1", "git push"),
+    result("toolu_1", "The user doesn't want to proceed with this tool use.", true),
+    shell("toolu_2", "git push", { isSidechain: true }),
+    result("toolu_2", "exit code 1", true, { isSidechain: true }),
+    shell("toolu_3", "ls"),
+  ]);
+  expect(count.calls).toBe(3);
+  expect(count.failed).toBe(1);
+  expect(Object.fromEntries(count.byCommand)).toEqual({
+    "git push": { calls: 2, failed: 1 },
+    ls: { calls: 1, failed: 0 },
+  });
 });
 
 test("commands are named by their kind", () => {
@@ -209,11 +265,21 @@ describe("the script", () => {
     const project = join(config, "projects", "-giedi-prime");
     await Bun.write(
       join(project, `${sessionId}.jsonl`),
-      [bash("git status && git status | head -5"), bash("bun test"), bash("/tmp/caladan/harvest.sh --now")].join("\n"),
+      [
+        bash("git status && git status | head -5"),
+        shell("toolu_1", "bun test"),
+        result("toolu_1", "exit code 1", true),
+        bash("/tmp/caladan/harvest.sh --now"),
+      ].join("\n"),
     );
+    const sidechain = { isSidechain: true };
     await Bun.write(
       join(project, sessionId, "subagents", "agent-a1.jsonl"),
-      [bash("git status", { isSidechain: true }), bash("grep -r spice .", { isSidechain: true })].join("\n"),
+      [
+        bash("git status", sidechain),
+        shell("toolu_2", "grep -r spice .", sidechain),
+        result("toolu_2", "exit code 2", true, sidechain),
+      ].join("\n"),
     );
   });
 
@@ -238,24 +304,42 @@ describe("the script", () => {
     return stdout;
   }
 
-  test("with --commands it counts the calls of the sessions and their subagents", async () => {
+  test("with --commands it counts the calls and failures of the sessions and their subagents", async () => {
     const stdout = await scan("--commands");
     expect(JSON.parse(stdout)).toEqual({
       transcripts: 1,
       subagentTranscripts: 1,
       missing: 1,
       calls: 5,
+      failed: 2,
       byCommand: [
-        { command: "git status", calls: 2 },
-        { command: "bun test", calls: 1 },
-        { command: "grep", calls: 1 },
-        { command: "harvest.sh", calls: 1 },
-        { command: "head", calls: 1 },
+        { command: "git status", calls: 2, failed: 0 },
+        { command: "bun test", calls: 1, failed: 1 },
+        { command: "grep", calls: 1, failed: 1 },
+        { command: "harvest.sh", calls: 1, failed: 0 },
+        { command: "head", calls: 1, failed: 0 },
       ],
     });
     for (const secret of [config, swarm, sessionId, "bbbb-2222", "impl-12", "impl-13", "giedi", "caladan", "/"]) {
       expect(stdout).not.toContain(secret);
     }
+  });
+
+  test("a failure behind a pipe is counted and listed under the command that failed", async () => {
+    await rm(join(config, "projects", "-giedi-prime", sessionId), { recursive: true });
+    await Bun.write(
+      join(config, "projects", "-giedi-prime", `${sessionId}.jsonl`),
+      [
+        shell("toolu_1", "bun test 2>&1 | tail -5"),
+        result("toolu_1", "3 fail", false, hidden),
+        calls(["toolu_2", "Read"]),
+        result("toolu_2", "the file", false),
+      ].join("\n"),
+    );
+    const { failed, byCommand } = JSON.parse(await scan("--commands"));
+    expect(failed).toBe(1);
+    expect(byCommand).toContainEqual({ command: "bun test", calls: 1, failed: 1 });
+    expect(byCommand).toContainEqual({ command: "tail", calls: 1, failed: 0 });
   });
 
   test("without --commands the output is the per-session report", async () => {
