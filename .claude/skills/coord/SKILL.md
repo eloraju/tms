@@ -499,12 +499,12 @@ the comments with `ours` true, or without `ours`.
 No session owes you anything now, so you wait without a timer. Stop the
 timer "Waiting" keeps, unless a standing merge request waits on open
 threads ("A merge is asked for", item 3) or a session owes you the
-answer to a merge ("A merge is asked for", item 4), and watch every open PR of the stack with pr watch
-(`mcp__tms-harness__pr_watch`, the PR's number), one call for each. Then
-end your turn. A watch reads its PR outside the model and starts a turn
-in this session only when someone other than a harness session changed
-the PR, or it merged or closed; a watch on a PR that merged or closed
-ends by itself.
+answer to a merge ("A merge is asked for", item 4), and watch every
+open PR of the stack with pr watch (`mcp__tms-harness__pr_watch`, the
+PR's number), one call for each. Then end your turn. A watch reads its
+PR outside the model and starts a turn in this session only when
+someone other than a harness session changed the PR, or it merged or
+closed; a watch on a PR that merged or closed ends by itself.
 
 At each such turn, and whenever the developer writes, look for what ends
 the report. Three things end it here:
@@ -805,10 +805,10 @@ nothing yourself, whatever the answer below.
    From then on the request stands. A request stands when the chapter
    has a comment of ours that starts `Merge request stands:` (issue
    comment list with `ours` true) and no comment of ours that starts
-   `Merge request answered:` links to that marker (item 4). After each new ready report ("The
-   ready report"), and at each turn while the report holds ("After the
-   report"), a standing request sends you to item 3 without the
-   developer asking again.
+   `Merge request answered:` links to that marker (item 4). After each
+   new ready report ("The ready report"), and at each turn while the
+   report holds ("After the report"), a standing request sends you to
+   item 3 without the developer asking again.
 3. **No thread may be open.** List the threads of every PR of the stack
    (`gh stack view --json` lists them) with thread list
    (`mcp__tms-harness__thread_list`), unresolved only. Every unresolved
@@ -842,9 +842,9 @@ nothing yourself, whatever the answer below.
       bottom of the stack up. Nudge the session of the bottom PR that is
       not merged: "your turn in the worktree: merge PR <n>". Wait for
       "PR <n> has merged" or "PR <n> is refused". On "has merged", see
-      on GitHub that the PR is merged, and only then nudge the session of
-      the PR above it the same way. Go on until every PR of the stack is
-      merged, then go on from step 9.
+      on GitHub that the PR is merged and that the worktree is free, and
+      only then nudge the session of the PR above it the same way. Go
+      on until every PR of the stack is merged, then go on from step 9.
    4. At the first "PR <n> is refused", stop the line: nudge no session
       above it, so nothing above that PR is merged. Read the answer on
       the chapter, and tell the developer which PR was refused, by its
@@ -869,8 +869,9 @@ a PR watch's turn for a merge, an implementing session's nudge that the
 stack or the last PR of it has merged ("A merge is asked for", item 4),
 or the developer's word that it has merged, as step 7 "After the
 report" defines it: in this session, in a comment the developer wrote,
-or in a `The developer said:` comment on the chapter or a PR. The chapter's base branch is the one from step 1, or the
-branch the stack was last moved onto (step 7, "The base has merged").
+or in a `The developer said:` comment on the chapter or a PR. The
+chapter's base branch is the one from step 1, or the branch the stack
+was last moved onto (step 7, "The base has merged").
 
 This is the one place you close issues.
 

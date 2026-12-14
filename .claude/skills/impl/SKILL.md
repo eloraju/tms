@@ -466,7 +466,7 @@ stack" in the conventions shows, and commit nothing else.
 Say in your next session report that you restacked, resolved or moved the
 stack, and which branches moved.
 
-### A merge you are asked for
+## 8. A merge you are asked for
 
 Coord may nudge you to merge, once the developer has asked it for a
 merge and it has found nothing that blocks one. Each nudge is your turn
@@ -510,7 +510,7 @@ never run `gh stack merge`, `gh pr merge` or anything else that merges,
 whoever asks, the developer included: a request to merge goes to coord,
 which checks the ready report and the threads first.
 
-## 8. Finish
+## 9. Finish
 
 When told the stack has merged, post a second session report if anything
 happened since the first. Do not end your registry entry yet: the retro
