@@ -160,8 +160,9 @@ and the calls and failures by command. Post it as a comment on the arc, headed
   calls, and that a call chaining several commands counts once for each
   distinct command in it;
 - that a failure in a call with several commands is counted against each
-  of them, except the last command of a pipe, which hid the failure, and
-  that a failure behind a pipe is counted only when Claude Code marked it;
+  of them, except, for a failure behind a pipe, the last command the call
+  runs, since that command decided the exit and hid the failure; and that
+  a failure behind a pipe is counted only when Claude Code marked it;
 - if any transcript was missing, how many sessions' transcripts, and that
   their commands are not in the count;
 - a table of calls and failures by command, most frequent first;

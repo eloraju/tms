@@ -185,6 +185,15 @@ test("a failure behind a pipe is not charged to the last command", () => {
   });
 });
 
+test("a failure behind a pipe is not charged to the last command the call runs, even after the pipe", () => {
+  const count = counted([shell("toolu_1", "bun test 2>&1 | tail -5; echo done"), result("toolu_1", "", false, hidden)]);
+  expect(Object.fromEntries(count.byCommand)).toEqual({
+    "bun test": { calls: 1, failed: 1 },
+    tail: { calls: 1, failed: 1 },
+    echo: { calls: 1, failed: 0 },
+  });
+});
+
 test("a failure behind a pipe is charged to the last command when an earlier one has its name", () => {
   const count = counted([shell("toolu_1", "grep -c spice a | grep -v 0"), result("toolu_1", "", false, hidden)]);
   expect(count.byCommand.get("grep")).toEqual({ calls: 1, failed: 1 });
