@@ -484,8 +484,8 @@ item 2), go on to its item 3 without the developer asking again.
 
 Post your session report on the chapter (see conventions). Post it once:
 when this step runs again, post a second one only if something happened
-since the first. Then stay alive until the developer says the stack has
-merged, and go on from step 9 then. Do not mark your registry entry
+since the first. Then stay alive until GitHub shows the stack merged,
+and go on from step 9 then. Do not mark your registry entry
 ended.
 
 The developer's word, here and in steps 8 and 9, is what the developer
@@ -822,9 +822,31 @@ nothing yourself, whatever the answer below.
    standing request waits on open threads, keep the timer "Waiting"
    describes running beside the watches, and at each look come back to
    this item. Stop it once no thread is open.
-4. **Nothing blocks.** Until the merge itself is added to this step,
-   the step ends here: tell the developer that the stack of chapter
-   #$ARGUMENTS has no open thread.
+4. **Nothing blocks: the implementing sessions merge.** You merge
+   nothing with your own hands, here as everywhere.
+   1. See that the worktree is free (see conventions). Then nudge the
+      session of the top scene: "your turn in the worktree: merge the
+      stack of #$ARGUMENTS". It merges the whole stack with one command
+      (the implementing skill's "A merge you are asked for"). Wait, as
+      "Waiting" shows, for its nudge "the stack of #$ARGUMENTS has
+      merged" or "stack merge of #$ARGUMENTS is refused".
+   2. On "has merged", check on GitHub that every PR of the stack is
+      merged (`gh pr view <pr> --json state`), and go on from step 9.
+   3. On "is refused", read its answer on the chapter. Then the
+      implementing sessions merge their own PRs, one at a time, from the
+      bottom of the stack up. Nudge the session of the bottom PR that is
+      not merged: "your turn in the worktree: merge PR <n>". Wait for
+      "PR <n> has merged" or "PR <n> is refused". On "has merged", see
+      on GitHub that the PR is merged, and only then nudge the session of
+      the PR above it the same way. Go on until every PR of the stack is
+      merged, then go on from step 9.
+   4. At the first "PR <n> is refused", stop the line: nudge no session
+      above it, so nothing above that PR is merged. Read the answer on
+      the chapter, and tell the developer which PR was refused, by its
+      number and link, and what GitHub answered, as the session posted
+      it. A PR below it that merged stays merged. Then wait for the
+      developer's word; a new request starts this step again from
+      item 1.
 
 At items 2, 3 and 4, tell the developer only what differs from what you
 last told them about this request: a standing request that comes back to
@@ -832,11 +854,14 @@ the same answer at each look adds nothing to repeat.
 
 ## 9. After the merge
 
-This step begins when the developer says the stack has merged, in the
-developer's word as step 7 "After the report" defines it: in this
-session, in a comment the developer wrote, or in a `The developer said:`
-comment on the chapter or a PR. Look at GitHub before you act, as with
-any nudge. The chapter's base branch is the one from step 1, or the
+This step begins when GitHub shows the stack merged: every PR of the
+stack merged (`gh pr view <pr> --json state`). What brings you here is
+any of these, and you check GitHub before you act, as with any nudge:
+a PR watch's turn for a merge, an implementing session's nudge that the
+stack or the last PR of it has merged ("A merge is asked for", item 4),
+or the developer's word that it has merged, as step 7 "After the
+report" defines it: in this session, in a comment the developer wrote,
+or in a `The developer said:` comment on the chapter or a PR. The chapter's base branch is the one from step 1, or the
 branch the stack was last moved onto (step 7, "The base has merged").
 
 This is the one place you close issues.
@@ -1039,9 +1064,9 @@ You tell the developer in exactly these cases, and in no other:
    started; the report is on the chapter.
 8. **A merge asked for is blocked** ("A merge is asked for"): the stack
    is not ready, with what it waits for and the question whether it is
-   the stack they meant; or threads are open, each by its link and PR.
-   While that step ends at its item 4, also that nothing blocks it: the
-   stack has no open thread.
+   the stack they meant; or threads are open, each by its link and PR;
+   or a PR's merge was refused after the stack merge was, with the PR
+   by its number and link and what GitHub answered.
 9. **A move of the stack is refused** (step 7, "The base has merged"):
    the stack is not on the branch its base merged into, and stack move's
    answer is on the chapter.
@@ -1050,7 +1075,9 @@ Telling the developer is not stopping. Work that does not depend on the
 answer goes on, and so does your wait: the timer keeps running, except
 after the ready report (case 4). There you wait on the PR
 watches alone, as "After the report" in step 7 says, unless a standing
-merge request waits on open threads ("A merge is asked for", item 3).
+merge request waits on open threads ("A merge is asked for", item 3),
+or a session owes you the answer to a merge ("A merge is asked for",
+item 4).
 
 ### What you decide yourself
 
