@@ -126,11 +126,6 @@ function callsOf(records: Rec[]): Call[] {
   for (const rec of records) {
     const content = rec.message?.content;
     if (!Array.isArray(content)) continue;
-    // The hidden-failure field belongs to the record, not to one result: it
-    // is charged only when the record answers one call, since with several
-    // there is no telling which of them failed.
-    const hidden =
-      Boolean(rec.toolUseResult?.hiddenRunFailure) && content.filter((b) => b.type === "tool_result").length === 1;
     for (const block of content) {
       if (rec.type === "assistant" && block.type === "tool_use") {
         const call: Call = { id: block.id ?? "", tool: block.name ?? "", outcome: null };
@@ -148,7 +143,7 @@ function callsOf(records: Rec[]): Call[] {
         // An error that carries the hidden-failure field too counts once, as
         // an error.
         if (block.is_error === true) call.outcome = refused.test(textOf(block.content)) ? "denied" : "error";
-        else if (hidden) call.outcome = "hidden";
+        else if (rec.toolUseResult?.hiddenRunFailure) call.outcome = "hidden";
         else call.outcome = "ok";
       }
     }
@@ -170,7 +165,6 @@ export function scanLines(lines: string[]): Counts {
   let subagentReports = 0;
   let idleNotices = 0;
   let interruptions = 0;
-
   let assistantTurns = 0;
   let first: string | undefined;
   let last: string | undefined;
