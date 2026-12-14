@@ -507,9 +507,11 @@ in the worktree. Do only what it names, and commit nothing.
   ```
 
   When the merge prints `exit 0` and GitHub shows the PR merged, nudge
-  coord: "PR <n> has merged". When the PR is refused, at either command,
-  post what the command answered as a comment on the chapter, with issue
-  comment post, and nudge coord: "PR <n> is refused". Merge nothing else: the PRs above yours are their
+  coord: "PR <n> has merged". Anything else is a refusal: the retarget
+  failed, the merge printed another exit, or GitHub does not show the PR
+  merged. Then post what the command answered as a comment on the
+  chapter, with issue comment post, and nudge coord: "PR <n> is
+  refused". Merge nothing else: the PRs above yours are their
   own sessions'.
 
 You merge only on one of these two nudges from coord. Without one, you
