@@ -354,8 +354,13 @@ What may rewrite a branch below the top of the stack:
 
 - Never run `gh stack submit` without `--auto`, and never run
   `gh stack modify`: both open an interactive screen.
-- Never run `gh stack merge`, `gh pr merge` or anything else that merges.
-  The developer merges.
+- No session merges, unless the coordinator asked it to, on the
+  developer's request, as the implementing skill's step "A merge you are
+  asked for" shows: then the implementing session of the top scene runs
+  `gh stack merge` for the whole stack, or, after that is refused, each
+  implementing session runs `gh pr merge` for its own PR. Without that
+  nudge, no session runs `gh stack merge`, `gh pr merge` or anything
+  else that merges. The coordinator and the legate never merge.
 - `gh stack` does not stash. Commit before any restack.
 - A branch is pushed when stack push or stack status says `"pushed": true`
   for it: its `local` head and its `remote` head, read from origin, are the
@@ -436,7 +441,7 @@ against the harness, not for the session.
 
 ## Never
 
-- Never merge, and never close an issue that has open sub-issues.
+- Never close an issue that has open sub-issues.
 - Never edit a plan, spec or ADR you did not author.
 - Never post transcript content, local paths or session names to GitHub.
 - Never run the product's CLI by hand unless its state path and its tmux
