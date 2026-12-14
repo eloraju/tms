@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandsIn, countCommands, newCommandCount, scanLines } from "./retro-scan.ts";
+import { callsIn, commandsIn, countCommands, newCommandCount, scanLines } from "./retro-scan.ts";
 
 const user = (content: unknown, extra: object = {}) =>
   JSON.stringify({ type: "user", message: { content }, ...extra });
@@ -51,19 +51,84 @@ test("an interruption is not a developer message", () => {
   expect(counts.developerMessages).toBe(0);
 });
 
-test("a refused action is counted as denied and not also as a tool error", () => {
-  const call = (name: string) =>
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name, input: { command: "x" } }] } });
-  const result = (text: string) => user([{ type: "tool_result", is_error: true, content: text }]);
+// One assistant record that makes the given calls, each a [id, tool] pair.
+const calls = (...made: [string, string][]) =>
+  JSON.stringify({
+    type: "assistant",
+    message: { content: made.map(([id, name]) => ({ type: "tool_use", id, name, input: { command: "x" } })) },
+  });
+const result = (id: string, text: string, isError: boolean, extra: object = {}) =>
+  user([{ type: "tool_result", tool_use_id: id, is_error: isError, content: text }], extra);
+
+test("an error is charged to the call it answers, not to the last call made", () => {
   const counts = scanLines([
-    call("Bash"),
-    result("Permission for this action was denied"),
-    call("Bash"),
-    result("exit code 1"),
+    calls(["toolu_1", "Bash"], ["toolu_2", "Read"]),
+    result("toolu_1", "exit code 1", true),
+    result("toolu_2", "file contents", false),
   ]);
-  expect(counts.deniedOrDeclined).toBe(1);
   expect(counts.toolErrors).toBe(1);
   expect(counts.errorsByTool).toEqual({ Bash: 1 });
+});
+
+test("an error whose call is not in the transcript is charged to unknown", () => {
+  const counts = scanLines([calls(["toolu_2", "Read"]), result("toolu_1", "exit code 1", true)]);
+  expect(counts.errorsByTool).toEqual({ unknown: 1 });
+});
+
+test("a failure behind a pipe is counted apart, not as a tool error", () => {
+  const counts = scanLines([
+    calls(["toolu_1", "Bash"]),
+    result("toolu_1", "3 fail", false, { toolUseResult: { hiddenRunFailure: "tests" } }),
+  ]);
+  expect(counts.hiddenFailures).toBe(1);
+  expect(counts.toolErrors).toBe(0);
+  expect(counts.errorsByTool).toEqual({});
+});
+
+test("a result that is an error and carries a hidden failure counts once, as an error", () => {
+  const counts = scanLines([
+    calls(["toolu_1", "Bash"]),
+    result("toolu_1", "exit code 1", true, { toolUseResult: { hiddenRunFailure: "other" } }),
+  ]);
+  expect(counts.toolErrors).toBe(1);
+  expect(counts.hiddenFailures).toBe(0);
+});
+
+test("a refused action is counted as denied and not also as a tool error", () => {
+  const counts = scanLines([
+    calls(["toolu_1", "Bash"]),
+    result("toolu_1", "Permission for this action was denied", true),
+  ]);
+  expect(counts.deniedOrDeclined).toBe(1);
+  expect(counts.toolErrors).toBe(0);
+  expect(counts.errorsByTool).toEqual({});
+});
+
+test("each call is paired with its outcome and command", () => {
+  const lines = [
+    calls(["toolu_1", "Bash"], ["toolu_2", "Bash"], ["toolu_3", "Bash"], ["toolu_4", "Read"]),
+    result("toolu_1", "ok", false),
+    result("toolu_2", "exit code 2", true),
+    result("toolu_3", "1 fail", false, { toolUseResult: { hiddenRunFailure: "tests" } }),
+    result("toolu_4", "The user doesn't want to proceed with this tool use.", true),
+  ];
+  expect(callsIn(lines)).toEqual([
+    { id: "toolu_1", tool: "Bash", command: "x", outcome: "ok" },
+    { id: "toolu_2", tool: "Bash", command: "x", outcome: "error" },
+    { id: "toolu_3", tool: "Bash", command: "x", outcome: "hidden" },
+    { id: "toolu_4", tool: "Read", command: "x", outcome: "denied" },
+  ]);
+});
+
+test("a call with no result yet has no outcome, and sidechain calls are read only when asked", () => {
+  const sidechain = JSON.stringify({
+    type: "assistant",
+    isSidechain: true,
+    message: { content: [{ type: "tool_use", id: "toolu_9", name: "Grep", input: {} }] },
+  });
+  const lines = [calls(["toolu_1", "Bash"]), sidechain];
+  expect(callsIn(lines)).toEqual([{ id: "toolu_1", tool: "Bash", command: "x", outcome: null }]);
+  expect(callsIn(lines, { sidechains: true }).map((c) => c.tool)).toEqual(["Bash", "Grep"]);
 });
 
 const bash = (command: string, extra: object = {}) =>

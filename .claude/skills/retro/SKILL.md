@@ -128,8 +128,13 @@ bun .claude/harness/scripts/retro-scan.ts --scope chapter-$ARGUMENTS
 It prints, per session: messages the developer typed, counted apart from
 nudges by other sessions, subagent reports and idle notices; compaction
 summaries, counted apart as `compactions`, the times the session ran out of
-room, which are not developer messages; interruptions, tool errors, denied
-or declined actions, and commands repeated three times or more. The scan is
+room, which are not developer messages; interruptions; tool errors, each
+charged to the tool whose call it answers, in `errorsByTool`; failures
+behind a pipe, counted apart as `hiddenFailures`; denied or declined
+actions, which are not tool errors; and commands repeated three times or
+more. A failure behind a pipe, such as tests that fail before a pipe into
+`tail`, is counted only when Claude Code marked it in the transcript, and
+it does not always: the count can miss some. The scan is
 best effort (the transcript format is undocumented); if a session
 shows all zeros, treat that as "unknown", not "clean".
 
