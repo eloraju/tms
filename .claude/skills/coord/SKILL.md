@@ -839,8 +839,8 @@ nothing yourself, whatever the answer below.
       merged (`gh pr view <pr> --json state`), and go on from step 9.
    3. On "is refused", read its answer on the chapter. Then the
       implementing sessions merge their own PRs, one at a time, from the
-      bottom of the stack up. Nudge the session of the bottom PR that is
-      not merged: "your turn in the worktree: merge PR <n>". Wait for
+      bottom of the stack up. See that the worktree is free, then nudge
+      the session of the bottom PR that is not merged: "your turn in the worktree: merge PR <n>". Wait for
       "PR <n> has merged" or "PR <n> is refused". On "has merged", see
       on GitHub that the PR is merged and that the worktree is free, and
       only then nudge the session of the PR above it the same way. Go
@@ -1012,7 +1012,7 @@ session you wait for is stopped.
 ### A stopped session
 
 A session owes something when you wait for it: an implementing session its
-PR, its replies, or a new entry, a restack or a move it was nudged about, the plan
+PR, its replies, or a new entry, a restack, a move or a merge it was nudged about, the plan
 session a ruling, its decision on a change request to a scene body, or the scene or
 the fixes-scene entry that follows a failed chapter evaluation. A session that is idle with nothing owed is not
 stopped; leave it alone. That holds for a session that itself waits:
@@ -1031,7 +1031,9 @@ nothing new between them:
 - no commit on its branch,
 - no change to its PR,
 - no reply on a thread,
-- no comment on its scene.
+- no comment on its scene,
+- for a merge it was nudged about, no comment on the chapter and no PR
+  of the stack merged.
 
 One look is never enough. An idle session with nothing new at a single
 look is paused, for all you can tell: its evaluator may be running. Nudge

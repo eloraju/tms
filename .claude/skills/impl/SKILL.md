@@ -496,13 +496,20 @@ in the worktree. Do only what it names, and commit nothing.
 
   ```sh
   gh pr edit <n> --base <the stack's base>; echo "exit $?"
+  ```
+
+  Only when it prints `exit 0` and GitHub shows the PR's base is the
+  stack's base (`gh pr view <n> --json baseRefName`), run the merge;
+  otherwise run no merge, and the PR is refused:
+
+  ```sh
   gh pr merge <n> --rebase; echo "exit $?"
   ```
 
-  When both print `exit 0` and GitHub shows the PR merged, nudge coord:
-  "PR <n> has merged". Otherwise post what the command answered as a
-  comment on the chapter, with issue comment post, and nudge coord:
-  "PR <n> is refused". Merge nothing else: the PRs above yours are their
+  When the merge prints `exit 0` and GitHub shows the PR merged, nudge
+  coord: "PR <n> has merged". When the PR is refused, at either command,
+  post what the command answered as a comment on the chapter, with issue
+  comment post, and nudge coord: "PR <n> is refused". Merge nothing else: the PRs above yours are their
   own sessions'.
 
 You merge only on one of these two nudges from coord. Without one, you
