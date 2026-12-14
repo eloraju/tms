@@ -151,17 +151,20 @@ ran:
 bun .claude/harness/scripts/retro-scan.ts --scope chapter-$ARGUMENTS --commands
 ```
 
-It prints the number of transcripts, of subagent transcripts and of shell
-calls, how many sessions' transcripts were missing, and the calls by
-command. Post it as a comment on the arc, headed
+It prints the number of transcripts, of subagent transcripts, of shell
+calls and of failed calls, how many sessions' transcripts were missing,
+and the calls and failures by command. Post it as a comment on the arc, headed
 `Shell commands run during chapter #$ARGUMENTS, by frequency`, with:
 
-- the number of transcripts, subagent transcripts and calls, and that a
-  call chaining several commands counts once for each distinct command in
-  it;
+- the number of transcripts, subagent transcripts, calls and failed
+  calls, and that a call chaining several commands counts once for each
+  distinct command in it;
+- that a failure in a call with several commands is counted against each
+  of them, except the last command of a pipe, which hid the failure, and
+  that a failure behind a pipe is counted only when Claude Code marked it;
 - if any transcript was missing, how many sessions' transcripts, and that
   their commands are not in the count;
-- a table of calls by command, most frequent first;
+- a table of calls and failures by command, most frequent first;
 - a few lines on what stands out.
 
 Like everything on GitHub, the comment holds no transcript excerpts,
