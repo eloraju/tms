@@ -576,8 +576,10 @@ export function newCommandCount(): CommandCount {
 
 // The commands of one shell call that its failure is charged to. A call
 // that failed openly charges every command in it. A call that failed behind
-// a pipe charges every command but the last, which succeeded and hid the
-// failure, unless an earlier command of the call has the same name.
+// a pipe charges every command but the last one the call runs, which
+// decided the exit and hid the failure, unless an earlier command of the
+// call has the same name. When the pipe does not end the call, that is the
+// command after it, not the last command of the pipe.
 function chargedFor(command: string, outcome: Outcome | null): Set<string> {
   if (outcome === "error") return new Set(commandsIn(command));
   if (outcome !== "hidden") return new Set();
