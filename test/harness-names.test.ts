@@ -176,9 +176,11 @@ describe("Scenario: The table shows the older command beside the new one", () =>
   });
 
   test("no other line of the conventions holds an older command", async () => {
-    const rest = (await read(CONVENTIONS)).replace(await namesTable(), "");
     const older = new RegExp(`/(${Object.keys(POINTING).join("|")})\\b`);
-    expect(rest.split("\n").filter((line) => older.test(line))).toEqual([]);
+    const lines = (await read(CONVENTIONS)).split("\n").filter((line) => older.test(line));
+    const names = Object.values(POINTING).map((now) => now.replace("-", " "));
+    expect(lines.map((line) => line.split("|")[1]?.trim() ?? line)).toEqual(names);
+    for (const line of lines) expect(await namesTable()).toContain(`${line}\n`);
   });
 });
 
