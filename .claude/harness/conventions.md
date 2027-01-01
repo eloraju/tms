@@ -24,7 +24,7 @@ Paths below are relative to the project root. Scripts run with `bun`.
   told the developer's word without such a comment does not act on it
   yet: it asks the session that sent it to post the comment, and acts
   once the comment is there. A `Sent back:` reply on a review thread is
-  the developer's word on GitHub in its own form: the coordinator writes
+  the developer's word on GitHub in its own form: the chapter master writes
   it as its skill's step 8 "The developer's word on a thread" shows, with no
   `The developer said:` comment, and the implementing session acts on
   it.
@@ -32,7 +32,7 @@ Paths below are relative to the project root. Scripts run with `bun`.
   the live session list. Whether a scene's PR exists comes from the stack.
   Whether a worktree is free comes from `git status`. The one exception:
   whether a reviewer call answered, which leaves nothing on GitHub when it
-  opens no thread. The coordinator knows it from its own calls, and its
+  opens no thread. The chapter master knows it from its own calls, and its
   skill says how the ready report uses it.
 
 ## Language
@@ -130,25 +130,26 @@ problem.
 ## Sessions
 
 The developer starts the inquisitor and, for an arc, its legate. The legate
-starts each chapter's strategos and coord, and coord starts the
-implementing sessions. For a chapter that stands alone, the developer starts
-the strategos and coord. In a chapter run without a coordinator, the developer starts
-them, calls the reviewer and, when the last scene is done, calls the
-evaluator for the chapter. A stage skill's argument is the issue number and
-nothing else; notes for a run go in a comment on the issue. One session per
-role and issue:
+starts each chapter's strategos and chapter master, and the chapter master
+starts the implementing sessions. For a chapter that stands alone, the
+developer starts the strategos and the chapter master. In a chapter run
+without a chapter master, the developer starts them, calls the reviewer and,
+when the last scene is done, calls the evaluator for the chapter. A stage
+skill's argument is the issue number and nothing else; notes for a run go in
+a comment on the issue. One session per role and issue:
 
 | Role | Works on | Lives until |
 |---|---|---|
 | `inquisitor` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers each strategos's questions about behaviour) |
-| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts each chapter's strategos and coordinator in order) |
+| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts each chapter's strategos and chapter master in order) |
 | `strategos` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
-| `coord` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
+| `chapter-master` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
 | `impl` | one scene | the retro has its answer, after the chapter's stack merges (it owns review fixes) |
 | `retro` | one landed chapter | its findings are handled |
 
 `/discover` is the older command for `/inquisitor` and still works.
 `/plan-chapter` is the older command for `/strategos` and still works.
+`/coord` is the older command for `/chapter-master` and still works.
 
 ### Registry
 
@@ -170,8 +171,8 @@ bun $R end  --scope chapter-<n> --role <role> --issue <issue>
   `bun .claude/harness/scripts/start.ts <skill> <issue> --model <name>`,
   which writes the new session's entry, with the folder it works in,
   before it starts it in tmux. An implementing session registers itself
-  only in a chapter run without a coordinator; a strategos or coord session
-  registers itself as well, which rewrites the same entry.
+  only in a chapter run without a chapter master; a strategos or a chapter
+  master registers itself as well, which rewrites the same entry.
 - Your session name is the one the live session list reports for this
   session. Your session id is given in the skill text.
 - `--scope` is `chapter-<n>`. An inquisitor uses the issue it
@@ -248,7 +249,7 @@ An idle session with uncommitted changes has stopped halfway. The worktree
 is not free.
 
 The chapter's strategos may sit in the worktree too, from the start of
-planning, but it changes no file there once the coordinator has started,
+planning, but it changes no file there once the chapter master has started,
 so only the `impl` sessions count.
 
 ## The stack
@@ -311,19 +312,19 @@ What may rewrite a branch below the top of the stack:
 
   The stack is restacked once per move, between scenes: by the session
   starting the next scene, or, when every scene is done, by the session of
-  the top scene when coord asks before the chapter evaluation. Never while
-  a session is mid-scene or an evaluator is running. The session commits
-  first, runs `gh stack sync`, pushes with stack push, which checks that
-  every branch is pushed (as below), and runs the tests at the top. It
+  the top scene when the chapter master asks before the chapter evaluation.
+  Never while a session is mid-scene or an evaluator is running. The session
+  commits first, runs `gh stack sync`, pushes with stack push, which checks
+  that every branch is pushed (as below), and runs the tests at the top. It
   builds nothing until all of that holds and no branch needs a restack.
 - **A base that merged.** When the branch the stack sits on merges into
   another branch, its commits arrive there under new ids, and
   `gh stack sync` cannot move the stack. This happens to a chapter's
   stack that sits on the stack of the chapter below when that stack
-  merges. The arc's legate, told by the lower chapter's coordinator that
-  it has landed, nudges the coordinator above, or without a legate the
-  developer tells it; the coordinator then nudges its top scene's session
-  (coord's "The base has merged"). That session calls stack move
+  merges. The arc's legate, told by the chapter master of the lower chapter
+  that it has landed, nudges the chapter master above, or without a legate
+  the developer tells it; the chapter master then nudges its top scene's session
+  (the chapter master's "The base has merged"). That session calls stack move
   (`mcp__tms-harness__stack_move` with the new base) from a branch of the
   stack, with the worktree clean and every branch pushed. It needs no
   leave from the developer: it refuses, changing nothing, when the old
@@ -337,33 +338,33 @@ What may rewrite a branch below the top of the stack:
   calling it again goes on from there. Then run the tests at the top.
 - **A conflict in a lower branch stops the restack there.** `gh stack sync`
   names the branch and puts every branch back as it was. The session
-  nudges coord, naming that branch, and waits. Nobody resolves a conflict
-  in another scene's code: coord gives the worktree to the session that
-  owns the branch, which checks it out, runs `gh stack rebase --downstack`,
-  resolves the conflict in its own code, and runs
-  `gh stack rebase --continue`. A downstack rebase rewrites every branch
-  below the owner's as well as its own, which is why the owner pushes them
-  with stack push before anyone else syncs. The owner carries the restack
-  on: it runs `gh stack sync` again itself, from its branch, which goes on
-  with the branches above it. If that sync stops on another branch, the
-  owner pushes what it has with stack push and nudges coord, naming that
-  branch, and coord gives the turn to that branch's owner, who does the
-  same. If it finishes, the owner pushes with stack push, checks out the
-  top branch, runs the tests there and nudges coord that the stack is
-  restacked. A conflict in the restacking session's own branch it
-  resolves the same way itself.
+  nudges the chapter master, naming that branch, and waits. Nobody resolves
+  a conflict in another scene's code: the chapter master gives the worktree
+  to the session that owns the branch, which checks it out, runs
+  `gh stack rebase --downstack`, resolves the conflict in its own code, and
+  runs `gh stack rebase --continue`. A downstack rebase rewrites every
+  branch below the owner's as well as its own, which is why the owner pushes
+  them with stack push before anyone else syncs. The owner carries the
+  restack on: it runs `gh stack sync` again itself, from its branch, which
+  goes on with the branches above it. If that sync stops on another branch,
+  the owner pushes what it has with stack push and nudges the chapter
+  master, naming that branch, and the chapter master gives the turn to that
+  branch's owner, who does the same. If it finishes, the owner pushes with
+  stack push, checks out the top branch, runs the tests there and nudges the
+  chapter master that the stack is restacked. A conflict in the restacking
+  session's own branch it resolves the same way itself.
 - The session that restacked says so in its session report, naming the
   branches that moved.
 
 - Never run `gh stack submit` without `--auto`, and never run
   `gh stack modify`: both open an interactive screen.
-- No session merges, unless the coordinator asked it to, on the
+- No session merges, unless the chapter master asked it to, on the
   developer's request, as the implementing skill's step "A merge you are
   asked for" shows: then the implementing session of the top scene runs
   `gh stack merge` for the whole stack, or, after that is refused, each
   implementing session runs `gh pr merge` for its own PR. Without that
   nudge, no session runs `gh stack merge`, `gh pr merge` or anything
-  else that merges. The coordinator and the legate never merge.
+  else that merges. The chapter master and the legate never merge.
 - `gh stack` does not stash. Commit before any restack.
 - A branch is pushed when stack push or stack status says `"pushed": true`
   for it: its `local` head and its `remote` head, read from origin, are the
@@ -381,8 +382,8 @@ What may rewrite a branch below the top of the stack:
 - A PR description names its scene as `Scene: #N`. The branch is created
   from the scene issue so that the PR shows under its scene. That also
   links the PR to the scene, so GitHub closes a scene whose PR merges into
-  the default branch. Coord closes what is left after the merge, or
-  `/land` in a chapter run without a coordinator.
+  the default branch. The chapter master closes what is left after the
+  merge, or `/land` in a chapter run without a chapter master.
 
 ## Comments
 

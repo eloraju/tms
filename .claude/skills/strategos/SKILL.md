@@ -107,12 +107,12 @@ git status --porcelain                     # changes in the folder
   `origin/<base>`.
 
 The folder is the chapter's worktree when the legate started you, or the
-developer's checkout otherwise. Move it only while no coordinator is
+developer's checkout otherwise. Move it only while no chapter master is
 registered for the chapter
-(`registry.ts peer --scope chapter-$ARGUMENTS --role coord`): once building
-has begun, the worktree is the implementing sessions', and you change
-nothing in it. Fetch, and plan from where it is; when it is not at the
-base, say so on the chapter as for a folder with changes.
+(`registry.ts peer --scope chapter-$ARGUMENTS --role chapter-master`): once
+building has begun, the worktree is the implementing sessions', and you
+change nothing in it. Fetch, and plan from where it is; when it is not at
+the base, say so on the chapter as for a folder with changes.
 
 ## 2. Explore the code
 
@@ -308,19 +308,19 @@ on the PRs.
 Then send one nudge, "#$ARGUMENTS is ready for development", to the first
 of these that is registered and live:
 
-1. the chapter's coordinator
-   (`registry.ts peer --scope chapter-$ARGUMENTS --role coord`), which
-   starts building;
+1. the chapter master
+   (`registry.ts peer --scope chapter-$ARGUMENTS --role chapter-master`),
+   which starts building;
 2. the arc's legate (`registry.ts peer --scope arc-<arc> --role legate`),
-   which starts the coordinator.
+   which starts the chapter master.
 
 With neither, tell the developer how the chapter is built: they create the
 chapter's worktree from the base branch and start a session there with
-`/coord $ARGUMENTS`; give the two commands:
+`/chapter-master $ARGUMENTS`; give the two commands:
 
 ```sh
 git fetch origin <base> && git worktree add <a folder next to the repository> --detach origin/<base>
-(cd <that folder> && bun install && claude '/coord $ARGUMENTS')
+(cd <that folder> && bun install && claude '/chapter-master $ARGUMENTS')
 ```
 
 ## 8. Answers after the plan is complete
@@ -383,16 +383,16 @@ You plan on the code of the chapter you are blocked by, as it was built
 when you started. It changes when it posts a new ready report after the
 one you planned on (a fix landed), or when it merges. When the arc's
 legate nudges you, "#<changed chapter> has changed; check #$ARGUMENTS
-against it", your chapter's coordinator has not started yet:
+against it", the chapter master has not started yet:
 
 1. Find your base again, as step 3 says: a new ready report may name a
    new top branch, and a merge makes the base the default branch. When it
    differs from the first scene's `Base branch:` line, edit that line now,
-   whatever the rest of the check finds: the scout, the coordinator and
+   whatever the rest of the check finds: the scout, the chapter master and
    the developer's commands in step 7 all read the base from it. When
    your scenes do not exist yet, the line is written with them (step 5).
    Then bring your folder to the base, as step 1 does. You may move the
-   folder, because no coordinator has started.
+   folder, because no chapter master has started.
 2. Call the scout again, after item 1, so that it compares the folder
    with the new base. It posts a new map of the code as it is now
    built.
@@ -533,8 +533,8 @@ here:
    anything not listed as an entry.
 5. **Then, in this order:** comment on the fixes scene saying which entry
    was added. Once GitHub shows the entry, nudge the session that asked,
-   naming the scene, and nudge coord, naming the scene. Without a
-   registered coordinator, tell the developer instead of coord.
+   naming the scene, and nudge the chapter master, naming the scene.
+   Without a registered chapter master, tell the developer in its place.
 
 ## 13. Finish
 

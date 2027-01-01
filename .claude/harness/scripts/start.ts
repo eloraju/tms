@@ -7,7 +7,7 @@
 //   start.ts <skill> <issue> --model <name> [--name <name>] [--cwd <folder>]
 //            [--env NAME]...
 //
-//   <skill>     impl, strategos, coord or retro; the role follows from it.
+//   <skill>     impl, strategos, chapter-master or retro; the role follows from it.
 //   <issue>     the scene for impl, the chapter for the others. The scope is
 //               chapter-<issue>, or for impl the scene's parent chapter.
 //   --model     the model the session starts on; required.
@@ -43,7 +43,7 @@ export type Output = { out: (line: string) => void; err: (line: string) => void 
 export const ROLES: Record<string, string> = {
   impl: "impl",
   strategos: "strategos",
-  coord: "coord",
+  "chapter-master": "chapter-master",
   retro: "retro",
 };
 
