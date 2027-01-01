@@ -136,20 +136,30 @@ developer starts the strategos and the chapter master. In a chapter run
 without a chapter master, the developer starts them, calls the reviewer and,
 when the last scene is done, calls the evaluator for the chapter. A stage
 skill's argument is the issue number and nothing else; notes for a run go in
-a comment on the issue. One session per role and issue:
+a comment on the issue. There is one session per role and issue. Every kind
+of session and agent is in this table:
 
-| Role | Works on | Lives until |
-|---|---|---|
-| `inquisitor` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers each strategos's questions about behaviour) |
-| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts each chapter's strategos and chapter master in order) |
-| `strategos` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
-| `chapter-master` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
-| `impl` | one scene | the retro has its answer, after the chapter's stack merges (it owns review fixes) |
-| `retro` | one landed chapter | its findings are handled |
+| Name | Is | What it does | Works on, lives until | Started with |
+|---|---|---|---|---|
+| inquisitor | session | spars with the developer about something new and turns it into issues, then answers each strategos's questions about behaviour | a saga, an arc, or a chapter that stands alone; until the chapters of its work are closed | `/inquisitor`, older `/discover` |
+| legate | session | starts each chapter's strategos and chapter master in order | one arc; until the developer says it is no longer needed, after the arc's chapters are closed | `/legate` |
+| strategos | session | plans one chapter and decides changes to that plan | one chapter; until the retro has its answer, after the chapter's stack merges | `/strategos`, older `/plan-chapter` |
+| chapter master | session | runs the building of one chapter, scene by scene, lands the chapter and starts the retro | one chapter; until the retro has its answer, after the chapter's stack merges | `/chapter-master`, older `/coord` |
+| impl | session | builds one scene, from its plan to its merged PR, and owns its review fixes | one scene; until the retro has its answer, after the chapter's stack merges | `/impl`, by the chapter master, or by the developer in a chapter run without one |
+| retro | session | gathers what hindered a chapter's sessions and proposes edits to the harness | one landed chapter; until its findings are handled | `/retro`, by the chapter master, or by the developer in a chapter run without one |
+| scout | agent | maps the code and the earlier issues that one chapter touches, as a comment on the chapter | | called by the strategos |
+| archivist | agent | answers one specific question from the record on GitHub | | called by the strategos |
+| splitter | agent | proposes how to split one arc into chapters, knowing only what the arc's issue says | | called by the inquisitor |
+| reviewer | agent | reviews one PR, leaves each finding as a review thread on it, and judges the replies when called again | | called by the chapter master, or by the developer in a chapter run without one |
+| evaluator | agent | judges whether a diff satisfies the intention of a scene, or of a whole chapter's stack, scenario by scenario | | called by the impl session for its scene, and for the chapter by the chapter master, or by the developer in a chapter run without one |
+| transcript-investigator | agent | answers one question about one session's transcript | | called by the retro |
 
-`/discover` is the older command for `/inquisitor` and still works.
-`/plan-chapter` is the older command for `/strategos` and still works.
-`/coord` is the older command for `/chapter-master` and still works.
+A name says what a session does and carries no rank: a strategos is a
+general in the world outside, and here it is started by a legate and plans
+one chapter. The older commands are a second way in and do exactly what the
+new ones do; the registry and everything the harness writes use the new
+name, which the registry holds as the command without its slash, such as
+`chapter-master`.
 
 ### Registry
 
