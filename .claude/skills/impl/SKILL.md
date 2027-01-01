@@ -23,15 +23,15 @@ The second line files your session under its chapter's context. Do what
 "Adopting your session" in the conventions says with what it prints.
 
 The scene's parent is the chapter; call its number `<chapter>`. In a
-chapter run by a coordinator, coord registered you before it started you.
-Look both entries up:
+chapter run by a chapter master, that session registered you before it
+started you. Look both entries up:
 
 ```sh
 bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role impl --issue $ARGUMENTS
-bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role coord --issue <chapter>
+bun .claude/harness/scripts/registry.ts peer --scope chapter-<chapter> --role chapter-master --issue <chapter>
 ```
 
-If your entry is there, do not register again. Only when no coordinator is
+If your entry is there, do not register again. Only when no chapter master is
 registered for the chapter, register yourself:
 
 ```sh
@@ -39,18 +39,19 @@ bun .claude/harness/scripts/registry.ts register --scope chapter-<chapter> --rol
   --issue $ARGUMENTS --session-id ${CLAUDE_SESSION_ID} --name <your session name>
 ```
 
-Without a registered coordinator, the developer stands wherever this skill
-names coord: what you would nudge coord, you tell the developer, and the
-developer tells you when it is your turn in the worktree.
+Without a registered chapter master, the developer stands wherever this skill
+names the chapter master: what you would nudge the chapter master, you tell
+the developer, and the developer tells you when it is your turn in the
+worktree.
 
 Read the ADRs the chapter links.
 
 ## 2. Check that you may begin
 
 Check both of these. If both hold, begin: you need no nudge. If either
-fails, do not begin: nudge coord, naming the scene, and wait for its
-nudge, "you may begin #$ARGUMENTS". No other nudge lets you begin. Then
-check both again.
+fails, do not begin: nudge the chapter master, naming the scene, and wait
+for its nudge, "you may begin #$ARGUMENTS". No other nudge lets you begin.
+Then check both again.
 
 1. **Blockers.** List the scene's blockers with
 
@@ -69,9 +70,9 @@ check both again.
    working yourself: only another implementing session of the chapter
    counts.
 
-Either nudge may be lost. If coord nudges you about the scene in any other
-words while you wait, it does not know that you wait: nudge it again, the
-same way.
+Either nudge may be lost. If the chapter master nudges you about the scene
+in any other words while you wait, it does not know that you wait: nudge it
+again, the same way.
 
 Then create your branch with one call of stack branch create
 (`mcp__tms-harness__stack_branch_create`), as "The stack" in the conventions
@@ -81,7 +82,8 @@ branch, and look whether any branch needs a restack: its base may have
 moved, or a conflict below may have been resolved since you last looked.
 If one does, restack as "The stack" in the conventions shows, before you
 add your branch: start building only once stack status shows every branch
-of the stack pushed and needing no restack, and the tests pass at the top. On a conflict in a lower branch, stop and nudge coord, naming
+of the stack pushed and needing no restack, and the tests pass at the top.
+On a conflict in a lower branch, stop and nudge the chapter master, naming
 that branch, and wait for "you may begin #$ARGUMENTS" again.
 
 If the chapter has no stack to sit on, start one: the base is the
@@ -249,7 +251,7 @@ The description has, in this order:
   and Q6" alike), whatever the question's status; or `Rests on: none`.
   Your chain prints them under "Questions this scene rests on", but that
   list holds every question the Approach names anywhere, so take from it
-  only those the Approach names after "Rests on". The coordinator's
+  only those the Approach names after "Rests on". The chapter master's
   ready report lists the PRs that rest on each question still assumed
   from this line.
 - What the PR does, in a few sentences.
@@ -274,19 +276,19 @@ it says `"pushed": true` for it. If it is not, push with stack push
 Post the session report on the scene (see conventions). Include the number
 of evaluator rounds under Problems when it was more than one. As for every
 session, post it even when every heading is empty: the title line alone.
-Coord checks that it is there.
+The chapter master checks that it is there.
 
 If your scene is the fixes scene, also comment on it once for each entry
 you built, naming the entry and its commit: `Entry <n> is built in
-<commit>.` Coord counts an entry as built only by that comment.
+<commit>.` The chapter master counts an entry as built only by that comment.
 
-Nudge coord: "PR #<pr> for #$ARGUMENTS is open", with your PR's number.
-Do **not** mark your registry entry ended.
+Nudge the chapter master: "PR #<pr> for #$ARGUMENTS is open", with your PR's
+number. Do **not** mark your registry entry ended.
 
 ## 7. Stay alive: review comments on your PR
 
-Coord nudges you when there are threads for you on your PR: "your turn in
-the worktree: threads on PR <n>". Then:
+The chapter master nudges you when there are threads for you on your PR:
+"your turn in the worktree: threads on PR <n>". Then:
 
 1. The nudge is your turn in the worktree. Do not touch the worktree
    without it.
@@ -374,14 +376,15 @@ the worktree: threads on PR <n>". Then:
      line of the PR description is up to date;
    - the push is verified.
 
-   Only then nudge coord: "replies are in on PR <n>". Coord checks the
-   four on GitHub before the reviewer is called again.
+   Only then nudge the chapter master: "replies are in on PR <n>". The
+   chapter master checks the four on GitHub before the reviewer is called
+   again.
 
 ### A comment from the developer
 
-Coord may nudge you about a plain comment the developer wrote on your PR,
-not in a review thread: "your turn: a comment on PR <n>". It is not a
-turn in the worktree: touch nothing there, and change no code.
+The chapter master may nudge you about a plain comment the developer wrote
+on your PR, not in a review thread: "your turn: a comment on PR <n>". It is
+not a turn in the worktree: touch nothing there, and change no code.
 
 1. Read the comment with PR comment list
    (`mcp__tms-harness__pr_comment_list`): the newest one that is not ours.
@@ -390,14 +393,15 @@ turn in the worktree: touch nothing there, and change no code.
    merge, so when it asks for a change, say so in your answer and ask the
    developer to open it as a review thread on the line it is about.
 
-Nudge coord nothing for it: the answer on the PR is the whole of it.
+Nudge the chapter master nothing for it: the answer on the PR is the whole
+of it.
 
 ### A new entry in the fixes scene
 
-If your scene is the fixes scene, coord may nudge you once your PR is
-open: "your turn in the worktree: new entry in #$ARGUMENTS". The entries
-to build are every entry in the body with no `Entry <n> is built` comment
-of yours on the scene, whenever it was added. Then:
+If your scene is the fixes scene, the chapter master may nudge you once your
+PR is open: "your turn in the worktree: new entry in #$ARGUMENTS". The
+entries to build are every entry in the body with no `Entry <n> is built`
+comment of yours on the scene, whenever it was added. Then:
 
 1. `gh stack checkout <your branch>`, and read the scene body again.
 2. Build those entries on your own branch, one at a time, as step 3
@@ -409,24 +413,25 @@ of yours on the scene, whenever it was added. Then:
    verified when it answers without a refusal.
 5. Comment on the scene once for each entry, naming it and its commit:
    `Entry <n> is built in <commit>.`
-6. Nudge coord: "entry <n> of #$ARGUMENTS is built", naming each entry.
+6. Nudge the chapter master: "entry <n> of #$ARGUMENTS is built", naming
+   each entry.
 
 Its commits are then reviewed like any other; threads on them come to
 you as above.
 
 ### A moved base
 
-Coord may nudge you about a base branch that has moved under the stack.
-Each nudge is your turn in the worktree; do only what it names, as "The
-stack" in the conventions shows, and commit nothing else.
+The chapter master may nudge you about a base branch that has moved under
+the stack. Each nudge is your turn in the worktree; do only what it names,
+as "The stack" in the conventions shows, and commit nothing else.
 
 - "your turn in the worktree: restack before the chapter evaluation", when
   your scene is the top of the stack: restack the stack onto the moved
   base, push with stack push, which compares every branch with its
   remote, and run the tests at the top. On a conflict in a lower branch,
-  stop and nudge coord, naming that branch: "<that branch> conflicts in
-  the restack". Once every push is verified and the tests pass, nudge
-  coord: "the stack of #<chapter> is restacked".
+  stop and nudge the chapter master, naming that branch: "<that branch>
+  conflicts in the restack". Once every push is verified and the tests pass,
+  nudge the chapter master: "the stack of #<chapter> is restacked".
 - "your turn in the worktree: <your branch> conflicts in the restack":
   the conflict may be with the moved base or with a branch restacked
   below yours. `gh stack checkout <your branch>`, run
@@ -446,31 +451,32 @@ stack" in the conventions shows, and commit nothing else.
   your branch.
   - If the sync finishes, push with stack push, which verifies the push,
     check out the top branch of the stack, run the tests there, and once
-    they pass nudge coord: "the stack of #<chapter> is restacked".
+    they pass nudge the chapter master: "the stack of #<chapter> is
+    restacked".
   - If the sync stops on your own branch again, because the base moved
     once more, resolve it the same way and sync again.
   - If the sync stops on any other branch, it puts every branch back as
     your resolution left them. Push what you have with stack push, and
-    nudge coord: "<that branch> conflicts in the restack". Its owner
-    carries the restack on from there.
+    nudge the chapter master: "<that branch> conflicts in the restack". Its
+    owner carries the restack on from there.
 - "your turn in the worktree: move the stack onto <base>", when your
   scene is the top of the stack and the stack's base has merged into
   <base>: call stack move (`mcp__tms-harness__stack_move`) with <base>, as
   "A base that merged" in the conventions shows, and run the tests at the
-  top. Once it answers without a refusal and the tests pass, nudge coord:
-  "the stack of #<chapter> is on <base>". If it refuses, comment its
-  answer on the chapter, which says whether every branch is as it was or
-  which commands are left, and nudge coord: "stack move of #<chapter> is
-  refused".
+  top. Once it answers without a refusal and the tests pass, nudge the
+  chapter master: "the stack of #<chapter> is on <base>". If it refuses,
+  comment its answer on the chapter, which says whether every branch is as
+  it was or which commands are left, and nudge the chapter master: "stack
+  move of #<chapter> is refused".
 
 Say in your next session report that you restacked, resolved or moved the
 stack, and which branches moved.
 
 ## 8. A merge you are asked for
 
-Coord may nudge you to merge, once the developer has asked it for a
-merge and it has found nothing that blocks one. Each nudge is your turn
-in the worktree. Do only what it names, and commit nothing.
+The chapter master may nudge you to merge, once the developer has asked it
+for a merge and it has found nothing that blocks one. Each nudge is your
+turn in the worktree. Do only what it names, and commit nothing.
 
 - "your turn in the worktree: merge the stack of #<chapter>", when your
   scene is the top of the stack: `gh stack checkout <your branch>`, then
@@ -483,15 +489,15 @@ in the worktree. Do only what it names, and commit nothing.
   The method is named every time: without it, `--yes` uses whichever
   method was used last. When it prints `exit 0` and GitHub shows every
   PR of the stack merged (`gh pr view <pr> --json state` says `MERGED`
-  for each), nudge coord: "the stack of #<chapter> has merged".
+  for each), nudge the chapter master: "the stack of #<chapter> has merged".
   Otherwise the merge is refused: post the command's answer, as it
   printed it, as a comment on the chapter with issue comment post
-  (`mcp__tms-harness__issue_comment_post`), and nudge coord:
+  (`mcp__tms-harness__issue_comment_post`), and nudge the chapter master:
   "stack merge of #<chapter> is refused".
 - "your turn in the worktree: merge PR <n>", with your own PR's number,
-  after a refused stack merge. Coord sends it from the bottom of the
-  stack up, to each session only once GitHub shows the PR below merged.
-  Point your PR at the stack's base, the `base` stack status
+  after a refused stack merge. The chapter master sends it from the bottom
+  of the stack up, to each session only once GitHub shows the PR below
+  merged. Point your PR at the stack's base, the `base` stack status
   (`mcp__tms-harness__stack_status`) names, and merge it:
 
   ```sh
@@ -507,17 +513,17 @@ in the worktree. Do only what it names, and commit nothing.
   ```
 
   When the merge prints `exit 0` and GitHub shows the PR merged, nudge
-  coord: "PR <n> has merged". Anything else is a refusal: the retarget
-  failed, the merge printed another exit, or GitHub does not show the PR
-  merged. Then post what the command answered as a comment on the
-  chapter, with issue comment post, and nudge coord: "PR <n> is
+  the chapter master: "PR <n> has merged". Anything else is a refusal: the
+  retarget failed, the merge printed another exit, or GitHub does not show
+  the PR merged. Then post what the command answered as a comment on the
+  chapter, with issue comment post, and nudge the chapter master: "PR <n> is
   refused". Merge nothing else: the PRs above yours are their
   own sessions'.
 
-You merge only on one of these two nudges from coord. Without one, you
-never run `gh stack merge`, `gh pr merge` or anything else that merges,
-whoever asks, the developer included: a request to merge goes to coord,
-which checks the ready report and the threads first.
+You merge only on one of these two nudges from the chapter master. Without
+one, you never run `gh stack merge`, `gh pr merge` or anything else that
+merges, whoever asks, the developer included: a request to merge goes to the
+chapter master, which checks the ready report and the threads first.
 
 ## 9. Finish
 

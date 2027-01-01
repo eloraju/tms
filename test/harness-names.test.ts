@@ -7,8 +7,19 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 const CONVENTIONS = ".claude/harness/conventions.md";
 
+/** The code of the harness that names a session, in what it writes or in a comment. */
+const CODE = [
+  ".claude/harness/scripts/start.ts",
+  ".claude/harness/scripts/registry.ts",
+  ".claude/skills/tms-harness/threads/shared.ts",
+];
+
 /** The skills that keep an older command working, by the command, and the skill each points at. */
-const POINTING: Record<string, string> = { discover: "inquisitor", "plan-chapter": "strategos" };
+const POINTING: Record<string, string> = {
+  discover: "inquisitor",
+  "plan-chapter": "strategos",
+  coord: "chapter-master",
+};
 
 /** The words that were a session's name, and the name the session has now. */
 const OLDER: {
@@ -40,15 +51,29 @@ const OLDER: {
     ],
     passes: ["the plan is complete", "plan summary", "being planned", "the planning of a chapter", "--role strategos"],
   },
+  {
+    pattern: /\bcoord\b|\bcoordinat/i,
+    now: "chapter-master",
+    matches: [
+      "nudge coord",
+      "Coord checks that it is there",
+      "the coordinator",
+      "their coordinators start",
+      "# Coordinate a chapter",
+      "a live `coord` session",
+      "run `/coord`",
+      "registry.ts peer --role coord",
+    ],
+    passes: ["nudge the chapter master", "--role chapter-master", "uncoordinated"],
+  },
 ];
 
 const skillPath = (skill: string) => `.claude/skills/${skill}/SKILL.md`;
 const read = (path: string) => Bun.file(join(ROOT, path)).text();
 
-/** Every tracked text that a session reads, and the scripts that write names, without the pointing skills. */
+/** Every tracked text that a session reads, and the code that writes or explains names, without the pointing skills. */
 const harnessTexts = async () => {
-  const scripts = ["start.ts", "registry.ts"].map((name) => `.claude/harness/scripts/${name}`);
-  const tracked = await Bun.$`git ls-files -- ${":(glob).claude/**/*.md"} ${scripts}`.cwd(ROOT).quiet().text();
+  const tracked = await Bun.$`git ls-files -- ${":(glob).claude/**/*.md"} ${CODE}`.cwd(ROOT).quiet().text();
   const pointing = Object.keys(POINTING).map(skillPath);
   return tracked.split("\n").filter((path) => path !== "" && !pointing.includes(path));
 };
@@ -107,15 +132,14 @@ for (const [older, now] of Object.entries(POINTING)) {
 }
 
 describe("Scenario: A harness text that names the session by its older name fails the check", () => {
-  test("the scan reads the skills, the agents, the conventions, the templates and the two scripts", async () => {
+  test("the scan reads the skills, the agents, the conventions, the templates and the code that names a session", async () => {
     const texts = await harnessTexts();
     for (const path of [
       ...Object.values(POINTING).map(skillPath),
       ".claude/agents/scout.md",
       CONVENTIONS,
       ".claude/harness/templates/question.md",
-      ".claude/harness/scripts/start.ts",
-      ".claude/harness/scripts/registry.ts",
+      ...CODE,
     ]) {
       expect(texts).toContain(path);
     }

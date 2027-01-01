@@ -326,7 +326,7 @@ const section = (text: string, title: string) => {
 const START: Record<string, (text: string) => string> = {
   impl: (text) => section(text, "1. Start"),
   strategos: (text) => section(text, "1. Start"),
-  coord: (text) => section(text, "1. Start"),
+  "chapter-master": (text) => section(text, "1. Start"),
   retro: (text) => {
     const first = text.search(/^## 1\./m);
     return first < 0 ? "" : text.slice(0, first);
@@ -344,7 +344,7 @@ describe("Scenario: Every chapter stage names the adopt script", () => {
     });
   }
 
-  for (const skill of ["strategos", "coord", "retro"]) {
+  for (const skill of ["strategos", "chapter-master", "retro"]) {
     test(`${skill} runs it after it registers`, async () => {
       const start = START[skill]!(await skillText(skill));
       const register = start.lastIndexOf("registry.ts register");
@@ -367,9 +367,9 @@ describe("Scenario: Every chapter stage names the adopt script", () => {
   });
 });
 
-describe("Scenario: Coord in the main checkout adopts nothing", () => {
+describe("Scenario: The chapter master in the main checkout adopts nothing", () => {
   test("the adopt line comes after the branch that stops in the main checkout", async () => {
-    const start = START.coord!(await skillText("coord"));
+    const start = START["chapter-master"]!(await skillText("chapter-master"));
     const stops = start.indexOf("Then stop.");
     expect(stops).toBeGreaterThan(-1);
     expect(start.indexOf(ADOPT_LINE)).toBeGreaterThan(stops);

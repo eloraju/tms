@@ -7,8 +7,8 @@ export const FIRST_WORDS = {
   reviewer: ["Finding:", "Accepted:", "Still disagree:"],
   impl: ["Fix:", "Disagree:", "Change request:", "Fix forward:", "Follow-up:"],
   strategos: ["Ruling:", "For the developer:"],
-  // Written by coord, in the developer's words, when the developer sends a
-  // ruling back to the implementing session.
+  // Written by the chapter master, in the developer's words, when the
+  // developer sends a ruling back to the implementing session.
   developer: ["Sent back:"],
 } as const;
 

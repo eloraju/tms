@@ -48,9 +48,9 @@ A scene is **merged** only when both hold:
 
 The base is the `Base branch:` line in the Approach of the chapter's first
 scene, unless the stack was moved onto another branch after the stack
-below it merged (coord's "The base has merged"). Then the base is the
-branch it was moved onto, which the first scene's PR, the bottom of the
-stack, names as its own base:
+below it merged (the chapter master's "The base has merged"). Then the base
+is the branch it was moved onto, which the first scene's PR, the bottom of
+the stack, names as its own base:
 
 ```sh
 gh pr view <the first scene's pr> --json baseRefName --jq .baseRefName

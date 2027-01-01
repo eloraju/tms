@@ -112,10 +112,10 @@ describe("a scene's session is registered under its chapter and started", () => 
     expect(order).toEqual(["has-session", "register", "new-session"]);
   });
 
-  test("a strategos, coord or retro session is scoped to its own issue, the chapter", async () => {
+  test("a strategos, chapter-master or retro session is scoped to its own issue, the chapter", async () => {
     for (const [skill, role] of [
       ["strategos", "strategos"],
-      ["coord", "coord"],
+      ["chapter-master", "chapter-master"],
       ["retro", "retro"],
     ] as const) {
       const { runners, calls } = fakes();
@@ -133,7 +133,7 @@ describe("a scene's session is registered under its chapter and started", () => 
 
   test("CLAUDE_CONFIG_DIR is passed only when set, and each --env NAME as well", async () => {
     const { runners, calls } = fakes();
-    await start(runners, ["coord", "7", "--model", "opus", "--env", "HOME"], {
+    await start(runners, ["chapter-master", "7", "--model", "opus", "--env", "HOME"], {
       cwd: SIETCH,
       env: { HOME: "/home/stilgar" },
     });
@@ -143,7 +143,7 @@ describe("a scene's session is registered under its chapter and started", () => 
 
   test("an --env NAME that is not set is refused before anything is written", async () => {
     const { runners, calls } = fakes();
-    const result = await start(runners, ["coord", "7", "--model", "opus", "--env", "SPICE"]);
+    const result = await start(runners, ["chapter-master", "7", "--model", "opus", "--env", "SPICE"]);
     expect(result.code).toBe(1);
     expect(result.err).toContain("SPICE");
     expect(calls.registry).toHaveLength(0);
@@ -152,17 +152,17 @@ describe("a scene's session is registered under its chapter and started", () => 
 
   test("--name and --cwd override the name and the folder", async () => {
     const { runners, calls } = fakes();
-    await start(runners, ["coord", "7", "--model", "opus", "--name", "coord-7-quotas", "--cwd", JACURUTU]);
-    expect(flag(calls.registry[0]!, "--name")).toBe("coord-7-quotas");
+    await start(runners, ["chapter-master", "7", "--model", "opus", "--name", "chapter-master-7-quotas", "--cwd", JACURUTU]);
+    expect(flag(calls.registry[0]!, "--name")).toBe("chapter-master-7-quotas");
     expect(flag(calls.registry[0]!, "--worktree")).toBe(JACURUTU);
     const created = calls.tmux.find((c) => c[0] === "new-session")!;
-    expect(flag(created, "-s")).toBe("coord-7-quotas");
+    expect(flag(created, "-s")).toBe("chapter-master-7-quotas");
     expect(flag(created, "-c")).toBe(JACURUTU);
   });
 
   test("a --cwd that is not a folder is refused before anything is written", async () => {
     const { runners, calls } = fakes();
-    const result = await start(runners, ["coord", "7", "--model", "opus", "--cwd", join(SIETCH, "no-such-folder")]);
+    const result = await start(runners, ["chapter-master", "7", "--model", "opus", "--cwd", join(SIETCH, "no-such-folder")]);
     expect(result.code).toBe(1);
     expect(result.err).toContain("no-such-folder");
     expect(calls.gh).toHaveLength(0);
@@ -171,7 +171,7 @@ describe("a scene's session is registered under its chapter and started", () => 
   });
 
   test("an issue of the wrong kind is refused before anything is written", async () => {
-    for (const args of [["impl", "7"], ["coord", "12"]]) {
+    for (const args of [["impl", "7"], ["chapter-master", "12"]]) {
       const { runners, calls } = fakes();
       const result = await start(runners, [...args, "--model", "opus"]);
       expect(result.code).toBe(1);
@@ -215,21 +215,47 @@ describe("a skill it does not know is refused before anything happens", () => {
     const { runners, calls } = fakes();
     const result = await start(runners, ["review-pr", "12", "--model", "opus"]);
     expect(result.code).toBe(1);
-    for (const skill of ["impl", "strategos", "coord", "retro"]) expect(result.err).toContain(skill);
+    for (const skill of ["impl", "strategos", "chapter-master", "retro"]) expect(result.err).toContain(skill);
     expect(calls.registry).toHaveLength(0);
     expect(calls.tmux).toHaveLength(0);
     expect(calls.gh).toHaveLength(0);
   });
 
-  test("the older command's name plan-chapter is refused like any other, naming strategos", async () => {
+  for (const [older, now] of [
+    ["plan-chapter", "strategos"],
+    ["coord", "chapter-master"],
+  ] as const) {
+    test(`the older command's name ${older} is refused like any other, naming ${now}`, async () => {
+      const { runners, calls } = fakes();
+      const result = await start(runners, [older, "7", "--model", "opus"]);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(`unknown skill "${older}"`);
+      expect(result.err.match(/known: (.*)/)?.[1]?.split(", ")).toContain(now);
+      expect(calls.registry).toHaveLength(0);
+      expect(calls.tmux).toHaveLength(0);
+      expect(calls.gh).toHaveLength(0);
+    });
+  }
+});
+
+// Chapter scenario "The sessions an arc starts carry the new names": the two
+// commands the legate runs for one chapter, its planning and later its building.
+describe("chapter: the sessions an arc starts carry the new names", () => {
+  test("a chapter's planning starts a strategos and its building a chapter master, by those names", async () => {
     const { runners, calls } = fakes();
-    const result = await start(runners, ["plan-chapter", "7", "--model", "fable"]);
-    expect(result.code).toBe(1);
-    expect(result.err).toContain('unknown skill "plan-chapter"');
-    expect(result.err).toMatch(/known: .*\bstrategos\b/);
-    expect(calls.registry).toHaveLength(0);
-    expect(calls.tmux).toHaveLength(0);
-    expect(calls.gh).toHaveLength(0);
+    expect((await start(runners, ["strategos", "7", "--model", "fable"])).code).toBe(0);
+    expect((await start(runners, ["chapter-master", "7", "--model", "opus"])).code).toBe(0);
+
+    const created = calls.tmux.filter((c) => c[0] === "new-session");
+    expect(created.map((c) => flag(c, "-s"))).toEqual([
+      "strategos-7-spice-harvest-quotas",
+      "chapter-master-7-spice-harvest-quotas",
+    ]);
+    // The live session list shows the name claude itself is given.
+    expect(created[0]!.at(-1)).toContain("--name 'strategos-7-spice-harvest-quotas'");
+    expect(created[0]!.at(-1)).toContain("'/strategos 7'");
+    expect(created[1]!.at(-1)).toContain("--name 'chapter-master-7-spice-harvest-quotas'");
+    expect(created[1]!.at(-1)).toContain("'/chapter-master 7'");
   });
 });
 

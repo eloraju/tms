@@ -16,7 +16,7 @@ waiting for anyone. The developer decides later which edits to apply.
 
 Read `.claude/harness/conventions.md` before anything else, in a call of its own, not together with the chain.
 
-Look your registry entry up. A coordinator that started you has already
+Look your registry entry up. A chapter master that started you has already
 registered you:
 
 ```sh
@@ -264,7 +264,7 @@ editing that comment with comment edit (`mcp__tms-harness__comment_edit`),
 with its id, which `issue_comment_list` gives, and the whole new comment
 as the body. The tool keeps the mark.
 
-If nobody approves edits, as when a coordinator started you and nobody is
+If nobody approves edits, as when a chapter master started you and nobody is
 at the session, you are done at the arc: change no file and ask nobody.
 
 ## 9. Clear
