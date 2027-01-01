@@ -127,11 +127,17 @@ const rowsOf = (table: string) => {
   return rows.map((row) => Object.fromEntries(cells(row).map((cell, i) => [columns[i], cell])));
 };
 
-/** The tables of the section that have exactly one row for each of the names. */
+/** A name without its backticks, and with its words apart: `chapter-master` and chapter master are one name. */
+const plain = (name: string) => name.replaceAll("`", "").replaceAll("-", " ");
+
+/**
+ * The tables of the section whose first column holds each of the names exactly
+ * once, whatever the column is called and however the names are written.
+ */
 const tablesNaming = (section: string, names: string[]) =>
   tablesOf(section).filter((table) => {
-    const found = rowsOf(table).map((row) => row.Name);
-    return names.every((name) => found.filter((other) => other === name).length === 1);
+    const found = rowsOf(table).map((row) => plain(Object.values(row)[0]!));
+    return names.every((name) => found.filter((other) => other === plain(name)).length === 1);
   });
 
 /** The one table of the sessions and agents, as written. */
