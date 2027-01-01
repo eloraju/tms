@@ -109,7 +109,9 @@ const dir = join(await rootDir(), scope);
 
 function needRole(): string {
   const role = need(flags, "role");
-  if (!/^[a-z]+$/.test(role)) fail(`--role must be lowercase letters, got "${role}"`);
+  if (!/^[a-z]+(-[a-z]+)*$/.test(role)) {
+    fail(`--role must be lowercase words joined by "-", got "${role}"`);
+  }
   return role;
 }
 
