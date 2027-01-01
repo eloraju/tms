@@ -120,7 +120,7 @@ const sessionsSection = async () => {
 const tablesOf = (text: string) => text.match(/(?:^\|.*\n)+/gm) ?? [];
 
 /** The rows of a table under its header, each cell by its column's heading. */
-const rowsOf = (table: string) => {
+const rowsOf = (table: string): Record<string, string>[] => {
   const cells = (line: string) => line.split("|").slice(1, -1).map((cell) => cell.trim());
   const [header, , ...rows] = table.trimEnd().split("\n");
   const columns = cells(header!);
