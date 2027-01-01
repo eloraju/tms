@@ -181,10 +181,46 @@ describe("peer without --issue", () => {
     expect(JSON.parse(out.stdout)).toEqual(second);
   });
 
-  test("a role that is not lowercase letters is refused", async () => {
-    const out = await registry("peer", "--scope", scope, "--role", "Legate");
-    expect(out.exitCode).toBe(1);
-    expect(out.stderr).toContain("--role must be lowercase letters");
+  test("a role that is not lowercase words joined by - is refused", async () => {
+    await register(scope, "legate", "21", "legate-21-house-atreides");
+    for (const role of ["Legate", "chapter_master", "-master", "chapter-", "chapter--master"]) {
+      const out = await registry("peer", "--scope", scope, "--role", role);
+      expect(out.exitCode).toBe(1);
+      expect(out.stderr).toContain(`--role must be lowercase words joined by "-", got "${role}"`);
+      expect(out.stdout).toBe("");
+    }
+  });
+});
+
+describe("a role of several words", () => {
+  const master = ["--scope", scope, "--role", "chapter-master"];
+
+  test("is registered, looked up with and without --issue, and ended", async () => {
+    const reg = await registry(
+      "register",
+      ...master,
+      ...["--issue", "7", "--session-id", "id-master-7", "--name", "chapter-master-7-spice-harvest"],
+    );
+    expect(reg.stderr).toBe("");
+    expect(reg.exitCode).toBe(0);
+    const entry = JSON.parse(reg.stdout);
+    expect(entry).toMatchObject({ role: "chapter-master", issue: 7, scope, endedAt: null });
+    expect(await entryFiles()).toEqual(["chapter-master-7.json"]);
+
+    for (const args of [master, [...master, "--issue", "7"]]) {
+      const peer = await registry("peer", ...args);
+      expect(peer.exitCode).toBe(0);
+      expect(JSON.parse(peer.stdout)).toEqual(entry);
+    }
+
+    const end = await registry("end", ...master, "--issue", "7");
+    expect(end.exitCode).toBe(0);
+    const ended = JSON.parse(end.stdout);
+    expect(ended).toEqual({ ...entry, endedAt: expect.any(String) });
+
+    const all = await registry("list", "--scope", scope, "--all");
+    expect(JSON.parse(all.stdout)).toEqual([ended]);
+    expect((await registry("peer", ...master)).exitCode).toBe(1);
   });
 });
 
