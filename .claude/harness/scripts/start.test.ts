@@ -126,6 +126,7 @@ describe("a scene's session is registered under its chapter and started", () => 
       expect(flag(reg, "--role")).toBe(role);
       expect(flag(reg, "--name")).toBe(`${role}-7-spice-harvest-quotas`);
       const created = calls.tmux.find((c) => c[0] === "new-session")!;
+      expect(flag(created, "-s")).toBe(`${role}-7-spice-harvest-quotas`);
       expect(created[created.length - 1]).toContain(`'/${skill} 7'`);
     }
   });

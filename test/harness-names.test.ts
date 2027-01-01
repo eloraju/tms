@@ -71,8 +71,8 @@ const field = (text: string, name: string) => {
   return frontmatter.match(new RegExp(`^${name}: (.*)$`, "m"))?.[1];
 };
 
-describe("Scenario: A skill registers its session under the skill's own name", () => {
-  for (const now of Object.values(POINTING)) {
+for (const now of Object.values(POINTING)) {
+  describe(`Scenario: The ${now} skill registers the session as ${now}`, () => {
     test(`the name of /${now} is ${now}, and its register and end lines carry --role ${now}`, async () => {
       const text = await read(skillPath(now));
       expect(field(text, "name")).toBe(now);
@@ -82,11 +82,11 @@ describe("Scenario: A skill registers its session under the skill's own name", (
         expect(lines[0]).toMatch(new RegExp(`--role ${now}( |$)`));
       }
     });
-  }
-});
+  });
+}
 
-describe("Scenario: The older command points at the skill of the new one", () => {
-  for (const [older, now] of Object.entries(POINTING)) {
+for (const [older, now] of Object.entries(POINTING)) {
+  describe(`Scenario: The older command points at the ${now} skill`, () => {
     test(`/${older} names the text of /${now}, passes on what was typed and holds no step of its own`, async () => {
       const text = await read(skillPath(older));
       const hint = field(await read(skillPath(now)), "argument-hint");
@@ -103,8 +103,8 @@ describe("Scenario: The older command points at the skill of the new one", () =>
       expect(text).not.toMatch(/^#+ /m);
       expect(text).not.toContain("```");
     });
-  }
-});
+  });
+}
 
 describe("Scenario: A harness text that names the session by its older name fails the check", () => {
   test("the scan reads the skills, the agents, the conventions, the templates and the two scripts", async () => {
