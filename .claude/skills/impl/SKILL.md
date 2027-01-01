@@ -87,7 +87,7 @@ that branch, and wait for "you may begin #$ARGUMENTS" again.
 If the chapter has no stack to sit on, start one: the base is the
 `Base branch:` line in the Approach of the chapter's first scene. Otherwise
 the base is the top branch of the stack. If the first scene has no
-`Base branch:` line, nudge the chapter's `plan` session and wait: do not
+`Base branch:` line, nudge the chapter's strategos and wait: do not
 guess, and do not ask the developer.
 
 ## 3. Build
@@ -109,7 +109,7 @@ guess, and do not ask the developer.
 - Commit in small steps.
 - A scene whose Approach is a list of entries, such as the fixes scene, is
   built one entry at a time. Read its body again before you start and
-  before step 4: the plan session adds entries as they come.
+  before step 4: the strategos adds entries as they come.
 - Keep a list of every file you touch that is not under "Files likely
   touched", with the reason. This is a deviation, and it is fine.
 
@@ -122,7 +122,7 @@ you have found a fact the plan or spec did not have:
    and create it:
    `gh issue create --label change-request --blocking $ARGUMENTS --title "Change request: <what>" --body-file <file>`
 2. Commit what you have, so the worktree is clean.
-3. Nudge the decider: the `plan` session for a scene body; the developer for
+3. Nudge the decider: the strategos for a scene body; the developer for
    a chapter, arc, saga or ADR.
 4. Wait. If it is rejected, carry on with the plan as written.
 
@@ -340,17 +340,17 @@ the worktree: threads on PR <n>". Then:
      shows, before you write any code. The build of the scene was the real
      attempt, and the thread is the new fact; no second attempt in code
      comes first. Who decides, and how, is unchanged.
-   - **Fix forward:** nudge the chapter's `plan` session, naming the
+   - **Fix forward:** nudge the chapter's strategos, naming the
      thread, and reply once the entry exists. The reply is the fixes
      scene's link followed by the entry's heading as written, such as
-     `#<n> Entry 2: <what is fixed>`. If the plan session rules on the
+     `#<n> Entry 2: <what is fixed>`. If the strategos rules on the
      thread that the finding is not an entry, answer it as a change
      request instead.
    - **Follow-up:** create a plain issue with no label, holding a short
      description and a link to the thread, then reply. A follow-up is never
      promised without its issue number.
    - After your one reply the thread is the reviewer's. Do not answer a
-     `Still disagree:`; the plan session rules. A `Ruling:` against you
+     `Still disagree:`; the strategos rules. A `Ruling:` against you
      makes the thread yours once more: give it one more outcome. So does a
      `Sent back:`; after your answer to it, no reviewer judges the thread
      again.

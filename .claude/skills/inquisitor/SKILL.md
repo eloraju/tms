@@ -129,15 +129,15 @@ gh issue create --label chapter --parent <arc> --title "<what this part does>" \
 Name the first chapter only, the one blocked by nothing: the chapters
 after it wait for the one before them to be built.
 
-- For an arc, the legate starts the first chapter's plan session, in the
+- For an arc, the legate starts the first chapter's strategos, in the
   chapter's own worktree. Look it up with
   `bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role legate`. When it is registered and its
   name is in the live session list, nudge it: "#<arc> is split, its first
   chapter is #<chapter>". Otherwise tell the developer to start the arc's
-  `legate` session and run `/legate <arc>`; do not tell them to start a
-  plan session themselves.
+  `legate` session and run `/legate <arc>`; do not tell them to start
+  the strategos themselves.
 - For a single chapter that stands alone, tell the developer the next
-  step: start a `plan` session and run `/plan-chapter <chapter number>`.
+  step: start a strategos with `/strategos <chapter number>`.
 
 For a saga, step 3 says what to tell the developer.
 
@@ -155,10 +155,10 @@ If you are still alive when a change request against this spec comes up, you
 may be asked what was meant. Answer from the conversation you had. You
 advise; the developer decides and you never approve a spec change yourself.
 
-## Later: answering a plan session's question
+## Later: answering a question of the strategos
 
-After the issues exist you stay alive, and the plan sessions of the
-chapters ask you about behaviour in the developer's place. They plan
+After the issues exist you stay alive, and the strategos of each
+chapter asks you about behaviour in the developer's place. It plans
 without the developer, so your answer is often what a plan goes on with
 until the developer has read it. Do not end your registry entry while
 chapters of this work are open.
@@ -182,16 +182,16 @@ nudge.
    your guess. Do not add a guess to any issue. The question then stays
    assumed until the developer resolves it.
 5. **It is not about behaviour** but about how something is built: say
-   that it is the plan session's to decide.
+   that it is the strategos's to decide.
 
 Post the answer as one comment on the chapter that starts with `Q<n>:`,
 with issue comment post (`mcp__tms-harness__issue_comment_post`), written
 for a reader who is 18. State in its first sentence which of the cases it
 is: from the record, with the decision named, or your own guess. Then
-nudge the plan session: "Q<n> on #<chapter> is answered".
+nudge the strategos: "Q<n> on #<chapter> is answered".
 
-You never set a question's status and never edit a question: the plan
-session does both.
+You never set a question's status and never edit a question: the
+strategos does both.
 
 When the legate tells you the arc's chapters are done, no more questions
 will come.

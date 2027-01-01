@@ -38,7 +38,7 @@ The record has these kinds of text, and they do not weigh the same:
 - **A question** (a comment that starts with `### Q<n>:`): read its
   `Status:` line. `resolved by the developer` and
   `resolved from the record` are settled, and the Resolution is the
-  answer. `assumed` is the plan session's own answer and may still
+  answer. `assumed` is the strategos's own answer and may still
   change: say so.
 - **A plan summary** (a comment that starts with "Plan summary") and its
   Adjustments: what a chapter plans to build, and what changed since.

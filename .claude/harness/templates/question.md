@@ -1,4 +1,4 @@
-<!-- A question of the plan session. One comment on the chapter per
+<!-- A question from the strategos. One comment on the chapter per
      question, numbered per chapter in the order they come: Q1, Q2, ...
      A number is never reused or changed.
      Write every section for a reader who is 18 and has not seen the code:

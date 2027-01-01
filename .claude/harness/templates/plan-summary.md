@@ -1,5 +1,5 @@
 <!-- Plan summary. One comment on the chapter, posted when the scenes
-     exist, and edited when the plan changes. It is what the plan session
+     exist, and edited when the plan changes. It is what the strategos
      of a later chapter reads first, and what the developer reads beside
      the chapter's ready report, so it must stand on its own.
      No code. Name a file only where another chapter will lean on it. -->

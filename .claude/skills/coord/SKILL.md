@@ -40,7 +40,7 @@ which the ready report needs (step 7, "The ready report").
 Your own folder is the chapter's worktree. The evaluator you call at the
 end of the chapter judges the folder you run in, so you cannot coordinate
 from anywhere else. In a run by the arc's legate the worktree already
-exists: the legate made it when it started the chapter's planner. Before
+exists: the legate made it when it started the chapter's strategos. Before
 anything else, compare the two:
 
 ```sh
@@ -84,7 +84,7 @@ Check that the chapter's plan is complete:
 gh issue view $ARGUMENTS --json labels --jq '[.labels[].name] | join(" ")'
 ```
 
-The planner sets `ready-for-development` when every scene exists and the
+The strategos sets `ready-for-development` when every scene exists and the
 plan summary is posted, also with questions still assumed. With the label
 there, go on: you ask the developer nothing before you start the first
 scene. If the label is not among them, start no scene: the plan is not
@@ -95,8 +95,8 @@ until the label is there. If the label goes away while the chapter is
 being built, start no further scene until it is back.
 
 The base branch is the `Base branch:` line in the Approach of the
-chapter's first scene. If the line is missing, nudge the chapter's `plan`
-session and wait. Once the stack is moved onto another branch (step 7,
+chapter's first scene. If the line is missing, nudge the chapter's
+strategos and wait. Once the stack is moved onto another branch (step 7,
 "The base has merged"), that branch is the base from then on.
 
 Run every `gh stack` and `git` command of the steps below in your own
@@ -179,7 +179,7 @@ below shows.
 When all four hold, call the `reviewer` agent again, the same way: the PR
 number and nothing else. Then list the threads again:
 
-- **A thread left at `Still disagree:`** goes to the plan session: nudge
+- **A thread left at `Still disagree:`** goes to the strategos: nudge
   it, naming the PR. It rules with a reply that starts with `Ruling:`, and
   the thread stays unresolved.
 - **A ruling against the implementing session** sends that thread round
@@ -188,7 +188,7 @@ number and nothing else. Then list the threads again:
   holds; you read that off the thread and nothing more.
 - **A new thread from the second pass** is routed like the first ones.
 - **A developer's thread** is not the reviewer's: it leaves the thread
-  alone, and you send it to no plan session. Step 8 "The developer's word
+  alone, and you do not send it to the strategos. Step 8 "The developer's word
   on a thread" says when it is handled.
 
 ## 6. A scene is done
@@ -204,7 +204,7 @@ A scene is done when all three hold:
 - the push is verified: stack status says `"pushed": true` for the branch.
 
 A fixes scene is done only when, besides, every entry in its body is
-built. The plan session comments on the scene when it adds an entry, and
+built. The strategos comments on the scene when it adds an entry, and
 the scene's implementing session comments on it when the entry is built,
 naming the entry and its commit. An entry with no such answer is open
 work, whichever comment came first, and also when the scene was done
@@ -218,7 +218,7 @@ When no scene is left to start, go on to step 7.
 
 ### A fixes scene gains an entry
 
-The plan session nudges you, naming the fixes scene, when it adds an
+The strategos nudges you, naming the fixes scene, when it adds an
 entry. Look at the scene's comments.
 
 - **The scene has no implementing session yet:** start one when its turn
@@ -333,10 +333,10 @@ Mark no PR ready, post no ready report, and do not tell the developer the
 stack is ready. The failure is not yours to fix or to place: you do not
 say which scene owns it or what the fix is.
 
-Nudge the plan session, naming the chapter, and wait as "Waiting" shows.
+Nudge the strategos, naming the chapter, and wait as "Waiting" shows.
 What you wait for is a new open scene under the chapter, or a new entry
 in the fixes scene, and a comment on the chapter or on the fixes scene
-counts as something new from the plan session. Run a new scene like any
+counts as something new from the strategos. Run a new scene like any
 other, from step 2, and a new entry as "A fixes scene gains an entry"
 (step 6) shows; when the scene is done, this step starts again.
 
@@ -373,7 +373,7 @@ the reviewer answered on each PR, which you know from your own step 4:
   not reviewed`. That should never happen; the line shows it when it does.
 - **The passing verdict:** the link to your verdict comment.
 - **The top branch:** the head branch of the top PR of the stack. The
-  planner of the next chapter reads its base from this line:
+  strategos of the next chapter reads its base from this line:
 
   ```sh
   gh stack view --json | jq -r '[.branches[] | select(.pr)] | last | .name'
@@ -474,7 +474,7 @@ message carries none of it.
 Then, if the arc has a legate registered
 (`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
 "chapter #$ARGUMENTS is built". The report is the fact that the chapter
-is built; the legate starts the planner of the next chapter on it. Nudge
+is built; the legate starts the strategos of the next chapter on it. Nudge
 it each time you post a report.
 
 Then, if a merge request stands on the chapter ("A merge is asked for",
@@ -717,7 +717,7 @@ It is handled when you see all of these yourself:
   fix is in the fixes scene, run as "A fixes scene gains an entry" shows.
 
 Do not call the reviewer again on the thread's PR, and do not send the
-thread to the plan session: the developer has decided. The thread stays
+thread to the strategos: the developer has decided. The thread stays
 unresolved: only the developer resolves a developer's thread. You do not
 weigh the answer.
 
@@ -932,7 +932,7 @@ The land is clean when the chapter is closed. An arc that stays open
 because another chapter under it is open is still a clean land. Then, in
 this order:
 
-1. Nudge the plan session and each implementing session of the chapter:
+1. Nudge the strategos and each implementing session of the chapter:
    "the stack of chapter #$ARGUMENTS has merged". They post their final
    reports and stay; they end only once the retro has their answers.
    Unwatch each PR of the stack with pr unwatch
@@ -965,7 +965,7 @@ this order:
 5. If the arc has a legate registered
    (`registry.ts peer --scope arc-<arc> --role legate`), nudge it:
    "chapter #$ARGUMENTS has landed". It tells the chapter that builds on
-   this one: its planner, when that chapter's coordinator has not started
+   this one: its strategos, when that chapter's coordinator has not started
    yet, and its coordinator once it has, whose stack sits on this one and
    is moved onto the branch it merged into.
 
@@ -1012,8 +1012,8 @@ session you wait for is stopped.
 ### A stopped session
 
 A session owes something when you wait for it: an implementing session its
-PR, its replies, or a new entry, a restack, a move or a merge it was nudged about, the plan
-session a ruling, its decision on a change request to a scene body, or the scene or
+PR, its replies, or a new entry, a restack, a move or a merge it was nudged about, the
+strategos a ruling, its decision on a change request to a scene body, or the scene or
 the fixes-scene entry that follows a failed chapter evaluation. A session that is idle with nothing owed is not
 stopped; leave it alone. That holds for a session that itself waits:
 

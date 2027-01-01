@@ -325,7 +325,7 @@ const section = (text: string, title: string) => {
 /** What each stage skill runs the adopt script from: its start step, or retro's opening part. */
 const START: Record<string, (text: string) => string> = {
   impl: (text) => section(text, "1. Start"),
-  "plan-chapter": (text) => section(text, "1. Start"),
+  strategos: (text) => section(text, "1. Start"),
   coord: (text) => section(text, "1. Start"),
   retro: (text) => {
     const first = text.search(/^## 1\./m);
@@ -344,7 +344,7 @@ describe("Scenario: Every chapter stage names the adopt script", () => {
     });
   }
 
-  for (const skill of ["plan-chapter", "coord", "retro"]) {
+  for (const skill of ["strategos", "coord", "retro"]) {
     test(`${skill} runs it after it registers`, async () => {
       const start = START[skill]!(await skillText(skill));
       const register = start.lastIndexOf("registry.ts register");
