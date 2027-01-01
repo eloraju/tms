@@ -1,6 +1,7 @@
 // Each of the harness's sessions has one name, which is also its command. An
 // older command still works, through a skill that only points at the new one.
 // No other text of the harness calls a session by its older name (#106).
+// One table of the conventions lists every session and agent by its name.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
@@ -95,6 +96,99 @@ const field = (text: string, name: string) => {
   const frontmatter = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
   return frontmatter.match(new RegExp(`^${name}: (.*)$`, "m"))?.[1];
 };
+
+/** The sessions as the conventions write them in prose; `impl` and `retro` have no longer form. */
+const SESSIONS = ["inquisitor", "legate", "strategos", "chapter master", "impl", "retro"];
+
+/** Sessions that have a name but are not built: #284, #285 and #286. */
+const NOT_BUILT = ["proctor", "savant", "carver"];
+
+/** The names of the agents, one for each file in their folder. */
+const agentNames = async () => {
+  const files = await Array.fromAsync(new Bun.Glob("*.md").scan(join(ROOT, ".claude/agents")));
+  return files.map((file) => file.replace(/\.md$/, "")).sort();
+};
+
+/** The "Sessions" section of the conventions, up to the next section. */
+const sessionsSection = async () => {
+  const section = (await read(CONVENTIONS)).match(/^## Sessions\n([\s\S]*?)(?=^## )/m)?.[1];
+  if (section === undefined) throw new Error('the conventions have no "Sessions" section');
+  return section;
+};
+
+/** The tables of a text: its blocks of lines that start with `|`, as written. */
+const tablesOf = (text: string) => text.match(/(?:^\|.*\n)+/gm) ?? [];
+
+/** The rows of a table under its header, each cell by its column's heading. */
+const rowsOf = (table: string) => {
+  const cells = (line: string) => line.split("|").slice(1, -1).map((cell) => cell.trim());
+  const [header, , ...rows] = table.trimEnd().split("\n");
+  const columns = cells(header!);
+  return rows.map((row) => Object.fromEntries(cells(row).map((cell, i) => [columns[i], cell])));
+};
+
+/** The tables of the section that have exactly one row for each of the names. */
+const tablesNaming = (section: string, names: string[]) =>
+  tablesOf(section).filter((table) => {
+    const found = rowsOf(table).map((row) => row.Name);
+    return names.every((name) => found.filter((other) => other === name).length === 1);
+  });
+
+/** The one table of the sessions and agents, as written. */
+const namesTable = async () => {
+  const [table] = tablesNaming(await sessionsSection(), SESSIONS);
+  if (table === undefined) throw new Error("no table of the conventions has a row for each session");
+  return table;
+};
+
+describe("Scenario: One table lists every kind of session and agent", () => {
+  test("exactly one table has a row for each session, and the same table one for each agent file", async () => {
+    const agents = await agentNames();
+    expect(agents).toContain("scout");
+    const section = await sessionsSection();
+    expect(tablesNaming(section, SESSIONS)).toHaveLength(1);
+    expect(tablesNaming(section, [...SESSIONS, ...agents])).toEqual(tablesNaming(section, SESSIONS));
+  });
+
+  test("every row says what the session or the agent does, and which of the two it is", async () => {
+    const agents = await agentNames();
+    for (const row of rowsOf(await namesTable())) {
+      expect(row["What it does"], row.Name).toBeTruthy();
+      expect(row.Is, row.Name).toBe(agents.includes(row.Name!) ? "agent" : "session");
+    }
+  });
+});
+
+describe("Scenario: The table shows the older command beside the new one", () => {
+  test("the row of each renamed session holds its command and the older one", async () => {
+    const rows = rowsOf(await namesTable());
+    for (const [older, now] of Object.entries(POINTING)) {
+      const row = rows.find(({ Name }) => Name === now.replace("-", " "));
+      expect(row?.["Started with"]).toContain(`\`/${now}\``);
+      expect(row?.["Started with"]).toContain(`\`/${older}\``);
+    }
+  });
+
+  test("no other line of the conventions holds an older command", async () => {
+    const rest = (await read(CONVENTIONS)).replace(await namesTable(), "");
+    const older = new RegExp(`/(${Object.keys(POINTING).join("|")})\\b`);
+    expect(rest.split("\n").filter((line) => older.test(line))).toEqual([]);
+  });
+});
+
+describe("Scenario: The conventions say that a name carries no rank", () => {
+  test("the text under the table says it", async () => {
+    const under = (await sessionsSection()).split(await namesTable())[1]!.split(/^### /m)[0]!;
+    expect(under.replace(/\s+/g, " ")).toMatch(/\bname\b[^.]* carries no rank\b/);
+  });
+});
+
+describe("Scenario: A session that is not built has no row", () => {
+  test("no row is for the proctor, the savant or the carver", async () => {
+    const names = rowsOf(await namesTable()).map((row) => row.Name!.toLowerCase());
+    for (const name of NOT_BUILT) expect(names.filter((other) => other.includes(name))).toEqual([]);
+  });
+});
 
 for (const now of Object.values(POINTING)) {
   describe(`Scenario: The ${now} skill registers the session as ${now}`, () => {
