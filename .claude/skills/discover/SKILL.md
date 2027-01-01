@@ -11,5 +11,5 @@ Read `.claude/skills/inquisitor/SKILL.md` and follow it from its first
 line, as if `/inquisitor` had been typed. That file is the skill's text
 before Claude Code fills it in, so where it says:
 
-- `$ARGUMENTS`, read: $ARGUMENTS
-- `${CLAUDE_SESSION_ID}`, read: ${CLAUDE_SESSION_ID}
+- `ARGUMENTS` after a dollar sign, read: $ARGUMENTS
+- `CLAUDE_SESSION_ID` in braces after a dollar sign, read: ${CLAUDE_SESSION_ID}

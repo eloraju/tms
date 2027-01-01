@@ -78,8 +78,12 @@ describe("Scenario: The older command points at the inquisitor skill", () => {
       expect(hint).toBeString();
       expect(field(text, "argument-hint")).toBe(hint);
       expect(text).toContain(`Read \`${skillPath(now)}\` and follow it`);
-      expect(text).toContain("read: $ARGUMENTS\n");
-      expect(text).toContain("read: ${CLAUDE_SESSION_ID}\n");
+      // Claude Code fills in every placeholder in the text, also one meant as
+      // a label, so each stands only where its value is passed on.
+      for (const placeholder of ["$ARGUMENTS", "${CLAUDE_SESSION_ID}"]) {
+        expect(text).toContain(`, read: ${placeholder}\n`);
+        expect(text.split(placeholder)).toHaveLength(2);
+      }
       expect(text).not.toMatch(/^#+ /m);
       expect(text).not.toContain("```");
     });
