@@ -1,0 +1,128 @@
+// Each of the harness's sessions has one name, which is also its command. An
+// older command still works, through a skill that only points at the new one.
+// No other text of the harness calls a session by its older name (#106).
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dir, "..");
+const CONVENTIONS = ".claude/harness/conventions.md";
+
+/** The skills that keep an older command working, by the command, and the skill each points at. */
+const POINTING: Record<string, string> = { discover: "inquisitor" };
+
+/** The words that were a session's name, and the name the session has now. */
+const OLDER: {
+  /** Matches the older name as the command, the role and the session. */
+  pattern: RegExp;
+  now: string;
+  /** Lines that name the session by its older name. */
+  matches: string[];
+  /** Lines that only use the word for the work, or a longer word. */
+  passes: string[];
+}[] = [
+  {
+    pattern: /\bdiscover\b/i,
+    now: "inquisitor",
+    matches: ["nudge the discover session", "run `/discover`", "registry.ts peer --role discover", "# Discover"],
+    passes: ["the arc's discovery", "Discovery rewrites the issue", "undiscovered"],
+  },
+];
+
+const skillPath = (skill: string) => `.claude/skills/${skill}/SKILL.md`;
+const read = (path: string) => Bun.file(join(ROOT, path)).text();
+
+/** Every tracked text that a session reads, and the scripts that write names, without the pointing skills. */
+const harnessTexts = async () => {
+  const scripts = ["start.ts", "registry.ts"].map((name) => `.claude/harness/scripts/${name}`);
+  const tracked = await Bun.$`git ls-files -- ${":(glob).claude/**/*.md"} ${scripts}`.cwd(ROOT).quiet().text();
+  const pointing = Object.keys(POINTING).map(skillPath);
+  return tracked.split("\n").filter((path) => path !== "" && !pointing.includes(path));
+};
+
+/**
+ * The lines of a text that call a session by its older name, as `file:line: text`.
+ * A line of the conventions that also holds the new command is where they say
+ * that the older command still works.
+ */
+const olderNames = (path: string, text: string, { pattern, now }: { pattern: RegExp; now: string }) =>
+  text.split("\n").flatMap((line, i) => {
+    if (!pattern.test(line)) return [];
+    if (path === CONVENTIONS && line.includes(`/${now}`)) return [];
+    return [`${path}:${i + 1}: ${line.trim()}`];
+  });
+
+/** The value of a field in a skill's frontmatter. */
+const field = (text: string, name: string) => {
+  const frontmatter = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
+  return frontmatter.match(new RegExp(`^${name}: (.*)$`, "m"))?.[1];
+};
+
+describe("Scenario: The inquisitor skill registers the session as inquisitor", () => {
+  test("its name is inquisitor, and its register and end lines carry --role inquisitor", async () => {
+    const text = await read(skillPath("inquisitor"));
+    expect(field(text, "name")).toBe("inquisitor");
+    for (const verb of ["register", "end"]) {
+      const lines = text.split("\n").filter((line) => line.includes(`registry.ts ${verb} `));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/--role inquisitor( |$)/);
+    }
+  });
+});
+
+describe("Scenario: The older command points at the inquisitor skill", () => {
+  for (const [older, now] of Object.entries(POINTING)) {
+    test(`/${older} names the text of /${now}, passes on what was typed and holds no step of its own`, async () => {
+      const text = await read(skillPath(older));
+      const hint = field(await read(skillPath(now)), "argument-hint");
+      expect(field(text, "name")).toBe(older);
+      expect(hint).toBeString();
+      expect(field(text, "argument-hint")).toBe(hint);
+      expect(text).toContain(`Read \`${skillPath(now)}\` and follow it`);
+      expect(text).toContain("read: $ARGUMENTS\n");
+      expect(text).toContain("read: ${CLAUDE_SESSION_ID}\n");
+      expect(text).not.toMatch(/^#+ /m);
+      expect(text).not.toContain("```");
+    });
+  }
+});
+
+describe("Scenario: A harness text that names the session by its older name fails the check", () => {
+  test("the scan reads the skills, the agents, the conventions, the templates and the two scripts", async () => {
+    const texts = await harnessTexts();
+    for (const path of [
+      skillPath("inquisitor"),
+      ".claude/agents/scout.md",
+      CONVENTIONS,
+      ".claude/harness/templates/question.md",
+      ".claude/harness/scripts/start.ts",
+      ".claude/harness/scripts/registry.ts",
+    ]) {
+      expect(texts).toContain(path);
+    }
+    expect(texts).not.toContain(skillPath("discover"));
+  });
+
+  for (const older of OLDER) {
+    test(`no harness text matches ${older.pattern}: the session is the ${older.now}`, async () => {
+      const found = [];
+      for (const path of await harnessTexts()) found.push(...olderNames(path, await read(path), older));
+      expect(found).toEqual([]);
+    });
+
+    test(`${older.pattern} matches the older name and leaves the words for the work alone`, () => {
+      const path = skillPath("legate");
+      for (const line of older.matches) {
+        expect(olderNames(path, `first\n${line}`, older)).toEqual([`${path}:2: ${line}`]);
+      }
+      for (const line of older.passes) expect(olderNames(path, line, older)).toEqual([]);
+    });
+
+    test(`only a line of the conventions that also holds /${older.now} may say ${older.pattern}`, () => {
+      const [sample] = older.matches;
+      const both = `${sample}, now \`/${older.now}\``;
+      expect(olderNames(CONVENTIONS, both, older)).toEqual([]);
+      expect(olderNames(CONVENTIONS, sample!, older)).toHaveLength(1);
+      expect(olderNames(skillPath("legate"), both, older)).toHaveLength(1);
+    });
+  }
+});
