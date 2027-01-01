@@ -5,8 +5,8 @@
      plain words, short sentences, no names of functions or files unless the
      question is about one.
      The comment is edited as the question moves on, so that it alone tells
-     the whole story. Leave out "Discovery's answer" when discovery was not
-     asked. -->
+     the whole story. Leave out "The inquisitor's answer" when the inquisitor
+     was not asked. -->
 
 ### Q[n]: [short title]
 
@@ -25,10 +25,10 @@ Status: [assumed | resolved from the record | resolved by the developer]
 <!-- The scenes that change if the assumption is wrong, by number once they
      exist. "The approach of every scene" is a valid answer. -->
 
-#### Discovery's answer
+#### The inquisitor's answer
 
-<!-- What discovery said, and whether it comes from a decision in the arc
-     (name it) or is discovery's own guess. -->
+<!-- What the inquisitor said, and whether it comes from a decision in the arc
+     (name it) or is the inquisitor's own guess. -->
 
 #### Resolution
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Session registry: an address book of the Claude sessions working on one
-// chapter (or one arc or saga, for a discover session). It says who to
+// chapter (or one arc or saga, for an inquisitor). It says who to
 // message, never whether they are busy.
 //
 // Files live in the git directory shared by all worktrees, so every
