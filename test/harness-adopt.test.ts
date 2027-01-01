@@ -255,8 +255,8 @@ describe.skipIf(!hasTmux)("Scenario: A session that works on the whole arc sits 
     }
   });
 
-  test("the discover session sits under the arc's heading, beside the heading of its chapter", async () => {
-    // When the discover stage skill runs for arc #12 in discover-quotas
+  test("the inquisitor sits under the arc's heading, beside the heading of its chapter", async () => {
+    // When the inquisitor stage skill runs for arc #12 in discover-quotas
     const discovered = await adopt(tms, bin.dir, 12, { session: "discover-quotas" });
     expect(discovered).toMatchObject({ stderr: "", exitCode: 0 });
     // and a stage runs for chapter #31 of that arc in plan-harvest
@@ -377,14 +377,14 @@ describe("Scenario: Coord in the main checkout adopts nothing", () => {
   });
 });
 
-describe("Scenario: The discover skill names the adopt script", () => {
-  const DISCOVER_ADOPT = "bun .claude/harness/scripts/adopt.ts <n>";
+describe("Scenario: The inquisitor skill names the adopt script", () => {
+  const INQUISITOR_ADOPT = "bun .claude/harness/scripts/adopt.ts <n>";
 
   test("it runs it right after it registers, with the number of the issue it created", async () => {
-    const step = section(await skillText("discover"), "3. Write the issue");
+    const step = section(await skillText("inquisitor"), "3. Write the issue");
     const register = step.indexOf("registry.ts register");
     expect(register).toBeGreaterThan(-1);
-    const adopt = step.indexOf(DISCOVER_ADOPT);
+    const adopt = step.indexOf(INQUISITOR_ADOPT);
     expect(adopt).toBeGreaterThan(register);
     // In the same block as the register line: nothing ends a block between them.
     expect(step.slice(register, adopt)).not.toContain("```\n");
@@ -392,10 +392,10 @@ describe("Scenario: The discover skill names the adopt script", () => {
   });
 
   test("it runs it where it starts on an existing issue, beside the first read of the number", async () => {
-    const step = section(await skillText("discover"), "1. Spar");
+    const step = section(await skillText("inquisitor"), "1. Spar");
     const read = step.indexOf("bun .claude/harness/scripts/chain.ts <n> --comments");
     expect(read).toBeGreaterThan(-1);
-    const adopt = step.indexOf(DISCOVER_ADOPT);
+    const adopt = step.indexOf(INQUISITOR_ADOPT);
     expect(adopt).toBeGreaterThan(read);
     // The next instruction after the read, not somewhere later in the step.
     expect(step.slice(read, adopt).split("\n- ")).toHaveLength(1);

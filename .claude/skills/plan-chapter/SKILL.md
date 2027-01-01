@@ -21,10 +21,10 @@ rules follow from that, and they hold in every step:
   most sensible answer and post it as a question (step 4). A plan that
   rests on a stated assumption can be corrected; a session that waits
   cannot be read.
-- **You decide the technical approach.** The discover session answers
+- **You decide the technical approach.** The inquisitor answers
   questions about behaviour in the developer's place. It never explored
   the code, so how something is built is yours to decide.
-- **You do not change the chapter.** Its body belongs to discovery. A
+- **You do not change the chapter.** Its body belongs to the inquisitor. A
   chapter that is wrong or incomplete becomes a question, and an edit to
   its body is asked for as "Changing a plan, spec or ADR" in the
   conventions shows.
@@ -74,10 +74,10 @@ with "Plan summary". Follow a summary into a scene or a question only where
 it touches your chapter.
 
 If the chapter has no Behaviour scenarios, or they cannot be tested end to
-end, it cannot be planned, and no assumption of yours can stand in for
-them. Say what is missing in a comment on the chapter, nudge the discover
-session (step 4 shows how to find it), and tell the developer in your own
-session. This is the one case in which you wait.
+end, it cannot be planned, and no assumption of yours can stand in for them.
+Say what is missing in a comment on the chapter, nudge the inquisitor (step
+4 shows how to find it), and tell the developer in your own session. This is
+the one case in which you wait.
 
 ### Bring the checkout up to date
 
@@ -191,39 +191,39 @@ post (`mcp__tms-harness__issue_comment_post`). Questions are numbered per
 chapter in the order they come, Q1, Q2 and so on, and a number is never
 reused. Write each one for a reader who is 18 and has not seen the code.
 
-**A question about behaviour goes to discovery as well.** What the user
+**A question about behaviour goes to the inquisitor as well.** What the user
 sees, what a key does, what happens in a case the scenarios do not cover:
-the discover session answers these in the developer's place. Look for it
+the inquisitor answers these in the developer's place. Look for it
 under the scope it registered, trying the chapter's, its arc's and its
 saga's in that order, and stop at the first that answers:
 
 ```sh
-bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role discover --issue $ARGUMENTS
-bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role discover --issue <arc>
-bun .claude/harness/scripts/registry.ts peer --scope saga-<saga> --role discover --issue <saga>
+bun .claude/harness/scripts/registry.ts peer --scope chapter-$ARGUMENTS --role inquisitor --issue $ARGUMENTS
+bun .claude/harness/scripts/registry.ts peer --scope arc-<arc> --role inquisitor --issue <arc>
+bun .claude/harness/scripts/registry.ts peer --scope saga-<saga> --role inquisitor --issue <saga>
 ```
 
-These carry `--issue` because a discover session ends its entry when its
+These carry `--issue` because an inquisitor ends its entry when its
 discovery is done and still answers while it is alive: a lookup without
 `--issue` passes over an ended entry. Then check that it is live.
 
 1. Post the question first, with your assumption and `Status: assumed`.
-2. Nudge discovery: "Q<n> on #$ARGUMENTS". Then go on with your
+2. Nudge the inquisitor: "Q<n> on #$ARGUMENTS". Then go on with your
    assumption. Do not wait for the answer.
-3. Discovery answers in a comment on the chapter that starts with `Q<n>:`,
-   and nudges you. Copy the answer into the question's "Discovery's
-   answer".
+3. The inquisitor answers in a comment on the chapter that starts with
+   `Q<n>:`, and nudges you. Copy the answer into the question's "The
+   inquisitor's answer".
 4. If the answer cites a decision that is in the arc, the question is
-   resolved: write the Resolution, set
-   `Status: resolved from the record`, and adjust the plan if the answer
-   differs from what you assumed. If the answer is discovery's own guess,
-   the question stays `assumed`, with the better of the two answers as
-   its Assumption. Only the record or the developer resolves a question.
+   resolved: write the Resolution, set `Status: resolved from the record`,
+   and adjust the plan if the answer differs from what you assumed. If the
+   answer is the inquisitor's own guess, the question stays `assumed`, with
+   the better of the two answers as its Assumption. Only the record or the
+   developer resolves a question.
 
-With no live discover session, the question stays with your assumption.
+With no live inquisitor, the question stays with your assumption.
 
 **A question about how to build it is yours.** Do not send it to
-discovery. Post it with your choice as the Assumption.
+the inquisitor. Post it with your choice as the Assumption.
 
 **Editing a question.** A question's comment is edited as it moves on, so
 that one comment tells its whole story. Edit it with comment edit
@@ -375,7 +375,7 @@ answer never makes the plan incomplete.
 The developer may also correct a question resolved from the record. Treat
 the correction as an answer: the status becomes
 `resolved by the developer`. Since the record said otherwise, tell the
-discover session, naming the question, so that the arc is brought in line.
+inquisitor, naming the question, so that the arc is brought in line.
 
 ## 9. Check the plan again when a chapter it builds on has changed
 
@@ -472,14 +472,14 @@ rule that way. Say so in the ruling; the change is then asked for as
 "Changing a plan, spec or ADR" in the conventions shows, and decided as in
 step 10.
 
-**If you cannot rule,** look for the discover session that wrote the spec
-above the chapter, under whichever scope it registered: the chapter's, its
-arc's or its saga's. If it is registered and live, nudge it, naming the
-thread, and rule from its answer; the ruling says what it answered, so
-that the thread holds what the ruling rests on. If none is live, or you
-still cannot rule, reply as `For the developer:` with each position in one
-sentence, leave the thread unresolved, and say in your own session that a
-thread is waiting. Put the question nowhere else.
+**If you cannot rule,** look for the inquisitor that wrote the spec above
+the chapter, under whichever scope it registered: the chapter's, its arc's
+or its saga's. If it is registered and live, nudge it, naming the thread,
+and rule from its answer; the ruling says what it answered, so that the
+thread holds what the ruling rests on. If none is live, or you still cannot
+rule, reply as `For the developer:` with each position in one sentence,
+leave the thread unresolved, and say in your own session that a thread is
+waiting. Put the question nowhere else.
 
 If the tools are not offered to you, say so and stop: the developer
 restarts you.

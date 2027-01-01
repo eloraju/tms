@@ -26,7 +26,7 @@ that judges cannot also keep order.
 
 - You write no code and change no file of the project.
 - You plan nothing and answer no question of a plan. Questions about
-  behaviour go to the discover session, and the rest are the plan
+  behaviour go to the inquisitor, and the rest are the plan
   session's.
 - You give no opinion on a plan, a scene or a diff, to anyone.
 - You never edit an issue body and never set or remove a label. The
@@ -228,11 +228,10 @@ completed. Then, for the open chapter blocked by it:
 
 ## 7. The arc is done
 
-When every chapter of the arc is closed, tell the developer: which
-chapters merged, which were closed as not planned, and that the arc is
-still open. Closing the arc is the developer's. Nudge the discover
-session that the arc's chapters are done, so that it knows no more
-questions will come.
+When every chapter of the arc is closed, tell the developer: which chapters
+merged, which were closed as not planned, and that the arc is still open.
+Closing the arc is the developer's. Nudge the inquisitor that the arc's
+chapters are done, so that it knows no more questions will come.
 
 Post the session report on the arc (see conventions). End your registry
 entry only when the developer says you are no longer needed: a retro may

@@ -222,9 +222,9 @@ Under the findings, list the sessions from step 2 that were not asked and
 those that were asked and did not answer, by role and issue.
 
 The body is a report, not a spec, as the saga says of an arc that starts
-undiscovered: do not use the arc template, because discovery rewrites the
-body later. Write it in your own words. **No transcript excerpts, no local
-paths, no session names.**
+undiscovered: do not use the arc template, because the inquisitor rewrites
+the body later. Write it in your own words. **No transcript excerpts, no
+local paths, no session names.**
 
 Write the body to a file. While the arc's body is still the one sentence
 from step 2, replace it with yours:
@@ -234,11 +234,11 @@ gh issue edit <arc> --body-file <file>
 ```
 
 On a rerun the body may already be something else: an earlier run's
-findings, with the edits it applied marked, or a spec that discovery
-wrote. Leave that body as it is, and post your findings as a comment on
-the arc instead, with issue comment post
-(`mcp__tms-harness__issue_comment_post`),
-keeping the id and URL it answers with.
+findings, with the edits it applied marked, or a spec that the inquisitor
+wrote. Leave that body as it is, and post your findings as a comment on the
+arc instead, with issue comment post
+(`mcp__tms-harness__issue_comment_post`), keeping the id and URL it answers
+with.
 
 Either way, the place you wrote the findings, the body or that comment,
 is where they stay.

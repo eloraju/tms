@@ -116,7 +116,7 @@ does.
 3. Stop work on that scene and nudge the decider:
    - scene body (the plan): the plan session of the chapter decides;
    - chapter, arc, saga or ADR (the spec): the developer decides. Ask the
-     developer directly; the discover or plan session may advise.
+     developer directly; the inquisitor or the plan session may advise.
 4. The decider checks **New information** first. No new fact means the
    request is rejected. A hard problem is not a reason to change a spec.
 5. Accepted: the decider edits the body, comments what changed and why,
@@ -129,23 +129,25 @@ problem.
 
 ## Sessions
 
-The developer starts the discover session and, for an arc, its legate.
-The legate starts the plan sessions and each chapter's coord, and coord
-starts the implementing sessions. For a chapter that stands alone, the
-developer starts plan and coord. In a chapter run without a coordinator,
-the developer starts them, calls the reviewer and, when the last scene is
-done, calls the evaluator for the chapter. A stage skill's argument
-is the issue number and nothing else; notes for a run go in a comment on
-the issue. One session per role and issue:
+The developer starts the inquisitor and, for an arc, its legate. The legate
+starts the plan sessions and each chapter's coord, and coord starts the
+implementing sessions. For a chapter that stands alone, the developer starts
+plan and coord. In a chapter run without a coordinator, the developer starts
+them, calls the reviewer and, when the last scene is done, calls the
+evaluator for the chapter. A stage skill's argument is the issue number and
+nothing else; notes for a run go in a comment on the issue. One session per
+role and issue:
 
 | Role | Works on | Lives until |
 |---|---|---|
-| `discover` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers the plan sessions' questions about behaviour) |
+| `inquisitor` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers the plan sessions' questions about behaviour) |
 | `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts the plan sessions and the coordinators in order) |
 | `plan` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
 | `coord` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
 | `impl` | one scene | the retro has its answer, after the chapter's stack merges (it owns review fixes) |
 | `retro` | one landed chapter | its findings are handled |
+
+`/discover` is the older command for `/inquisitor` and still works.
 
 ### Registry
 
@@ -171,7 +173,7 @@ bun $R end  --scope chapter-<n> --role <role> --issue <issue>
   registers itself as well, which rewrites the same entry.
 - Your session name is the one the live session list reports for this
   session. Your session id is given in the skill text.
-- `--scope` is `chapter-<n>`. A discover session uses the issue it
+- `--scope` is `chapter-<n>`. An inquisitor uses the issue it
   produces: `saga-<n>`, `arc-<n>` or `chapter-<n>`.
 - `peer` without `--issue` answers with the one entry of the role in the
   scope that is not ended. With none it says `no such session is
