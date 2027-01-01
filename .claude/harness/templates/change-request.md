@@ -34,5 +34,5 @@
      Accepted: the decider edits the body and closes this issue as
        completed, with a comment saying what changed and why.
      Rejected: closed as not planned, with the reason.
-     Who decides: the plan session for a scene body; the developer for a
+     Who decides: the strategos for a scene body; the developer for a
        chapter, arc, saga or ADR. -->

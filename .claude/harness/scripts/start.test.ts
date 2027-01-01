@@ -112,9 +112,9 @@ describe("a scene's session is registered under its chapter and started", () => 
     expect(order).toEqual(["has-session", "register", "new-session"]);
   });
 
-  test("a plan, coord or retro session is scoped to its own issue, the chapter", async () => {
+  test("a strategos, coord or retro session is scoped to its own issue, the chapter", async () => {
     for (const [skill, role] of [
-      ["plan-chapter", "plan"],
+      ["strategos", "strategos"],
       ["coord", "coord"],
       ["retro", "retro"],
     ] as const) {
@@ -214,7 +214,18 @@ describe("a skill it does not know is refused before anything happens", () => {
     const { runners, calls } = fakes();
     const result = await start(runners, ["review-pr", "12", "--model", "opus"]);
     expect(result.code).toBe(1);
-    for (const skill of ["impl", "plan-chapter", "coord", "retro"]) expect(result.err).toContain(skill);
+    for (const skill of ["impl", "strategos", "coord", "retro"]) expect(result.err).toContain(skill);
+    expect(calls.registry).toHaveLength(0);
+    expect(calls.tmux).toHaveLength(0);
+    expect(calls.gh).toHaveLength(0);
+  });
+
+  test("the older command's name plan-chapter is refused like any other, naming strategos", async () => {
+    const { runners, calls } = fakes();
+    const result = await start(runners, ["plan-chapter", "7", "--model", "fable"]);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('unknown skill "plan-chapter"');
+    expect(result.err).toMatch(/known: .*\bstrategos\b/);
     expect(calls.registry).toHaveLength(0);
     expect(calls.tmux).toHaveLength(0);
     expect(calls.gh).toHaveLength(0);

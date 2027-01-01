@@ -10,7 +10,7 @@
 
 ## Approach
 
-<!-- The decisions the planner made: which modules change, what the
+<!-- The decisions the strategos made: which modules change, what the
      interfaces between them look like, anything to refactor first.
      Code only where a type or shape states a decision more exactly than
      prose can.

@@ -90,7 +90,7 @@ Tell the developer:
 
 - what was closed,
 - what was left open and why,
-- that the `plan` and `impl` sessions for this chapter can now be
+- that the strategos and the `impl` sessions for this chapter can now be
   told the stack has merged, so they post their final reports; they end
   only once they have answered the retro's question, so keep them open,
 - that `/retro $ARGUMENTS` is the next step, and should run on this

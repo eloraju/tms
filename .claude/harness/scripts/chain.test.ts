@@ -357,7 +357,7 @@ describe("failures are reported the same way", () => {
 });
 
 // A saga, an arc, a chapter with its questions as comments, and scenes
-// resting on some of them. The marked comments are a plan session's; the
+// resting on some of them. The marked comments are the strategos's; the
 // unmarked ones the developer's.
 const MARKED = "\n<!-- tms-harness -->";
 const RED_RISING: Record<number, Issue> = {

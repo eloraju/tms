@@ -92,7 +92,7 @@ bun .claude/harness/scripts/chain.ts requests <issue>    # change requests again
 Each heading line names every label of the issue, its kind first:
 `# #<n> [scene, ready-for-development; open] Title`. For a scene, the
 chain also prints the chapter's questions that the scene's Approach names
-("Rests on Q2"), from the plan session's comments on the chapter, and
+("Rests on Q2"), from the strategos's comments on the chapter, and
 names a question it cannot find. Read this file in a call of its own, not
 together with the chain: the two together are more than one result holds.
 
@@ -114,9 +114,9 @@ does.
 2. Open a change request from the template, with
    `--label change-request --blocking <the waiting scene>`.
 3. Stop work on that scene and nudge the decider:
-   - scene body (the plan): the plan session of the chapter decides;
+   - scene body (the plan): the strategos of the chapter decides;
    - chapter, arc, saga or ADR (the spec): the developer decides. Ask the
-     developer directly; the inquisitor or the plan session may advise.
+     developer directly; the inquisitor or the strategos may advise.
 4. The decider checks **New information** first. No new fact means the
    request is rejected. A hard problem is not a reason to change a spec.
 5. Accepted: the decider edits the body, comments what changed and why,
@@ -130,9 +130,9 @@ problem.
 ## Sessions
 
 The developer starts the inquisitor and, for an arc, its legate. The legate
-starts the plan sessions and each chapter's coord, and coord starts the
+starts each chapter's strategos and coord, and coord starts the
 implementing sessions. For a chapter that stands alone, the developer starts
-plan and coord. In a chapter run without a coordinator, the developer starts
+the strategos and coord. In a chapter run without a coordinator, the developer starts
 them, calls the reviewer and, when the last scene is done, calls the
 evaluator for the chapter. A stage skill's argument is the issue number and
 nothing else; notes for a run go in a comment on the issue. One session per
@@ -140,14 +140,15 @@ role and issue:
 
 | Role | Works on | Lives until |
 |---|---|---|
-| `inquisitor` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers the plan sessions' questions about behaviour) |
-| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts the plan sessions and the coordinators in order) |
-| `plan` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
+| `inquisitor` | a saga, an arc, or a chapter that stands alone | the chapters of its work are closed (it answers each strategos's questions about behaviour) |
+| `legate` | one arc | the developer says it is no longer needed, after the arc's chapters are closed (it starts each chapter's strategos and coordinator in order) |
+| `strategos` | one chapter | the retro has its answer, after the chapter's stack merges (it decides plan changes) |
 | `coord` | one chapter | the retro has its answer, after the chapter's stack merges (it lands the chapter and starts the retro) |
 | `impl` | one scene | the retro has its answer, after the chapter's stack merges (it owns review fixes) |
 | `retro` | one landed chapter | its findings are handled |
 
 `/discover` is the older command for `/inquisitor` and still works.
+`/plan-chapter` is the older command for `/strategos` and still works.
 
 ### Registry
 
@@ -169,7 +170,7 @@ bun $R end  --scope chapter-<n> --role <role> --issue <issue>
   `bun .claude/harness/scripts/start.ts <skill> <issue> --model <name>`,
   which writes the new session's entry, with the folder it works in,
   before it starts it in tmux. An implementing session registers itself
-  only in a chapter run without a coordinator; a plan or coord session
+  only in a chapter run without a coordinator; a strategos or coord session
   registers itself as well, which rewrites the same entry.
 - Your session name is the one the live session list reports for this
   session. Your session id is given in the skill text.
@@ -246,7 +247,7 @@ free when both hold:
 An idle session with uncommitted changes has stopped halfway. The worktree
 is not free.
 
-The chapter's plan session may sit in the worktree too, from the start of
+The chapter's strategos may sit in the worktree too, from the start of
 planning, but it changes no file there once the coordinator has started,
 so only the `impl` sessions count.
 

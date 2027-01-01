@@ -8,7 +8,7 @@ const ROOT = join(import.meta.dir, "..");
 const CONVENTIONS = ".claude/harness/conventions.md";
 
 /** The skills that keep an older command working, by the command, and the skill each points at. */
-const POINTING: Record<string, string> = { discover: "inquisitor" };
+const POINTING: Record<string, string> = { discover: "inquisitor", "plan-chapter": "strategos" };
 
 /** The words that were a session's name, and the name the session has now. */
 const OLDER: {
@@ -25,6 +25,20 @@ const OLDER: {
     now: "inquisitor",
     matches: ["nudge the discover session", "run `/discover`", "registry.ts peer --role discover", "# Discover"],
     passes: ["the arc's discovery", "Discovery rewrites the issue", "undiscovered"],
+  },
+  {
+    pattern: /\bplan-chapter\b|\bplan sessions?\b|\bplanners?\b|`plan`|--role plan\b/i,
+    now: "strategos",
+    matches: [
+      "nudge the plan session",
+      "starts the plan sessions",
+      "the planner sets the label",
+      "their planners start",
+      "run `/plan-chapter`",
+      "start a `plan` session",
+      "registry.ts peer --role plan",
+    ],
+    passes: ["the plan is complete", "plan summary", "being planned", "the planning of a chapter", "--role strategos"],
   },
 ];
 
@@ -57,19 +71,21 @@ const field = (text: string, name: string) => {
   return frontmatter.match(new RegExp(`^${name}: (.*)$`, "m"))?.[1];
 };
 
-describe("Scenario: The inquisitor skill registers the session as inquisitor", () => {
-  test("its name is inquisitor, and its register and end lines carry --role inquisitor", async () => {
-    const text = await read(skillPath("inquisitor"));
-    expect(field(text, "name")).toBe("inquisitor");
-    for (const verb of ["register", "end"]) {
-      const lines = text.split("\n").filter((line) => line.includes(`registry.ts ${verb} `));
-      expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/--role inquisitor( |$)/);
-    }
-  });
+describe("Scenario: A skill registers its session under the skill's own name", () => {
+  for (const now of Object.values(POINTING)) {
+    test(`the name of /${now} is ${now}, and its register and end lines carry --role ${now}`, async () => {
+      const text = await read(skillPath(now));
+      expect(field(text, "name")).toBe(now);
+      for (const verb of ["register", "end"]) {
+        const lines = text.split("\n").filter((line) => line.includes(`registry.ts ${verb} `));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(new RegExp(`--role ${now}( |$)`));
+      }
+    });
+  }
 });
 
-describe("Scenario: The older command points at the inquisitor skill", () => {
+describe("Scenario: The older command points at the skill of the new one", () => {
   for (const [older, now] of Object.entries(POINTING)) {
     test(`/${older} names the text of /${now}, passes on what was typed and holds no step of its own`, async () => {
       const text = await read(skillPath(older));
@@ -94,7 +110,7 @@ describe("Scenario: A harness text that names the session by its older name fail
   test("the scan reads the skills, the agents, the conventions, the templates and the two scripts", async () => {
     const texts = await harnessTexts();
     for (const path of [
-      skillPath("inquisitor"),
+      ...Object.values(POINTING).map(skillPath),
       ".claude/agents/scout.md",
       CONVENTIONS,
       ".claude/harness/templates/question.md",
@@ -103,7 +119,7 @@ describe("Scenario: A harness text that names the session by its older name fail
     ]) {
       expect(texts).toContain(path);
     }
-    expect(texts).not.toContain(skillPath("discover"));
+    for (const older of Object.keys(POINTING)) expect(texts).not.toContain(skillPath(older));
   });
 
   for (const older of OLDER) {

@@ -130,7 +130,7 @@ answered, and nothing about the finding itself.
 2. List the unresolved threads and take each by the first word of its last
    reply (`lastWord`). Any thread that carries a `Ruling:`, a
    `For the developer:` or a `Still disagree:` reply, anywhere in it, is
-   left alone whatever its last word is: it is with the plan session or
+   left alone whatever its last word is: it is with the strategos or
    the developer now. So is a developer's thread, one whose first reply
    is not a session's (`ours: false` in the thread list, see "Comments"
    in the conventions), whatever its last reply: you neither judge nor
@@ -160,7 +160,7 @@ Whether that outcome was the right one to choose is not yours to judge.
   the reply did not answer. Leave the thread unresolved.
 
 Reply once on a thread in one pass. You do not rule: a thread you still
-disagree on goes to the plan session, and you take no further part in it.
+disagree on goes to the strategos, and you take no further part in it.
 
 **New threads.** Open one on what a fix commit changed, or on text
 that the fix leaves contradicting what it changed, by the rules of the
